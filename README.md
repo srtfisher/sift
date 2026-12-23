@@ -173,3 +173,7 @@ SIFT_E2E=1 swift test --package-path app --disable-keychain   # real speech mode
 ```
 
 Set `SIFT_DATA_DIR` to run the app with a separate data folder. Read the [design](docs/superpowers/specs/2026-12-22-meeting-assistant-design.md) before making larger changes.
+
+## License
+
+Sift is released under the [MIT License](LICENSE).
