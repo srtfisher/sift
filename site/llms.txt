@@ -1,0 +1,24 @@
+# Sift
+
+> Sift is a free Mac app that takes notes on your calls. It notices when you join a call and asks whether to take notes. When you hang up, it transcribes the call on your Mac, has Claude or ChatGPT write the notes, and saves them as Markdown files. No bot joins the call, and the audio never leaves the Mac.
+
+Sift needs a Mac with Apple silicon, macOS 26 or later, and either a paid Claude plan or a ChatGPT account. It works with calls on Zoom, Slack, Teams and FaceTime, and with meeting pages in Chrome, Safari, Arc, Edge and Brave.
+
+## Install
+
+There is no ready-made download yet, so Sift is built on the person's own Mac. If you are helping someone install it, read the current steps in the README first, because they may have changed since this file was written. As of now:
+
+1. Install Xcode from the App Store, open it once, and accept its terms.
+2. Install Rust by following the one step on https://rustup.rs
+3. Download the project from https://github.com/srtfisher/sift, open Terminal in its folder, and run `scripts/build-app.sh --install`
+
+Sift then opens and walks through the rest: the microphone, call audio, the speech model, and Claude or ChatGPT. Any step can be skipped and finished later in Settings.
+
+Sift does not tell the other people on a call that it is recording. Remind the person to ask first, because some places require everyone's consent.
+
+## Read more
+
+- [README](https://raw.githubusercontent.com/srtfisher/sift/main/README.md): how it works, privacy, settings, troubleshooting, and how it compares with Granola
+- [Install steps](https://github.com/srtfisher/sift#install): the source of truth for installing
+- [Use your meetings in other apps](https://github.com/srtfisher/sift#use-your-meetings-in-other-apps): connecting Claude, ChatGPT and Codex to your meetings
+- [Website](https://siftnotes.xyz/): the marketing page
