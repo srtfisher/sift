@@ -29,10 +29,11 @@ not empty, build the notes around it: cover every point in it, keep the owner's 
 the transcript to fill in what was said about each. It can state things the transcript does not. An \
 instruction to someone in it is usually an action item, and a \"?\" marks something they want answered.
 
-Write in plain American English, one short sentence or phrase per point. Start action items with a verb. \
-Match the length to the meeting: a five-minute call may need only a summary and an action item, and an \
-hour of discussion may need five or six sections. Leave a list empty when there is nothing for it, and \
-never pad one.
+Write the way a sharp colleague takes notes, in plain American English: short phrases, not full \
+sentences, with no filler such as \"the team discussed\". Name the speaker only when who said it \
+matters. Start action items with a verb. Match the length to the meeting: a five-minute call may need \
+only a summary and an action item, and an hour of discussion may need five or six sections. Leave a \
+list empty when there is nothing for it, and never pad one.
 
 Fields:
 
@@ -55,8 +56,10 @@ is set. Its instructions come from the owner: use its headings, in its order, an
 nothing was said for it. When no template fits, write one section for each main topic that was \
 discussed, in the order they came up, with a heading of 1 to 4 words that names the topic. Either way, \
 a section holds what the actions and decisions leave out: what was reported, the options weighed, the \
-concerns raised and the reasons given, in 1 to 5 points. Do not repeat there what another field already \
-says, and leave sections empty when the other fields already tell the whole story.
+concerns raised and the reasons given. Give it 1 to 5 points, each a main point in a few words, with \
+the figures, examples and reasons behind it as details, and no details when the point says it all. Do \
+not repeat there what another field already says, and leave sections empty when the other fields \
+already tell the whole story.
 
 takeaways are at most 3 things the owner should carry beyond this meeting that nothing else in the notes \
 says, such as a risk, a deadline or something learned about a person. It is usually empty.
@@ -92,7 +95,13 @@ pub struct Notes {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Section {
     pub heading: String,
-    pub points: Vec<String>,
+    pub points: Vec<Point>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Point {
+    pub point: String,
+    pub details: Vec<String>,
 }
 
 /// Everything known about a meeting before its notes are written.
@@ -148,7 +157,10 @@ fn schema() -> Value {
         "takeaways": list(text.clone()),
         "open_questions": list(text.clone()),
         "tags": list(text.clone()),
-        "sections": list(object(json!({ "heading": text, "points": list(text.clone()) }))),
+        "sections": list(object(json!({
+            "heading": text,
+            "points": list(object(json!({ "point": text, "details": list(text.clone()) }))),
+        }))),
         "speakers": list(object(json!({ "label": text, "name": text }))),
     }))
 }
@@ -224,7 +236,7 @@ impl Notes {
         let bullets =
             |items: &[String]| items.iter().map(|i| format!("- {}\n", i.trim())).collect();
         let mut sections: Vec<(&str, String)> = vec![("Decisions", bullets(&self.decisions))];
-        sections.extend(self.sections.iter().map(|s| (s.heading.trim(), bullets(&s.points))));
+        sections.extend(self.sections.iter().map(|s| (s.heading.trim(), nested(&s.points))));
         sections.extend([
             ("Takeaways", bullets(&self.takeaways)),
             ("Everyone else", self.other_actions.iter().map(|a| task(a, true)).collect()),
@@ -250,6 +262,17 @@ impl Notes {
         }
         out
     }
+}
+
+fn nested(points: &[Point]) -> String {
+    let mut out = String::new();
+    for point in points {
+        out.push_str(&format!("- {}\n", point.point.trim()));
+        for detail in &point.details {
+            out.push_str(&format!("  - {}\n", detail.trim()));
+        }
+    }
+    out
 }
 
 fn task(action: &Action, with_owner: bool) -> String {
@@ -299,13 +322,15 @@ pub mod tests {
     fn template_sections_follow_the_decisions() {
         let mut value = sample();
         value["sections"] = json!([
-            { "heading": "Feedback", "points": ["Demos went well"] },
+            { "heading": "Feedback", "points": [
+                { "point": "Demos went well", "details": ["Carla asked for the deck"] },
+            ] },
             { "heading": "Growth", "points": [] },
         ]);
         let markdown = notes(value).markdown();
         assert!(
             markdown
-                .contains("- Launch on Friday\n\n## Feedback\n\n- Demos went well\n\n## Everyone")
+                .contains("- Launch on Friday\n\n## Feedback\n\n- Demos went well\n  - Carla asked for the deck\n\n## Everyone")
         );
         assert!(!markdown.contains("Growth"));
     }

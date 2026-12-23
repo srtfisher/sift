@@ -24,30 +24,13 @@ const DEFAULTS: &[(&str, &str)] = &[
     ),
     (
         "Client call",
-        "For a call with an existing client, customer or partner.\n\nSections:\n\
-         - What they need: their requests, concerns and complaints, in their words where possible\n\
+        "For a call with a client, a customer or someone deciding whether to work with us.\n\n\
+         Sections:\n\
+         - Their situation: what they do today and what changed since we last spoke\n\
+         - What they need: their requests, concerns and objections, in their words where possible\n\
          - What we told them: answers, status and anything promised\n\
          - Scope, dates and money: anything said about those, with the exact figures\n\n\
          Treat anything we promised as an action item, with its date.",
-    ),
-    (
-        "Sales call",
-        "For a call with someone deciding whether to buy from us or work with us.\n\nSections:\n\
-         - Their situation: who they are, what they use today and what set off the search\n\
-         - Problems to solve: what is not working for them, in their words where possible\n\
-         - What they asked: their questions and objections, and how each was answered\n\
-         - Buying: budget, timing, who else decides and who else they are considering\n\n\
-         Do not judge how likely the deal is.",
-    ),
-    (
-        "Customer interview",
-        "For a research conversation with a customer or user about how they work.\n\nSections:\n\
-         - About them: their role, team and what they use our product for\n\
-         - How they work today: the steps and tools they described\n\
-         - Pain points: what is slow, confusing or missing, with the example they gave\n\
-         - Reactions: what they said about anything they were shown or asked about\n\
-         - Quotes: up to five things they said that are worth repeating word for word\n\n\
-         Report what they said, not what it means for us.",
     ),
     (
         "Interview",
@@ -65,50 +48,6 @@ const DEFAULTS: &[(&str, &str)] = &[
          next\n\
          - Blocked: who is waiting on what, and from whom\n\n\
          Keep everything else to a minimum.",
-    ),
-    (
-        "Planning",
-        "For deciding what a team will work on next, such as sprint, quarter or roadmap planning.\n\n\
-         Sections:\n\
-         - Committed: what the team took on, with the person responsible and any estimate\n\
-         - Left out: what was pushed back or dropped, and why\n\
-         - Risks: dependencies, unknowns and anything that could move a date\n\n\
-         Put the priorities that were agreed under decisions.",
-    ),
-    (
-        "Kickoff",
-        "For the first meeting of a project.\n\nSections:\n\
-         - Goals: what the project is for and how success will be judged\n\
-         - Scope: what is included and what was ruled out\n\
-         - Who does what: roles and who the contact is for each side\n\
-         - Timeline: milestones and dates\n\
-         - Risks: concerns and things nobody knows yet",
-    ),
-    (
-        "Retrospective",
-        "For looking back on a sprint, project or launch.\n\nSections:\n\
-         - Went well: what to keep doing\n\
-         - Went badly: what hurt, with the example given\n\
-         - Changes to try: what the team agreed to do differently\n\n\
-         Do not say who was at fault.",
-    ),
-    (
-        "Incident review",
-        "For going over an outage or something else that went wrong.\n\nSections:\n\
-         - What happened: the timeline, with times, and who was affected\n\
-         - Causes: what led to it and why it was not caught sooner\n\
-         - What worked: what limited the damage\n\
-         - Fixes: what has already changed and what is planned\n\n\
-         Describe what systems and processes did, not who was at fault.",
-    ),
-    (
-        "Design review",
-        "For going over a proposal, such as a technical design, a product spec or mockups.\n\n\
-         Sections:\n\
-         - Proposal: what was presented, in a few lines\n\
-         - Feedback: each concern or suggestion, who raised it, and what was said in reply\n\
-         - Alternatives: other approaches that came up, and why each was or was not taken\n\n\
-         Put what was approved or sent back under decisions.",
     ),
     (
         "Brainstorm",
@@ -155,38 +94,22 @@ const RETIRED: &[(&str, &str)] = &[
     ),
 ];
 
-/// The starting templates this folder has already been given, one name per line.
-const OFFERED: &str = ".offered";
-
 pub struct Templates {
     root: PathBuf,
 }
 
 impl Templates {
-    /// Writes the starting templates once each, so deleting one later sticks.
+    /// Writes the starting templates the first time, so deleting them later sticks.
     pub fn open(data_dir: &Path) -> Result<Self> {
         let templates = Self { root: data_dir.join("templates") };
-        let offered_path = templates.root.join(OFFERED);
-        let offered = if !templates.root.exists() {
-            std::fs::create_dir_all(&templates.root).at("create", &templates.root)?;
-            String::new()
-        } else if let Ok(offered) = std::fs::read_to_string(&offered_path) {
-            offered
-        } else {
+        if templates.root.exists() {
             templates.refresh_retired()?;
-            RETIRED.iter().map(|(name, _)| format!("{name}\n")).collect()
-        };
-        let new: Vec<_> =
-            DEFAULTS.iter().filter(|(name, _)| !offered.lines().any(|l| l == *name)).collect();
-        for (name, instructions) in &new {
-            if !templates.path(name).exists() {
+        } else {
+            std::fs::create_dir_all(&templates.root).at("create", &templates.root)?;
+            for (name, instructions) in DEFAULTS {
                 let (name, instructions) = (name.to_string(), instructions.to_string());
                 templates.save(None, Template { name, instructions })?;
             }
-        }
-        if !new.is_empty() {
-            let names: String = new.iter().map(|(name, _)| format!("{name}\n")).collect();
-            write_atomically(&offered_path, &format!("{offered}{names}"))?;
         }
         Ok(templates)
     }
@@ -274,7 +197,7 @@ mod tests {
     }
 
     #[test]
-    fn an_older_folder_gains_the_new_templates_and_keeps_the_owners_edits() {
+    fn an_older_folder_gets_the_new_wording_but_keeps_edits_and_deletions() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("templates");
         std::fs::create_dir_all(&root).unwrap();
@@ -289,7 +212,6 @@ mod tests {
         };
         assert_eq!(instructions("Standup").unwrap(), "mine");
         assert!(instructions("One-on-one").unwrap().contains("- Problems:"));
-        assert!(instructions("Retrospective").is_some());
         assert!(instructions("Brainstorm").is_none());
     }
 
