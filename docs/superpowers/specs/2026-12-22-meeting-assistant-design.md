@@ -102,6 +102,14 @@ Tags are a `tags` list in the front matter of `Notes.md`, in the form Obsidian r
 
 **Ask Your Meetings** in the sidebar answers questions from the notes folder. Every meeting's notes are sent when they fit in about 60,000 tokens. Otherwise Sift sends the ones that share words with the question, then the latest, and tells Claude that some were left out. The full transcripts of up to four related meetings go along. Claude has no tools, is told to answer only from the meetings, and returns the ones it used, which Sift shows as links. A conversation is kept in memory until Sift quits.
 
+### Past meetings in other apps
+
+`sift-mcp`, a separate program inside the app bundle, serves past meetings over MCP on stdin and stdout: `search_meetings`, `read_notes`, `read_transcript` and `list_tags`. It uses the core's archive and reads `config.toml` on every call, so it works while Sift is closed and follows the notes folder when it moves.
+
+It is read-only. A transcript is untrusted text, and an app that reads one should not get tools from Sift that can act on it. Edits would also compete with the open editor. Long transcripts are returned in parts, because clients limit the size of a result.
+
+Nothing is connected by default. Settings copies the setup for Claude Code or Claude Desktop, and Sift does not edit other apps' settings. The program is a separate crate so that the SDK's async runtime stays out of the app.
+
 ### Deleting
 
 **Move to Trash** is the default, from the toolbar, the context menu, or the Delete key in the sidebar. It moves the meeting's notes folder, and any recording and earlier versions Sift still keeps, to the macOS Trash, and offers **Undo**. **Delete Immediately** is only in the context menu, and asks for confirmation first.

@@ -1,0 +1,16 @@
+[package]
+name = "sift-mcp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+jiff = "1"
+rmcp = { version = "3.17", default-features = false, features = ["macros", "server", "transport-io"] }
+serde = { version = "1", features = ["derive"] }
+sift-core = { path = "../core" }
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"
