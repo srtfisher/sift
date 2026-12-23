@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans. The owner chose autopilot with implementation in the main session.
 
-**Goal:** A menu bar app that offers to record calls, transcribes them locally, and publishes Claude-written notes as a Claude doc.
+**Goal:** A menu bar app that offers to record calls, transcribes them locally, and saves Claude-written notes as Markdown files.
 
 **Architecture:** Rust core (state and decisions) behind UniFFI; Swift shell (audio, speech, UI).
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- macOS 26+, Apple silicon. No API key; only the `claude` CLI.
+- macOS 26+, Apple silicon only (`arm64`). No API key; only the `claude` CLI.
 - No audio capture before the owner agrees.
 - Comments only where a future editor would otherwise break something; three lines at most.
 - American spelling. No attribution lines in commits.
@@ -35,30 +35,30 @@ Produces `Detector::observe(&mut self, Snapshot, now_ms: u64) -> Option<Detector
 
 ## Task 2: Library and transcript (`core/src/{library,config,transcript}.rs`)
 
-Produces `Library::{begin, finish, discard, save_transcript, list, recover, purge_audio}`, `Stage::{Recording, Recorded, Empty, Transcribed, Noted, Published}`, `Word { text, start, end }`, `Turn { speaker, start, end }`, `build(mic, system, turns) -> Vec<Utterance>`, `render`.
+Produces `Library::{begin, finish, discard, save_transcript, list, recover, purge_audio}`, `Stage::{Recording, Recorded, Empty, Transcribed, Noted}`, `Word { text, start, end }`, `Turn { speaker, start, end }`, `build(mic, system, turns) -> Vec<Utterance>`, `render`.
 
 - [ ] Tests: words go to the overlapping turn, or the nearest; speakers numbered by first appearance; no turns gives "Them"; echo dropped while a genuine short "yes" at another time is kept; same-minute meetings get distinct folders; IDs that are not a single path component are rejected; `Recording` becomes `Recorded` on recover; purge keeps untranscribed audio; a corrupt `meeting.json` does not hide other meetings; an invalid config is an error, not silently defaulted.
 - [ ] Implement, test, commit.
 
-## Task 3: Claude, notes, calendar, publish (`core/src/{claude,notes,calendar,publish}.rs`)
+## Task 3: Claude, notes, calendar (`core/src/{claude,notes,calendar}.rs`)
 
-Produces `Claude::run(Request) -> Result<Output>`, `Notes` with `render_markdown(&self)`, `trait Publisher { fn publish(&self, title, markdown) -> Result<Published> }`.
+Produces `Claude::run(Request) -> Result<Output>`, `Notes` with `render_markdown(&self)`.
 
-- [ ] Tests use a fake `claude` shell script: success; non-zero exit; hang killed at the timeout; large stdin and stdout do not deadlock; missing binary has a helpful error; link taken from the tool result; changed Markdown reported; no doc created is an error; calendar failure is not fatal.
+- [ ] Tests use a fake `claude` shell script: success; non-zero exit; hang killed at the timeout; large stdin and stdout do not deadlock; missing binary has a helpful error; calendar failure is not fatal; titles with `/`, `:` or leading dots make safe folder names; two meetings with the same title and minute do not collide.
 - [ ] Implement, test, commit.
 
-## Task 3b: Revise and update (`core/src/revise.rs`, `publish.rs`)
+## Task 3b: Edit and revise (`core/src/revise.rs`)
 
-Produces `Library::{read_notes, write_notes}`, `revise(meeting_id, instruction) -> Result<String>`, `undo_revision(meeting_id) -> Result<String>`, `Publisher::update(&self, doc: &Published, title, markdown, replace: bool) -> Result<UpdateOutcome>`; `UpdateOutcome::{Updated, ChangedElsewhere}`.
+Produces `Library::{read_notes, write_notes}`, `revise(meeting_id, instruction) -> Result<String>`, `undo_revision(meeting_id) -> Result<String>`; `write_notes(meeting_id, text, based_on) -> Result<Saved>`, `Saved::{Written, KeptCopy}`.
 
-- [ ] Tests: hand edits reach the revision prompt; previous text saved before replacing; undo restores it; failed or empty revision leaves the notes untouched; retrying a failed publish sends the edited text; update targets the same doc; a doc changed elsewhere is not overwritten unless `replace`; a tool call aimed at another doc is an error.
+- [ ] Tests: hand edits reach the revision prompt; previous text saved before replacing; undo restores it; failed or empty revision leaves the notes untouched; a file changed on disk since it was read is not overwritten and Sift's text is kept as a copy; a deleted or moved notes folder gives a clear error.
 - [ ] Implement, test, commit.
 
 ## Task 4: UniFFI API and xcframework (`core/src/lib.rs`, `scripts/build-core.sh`)
 
-Produces the `Sift` object: `new(data_dir, owner_name)`, `observe`, `suppress`, `begin`, `finish`, `discard`, `save_transcript`, `process`, `read_notes`, `write_notes`, `revise`, `undo_revision`, `update_doc`, `list`, `pending`, `purge_audio`.
+Produces the `Sift` object: `new(data_dir, owner_name)`, `observe`, `suppress`, `begin`, `finish`, `discard`, `save_transcript`, `process`, `read_notes`, `write_notes`, `revise`, `undo_revision`, `list`, `pending`, `purge_audio`.
 
-- [ ] Test: full `process` run with the fake CLI, including resume from `Noted` without writing notes again.
+- [ ] Test: full `process` run with the fake CLI, including resume from `Transcribed`, and never rewriting existing notes.
 - [ ] Build script, `swift build` links, commit.
 
 ## Task 5: Audio (`app/Sources/SiftKit`)
@@ -74,6 +74,6 @@ Produces the `Sift` object: `new(data_dir, owner_name)`, `observe`, `suppress`, 
 ## Task 7: App, panel, Raycast, packaging, CI
 
 - [ ] URL parsing test; panel states rendered to images and checked by eye.
-- [ ] Notes window: Markdown editor, instruction field, Undo, **Update doc**, link to the doc. Pending edits are saved on close and quit.
+- [ ] Notes window: Markdown editor, instruction field, Undo, **Show in Finder**, reload when the file changes on disk. Pending edits are saved on close and quit.
 - [ ] Coordinator, panel, menu, `scripts/build-app.sh` (bundle, Info.plist, signing), `raycast/`, README, CI (Rust on Ubuntu, app on macOS 26).
-- [ ] Real run: `say` audio through transcription, Claude notes, and a real Claude doc. Commit.
+- [ ] Real run: `say` audio through transcription, and real Claude notes, ending in Markdown files. Commit.
