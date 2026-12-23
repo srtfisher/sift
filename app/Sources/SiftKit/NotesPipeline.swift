@@ -20,11 +20,11 @@ public struct NotesPipeline: Sendable {
             let micURL = URL(filePath: recording.micPath)
             async let mic = Transcriber.words(in: micURL)
             let callURL = URL(filePath: recording.callPath)
-            let call = try await Transcriber.words(in: callURL)
             // Without speaker separation the notes are still useful, with one "Them".
-            let turns = call.isEmpty ? [] : (try? await Transcriber.turns(in: callURL)) ?? []
+            async let turns = try? Transcriber.turns(in: callURL)
+            let call = try await Transcriber.words(in: callURL)
             recording = try engine.saveTranscript(
-                id: recording.id, mic: await mic, call: call, turns: turns)
+                id: recording.id, mic: await mic, call: call, turns: await turns ?? [])
         }
         return recording
     }
