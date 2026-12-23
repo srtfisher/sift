@@ -98,15 +98,17 @@ Sift then opens and walks you through the rest: the microphone, call audio, the 
 
 ## Use your meetings in Claude
 
-Sift includes an [MCP](https://modelcontextprotocol.io) server, which lets Claude Code, Claude Desktop and other AI apps find and read your past meetings. It is off until you add it to an app.
+Sift includes an [MCP](https://modelcontextprotocol.io) server, which lets Claude Code, Claude Desktop and other AI apps find and read your past meetings. It is off until you connect an app.
 
-In Sift, choose **Settings… → Use your meetings in Claude → Copy Setup**, and follow the step it shows. Or, for Claude Code, run:
+Setup offers to connect Claude Desktop and Claude Code for you, and so does **Settings… → Use your meetings in Claude**. Quit Claude Desktop and open it again afterward. You can also connect Claude Code from Terminal:
 
 ```sh
 claude mcp add --scope user sift -- /Applications/Sift.app/Contents/MacOS/sift-mcp
 ```
 
-Then ask things like "what did we decide about the launch last week?"
+To disconnect, run `claude mcp remove --scope user sift`, or in Claude Desktop choose **Settings → Developer → Edit Config** and delete the `sift` entry. If Claude Desktop ever loses the connection, connect it again the same way.
+
+Once connected, ask things like "what did we decide about the launch last week?"
 
 The server only reads. It can search meetings, read notes and transcripts, and list tags, but not change, delete or record anything. It runs on your Mac, and Sift doesn't need to be open. What the app reads goes to the service behind it, so add it only to apps you trust with your meetings. A transcript holds other people's words, and the app may have tools of its own, so check what it wants to do before you approve it. If your notes are in Documents, Desktop or iCloud, macOS may ask whether that app can open them.
 

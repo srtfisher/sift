@@ -11,6 +11,9 @@ final class FakeMac {
     var hearsCallAudio = true
     var claude = ClaudeStatus.ready
     var claudeError: String?
+    var hasClaudeDesktop = true
+    var connected: Set<ClaudeApp> = []
+    var connectionErrors: [ClaudeApp: String] = [:]
     var installs = 0
     var chimes = 0
     var opened: [String] = []
@@ -40,6 +43,12 @@ final class FakeMac {
             },
             signInToClaude: { self.claude = .ready },
             stopClaude: {},
+            hasClaudeDesktop: { self.hasClaudeDesktop },
+            isConnected: { self.connected.contains($0) },
+            connect: { app in
+                if let error = self.connectionErrors[app] { throw Problem(errorDescription: error) }
+                self.connected.insert(app)
+            },
             browsers: { [Browser(id: "safari", name: "Safari")] },
             browserAccess: { _, _ in self.access },
             openPrivacySettings: { self.opened.append($0) })
@@ -161,6 +170,34 @@ struct SetupModelTests {
         #expect(model().step == .callAudio)
         setup.finish()
         #expect(model().step == .welcome)
+    }
+
+    @Test func meetingsAreConnectedToClaudeOnlyWhenAsked() async throws {
+        mac.connectionErrors = [.desktop: "Try again."]
+        let setup = model(at: .askClaude)
+        setup.refresh()
+        try await wait { setup.claude == .ready }
+        #expect(setup.action == .connectApps && mac.connected.isEmpty)
+        setup.perform(setup.action)
+        try await wait { setup.connections == [.code: .done, .desktop: .failed("Try again.")] }
+        mac.connectionErrors = [:]
+        setup.perform(setup.action)
+        try await wait { setup.action == .advance }
+        #expect(mac.connected == [.code, .desktop])
+        mac.connected = [.code]
+        setup.refresh()
+        try await wait { setup.action == .connectApps }
+    }
+
+    @Test func onlyInstalledAppsAreOffered() async throws {
+        mac.claude = .notInstalled
+        let setup = model(at: .askClaude)
+        setup.refresh()
+        try await wait { setup.claude == .notInstalled }
+        #expect(setup.apps == [.desktop])
+        mac.hasClaudeDesktop = false
+        setup.refresh()
+        #expect(setup.apps.isEmpty && setup.action == .advance)
     }
 
     @Test func aClosedBrowserKeepsItsLastAnswer() async throws {

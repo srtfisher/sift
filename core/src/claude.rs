@@ -15,6 +15,7 @@ const INSTALLER: &str =
     r#"script=$(curl -fsSL https://claude.ai/install.sh) && exec bash -c "$script""#;
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(3600);
 const STATUS_TIMEOUT: Duration = Duration::from_secs(20);
+const NOT_CONNECTED: &str = "Claude Code wasn't connected.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ClaudeStatus {
@@ -97,6 +98,34 @@ impl Claude {
         let mut command = Command::new(self.locate()?);
         self.execute(command.args(["auth", "login"]), "", self.timeout)?
             .succeeded("Claude isn't signed in yet. Try again when you're ready.")
+    }
+
+    /// Whether Claude Code reads past meetings through this copy of `sift-mcp`.
+    pub fn is_connected_to(&self, server: &str) -> Result<bool> {
+        Ok(self.connected_server()?.as_deref() == Some(server))
+    }
+
+    /// Adds `sift-mcp` to Claude Code. Only call when the owner has just asked for it.
+    pub fn connect_to(&self, server: &str) -> Result<()> {
+        match self.connected_server()? {
+            Some(current) if current == server => return Ok(()),
+            // Left by a copy of Sift that was somewhere else. Any other server keeps its place.
+            Some(current) if current.ends_with("/sift-mcp") => {
+                self.mcp(&["remove", "--scope", "user", "sift"])?.succeeded(NOT_CONNECTED)?;
+            }
+            _ => {}
+        }
+        self.mcp(&["add", "--scope", "user", "sift", "--", server])?.succeeded(NOT_CONNECTED)
+    }
+
+    fn connected_server(&self) -> Result<Option<String>> {
+        let done = self.mcp(&["get", "sift"])?;
+        let command = done.out.lines().find_map(|line| line.trim().strip_prefix("Command: "));
+        Ok(command.map(str::to_owned))
+    }
+
+    fn mcp(&self, args: &[&str]) -> Result<Finished> {
+        self.execute(Command::new(self.locate()?).arg("mcp").args(args), "", STATUS_TIMEOUT)
     }
 
     pub fn ask<T: DeserializeOwned>(&self, request: Request) -> Result<T> {
@@ -334,6 +363,37 @@ pub mod tests {
         let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
         assert!(args.contains("--safe-mode\n--tools\n\n"));
         assert!(!args.contains("--allowedTools"));
+    }
+
+    /// Keeps one server the way `claude mcp` does.
+    fn with_server(dir: &Path, command: &str) -> Claude {
+        std::fs::write(dir.join("server"), command).unwrap();
+        fake(
+            dir,
+            r#"case $2 in
+                get) [ -s server ] || exit 1; echo "  Command: $(cat server)" ;;
+                remove) : > server ;;
+                add) [ -s server ] && { echo "sift already exists" >&2; exit 1; }; printf %s "$7" > server ;;
+            esac"#,
+        )
+    }
+
+    #[test]
+    fn connects_meetings_and_replaces_only_an_old_copy_of_sift() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = "/Applications/My Sift.app/Contents/MacOS/sift-mcp";
+        for before in ["", "/old/Sift.app/Contents/MacOS/sift-mcp"] {
+            let claude = with_server(dir.path(), before);
+            assert!(!claude.is_connected_to(server).unwrap());
+            claude.connect_to(server).unwrap();
+            assert!(claude.is_connected_to(server).unwrap());
+        }
+        let claude = with_server(dir.path(), "/usr/local/bin/other");
+        assert!(claude.connect_to(server).unwrap_err().to_string().contains("already exists"));
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("server")).unwrap(),
+            "/usr/local/bin/other"
+        );
     }
 
     #[test]

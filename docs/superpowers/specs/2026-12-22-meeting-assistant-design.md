@@ -108,7 +108,7 @@ Tags are a `tags` list in the front matter of `Notes.md`, in the form Obsidian r
 
 It is read-only. A transcript is untrusted text, and an app that reads one should not get tools from Sift that can act on it. Edits would also compete with the open editor. Long transcripts are returned in parts, because clients limit the size of a result.
 
-Nothing is connected by default. Settings copies the setup for Claude Code or Claude Desktop, and Sift does not edit other apps' settings. The program is a separate crate so that the SDK's async runtime stays out of the app.
+Nothing is connected by default. Setup has an optional step that connects Claude Desktop and Claude Code after a click, and Settings leads to the same step. A path left by a copy of Sift in another place is replaced; a different server named `sift` is not. Claude Code is connected by running `claude mcp add`. Claude Desktop has no command for it, so Sift adds its one entry to `claude_desktop_config.json`, keeping everything else and the file's permissions, and leaves a file it cannot parse alone. People report that Claude Desktop sometimes drops entries from that file, so Sift checks again whenever it becomes active. The program is a separate crate so that the SDK's async runtime stays out of the app.
 
 ### Templates
 
@@ -145,7 +145,7 @@ Without a connection, Claude hangs instead of failing, so Sift checks first. Off
 
 Signed with the owner's Apple Development certificate, so macOS remembers permissions across rebuilds.
 
-First run is a sequence of steps, one idea each, for someone who has never opened Terminal: what Sift does, microphone, call audio, speech model, Claude, browser tabs (optional), notes folder, open at login, and where Sift lives. What is already in place shows as done. Every step can be left for later, and the last one lists what is still missing. Setup resumes where it stopped, because macOS can ask to reopen an app when a permission changes. Permissions are checked again whenever Sift becomes active, so coming back from System Settings is enough.
+First run is a sequence of steps, one idea each, for someone who has never opened Terminal: what Sift does, microphone, call audio, speech model, Claude, browser tabs (optional), notes folder, past meetings in Claude (optional), open at login, and where Sift lives. What is already in place shows as done. Every step can be left for later, and the last one lists what is still missing. Setup resumes where it stopped, because macOS can ask to reopen an app when a permission changes. Permissions are checked again whenever Sift becomes active, so coming back from System Settings is enough.
 
 - **Call audio** has no permission API, so Sift plays a chime and listens for it. The sound is checked in memory and never written. The last result is remembered, and corrected by real calls.
 - **Claude** is one of not installed, signed out, or ready, from `claude auth status`. Installing runs Anthropic's own installer, only after a click on a button that names it. Signing in runs `claude auth login`, which opens Anthropic's page in the browser; Sift never sees a password or token. If the browser shows a code instead, the same command is opened in Terminal.

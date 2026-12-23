@@ -62,6 +62,7 @@ struct SetupView: View {
         case .claude: claude
         case .browsers: browsers
         case .notesFolder: notesFolder
+        case .askClaude: askClaude
         case .login: login
         case .finish: finish
         }
@@ -188,6 +189,53 @@ struct SetupView: View {
                 .textSelection(.enabled)
             Button("Choose Another Folder…") { model.changeNotesFolder() }
                 .disabled(!model.canChangeNotesFolder)
+        }
+    }
+
+    private var askClaude: some View {
+        VStack(spacing: 16) {
+            if setup.apps.isEmpty {
+                Text("This needs Claude Desktop or Claude Code. You can connect them later in Settings.")
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(setup.apps, id: \.self) { app in
+                        if app != setup.apps.first { Divider() }
+                        connection(app)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+                if setup.connections[.desktop] == .done {
+                    Text("If Claude Desktop is open, quit it and open it again to finish.")
+                }
+                Text("They can read your notes and transcripts, but not change them. Those include other people's words, so check what Claude wants to do before you approve it.")
+            }
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+    }
+
+    private func connection(_ app: ClaudeApp) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(app.name)
+                Spacer()
+                switch setup.connections[app] ?? .todo {
+                case .done:
+                    Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                case .working:
+                    ProgressView().controlSize(.small).accessibilityLabel("Connecting")
+                case .todo, .blocked, .failed:
+                    Button("Connect") { setup.connect(app) }
+                        .accessibilityLabel("Connect \(app.name)")
+                }
+            }
+            .frame(minHeight: 40)
+            .font(.body)
+            .foregroundStyle(.primary)
+            if case .failed(let reason) = setup.connections[app] {
+                note(reason).padding(.bottom, 10)
+            }
         }
     }
 
@@ -322,6 +370,7 @@ extension SetupModel {
         case .claude: "text.append"
         case .browsers: "macwindow"
         case .notesFolder: "folder"
+        case .askClaude: "bubble.left.and.text.bubble.right"
         case .login: "power"
         }
     }
@@ -335,6 +384,7 @@ extension SetupModel {
         case .claude: "Claude writes your notes"
         case .browsers: "Calls in your browser"
         case .notesFolder: "Where your notes live"
+        case .askClaude: "Your meetings in Claude"
         case .login: "Ready when you are"
         case .finish: missing.isEmpty ? "You're all set" : "Almost there"
         }
@@ -356,6 +406,8 @@ extension SetupModel {
             "This one is optional. If you join calls in a browser, Sift can check whether a tab is a call page. It looks only while the browser is using your microphone."
         case .notesFolder:
             "Each call gets its own folder of plain text files. They're yours to read, move or back up."
+        case .askClaude:
+            "This one is optional. Ask Claude about past calls while you work, like \"what did we decide about the launch?\""
         case .login:
             "Sift can only offer to take notes while it's open. It stays out of the way in the menu bar."
         case .finish:
@@ -380,6 +432,8 @@ extension SetupModel {
         case .installClaude: "Install Claude Code"
         case .signIn: "Sign In"
         case .checkClaude: "Check Again"
+        case .connectApps:
+            apps.count { connections[$0] != .done } > 1 ? "Connect Both" : "Connect"
         case .wait: "Continue"
         }
     }
