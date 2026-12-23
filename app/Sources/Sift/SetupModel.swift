@@ -139,7 +139,6 @@ final class SetupModel {
         self.step = step
         defaults.set(step.rawValue, forKey: "setupStep")
         refresh()
-        if step == .speech && speech == .todo { downloadSpeech() }
     }
 
     /// What Sift cannot do its job without, and does not have yet.
@@ -169,6 +168,11 @@ final class SetupModel {
         }
         if ![.installing, .signingIn].contains(claude) { checkClaude() }
         refreshBrowsers()
+        // Returns at once when the model is already here, so this also serves as the check.
+        let steps = Step.allCases
+        if speech == .todo && steps.firstIndex(of: step)! >= steps.firstIndex(of: .speech)! {
+            downloadSpeech()
+        }
     }
 
     private func allowMicrophone() {

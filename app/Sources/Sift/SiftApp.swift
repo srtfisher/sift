@@ -22,6 +22,12 @@ struct SiftApp: App {
                 Button("Settings…") { delegate.model?.showSettings() }
                     .keyboardShortcut(",")
             }
+            // Without a document window, SwiftUI leaves out the menu that has Close.
+            CommandGroup(before: .windowSize) {
+                Button("Close") { NSApp.keyWindow?.performClose(nil) }
+                    .keyboardShortcut("w")
+            }
+            CommandGroup(replacing: .help) {}
         }
     }
 }
