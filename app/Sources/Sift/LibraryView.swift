@@ -9,23 +9,26 @@ struct LibraryView: View {
             Sidebar(model: model)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 270, max: 360)
         } detail: {
-            if model.selection != nil {
-                MeetingDetail(model: model)
-            } else if !model.hasLoaded {
-                Color.clear
-            } else if let message = model.message {
-                ContentUnavailableView(
-                    "That meeting can't be opened", systemImage: "doc.questionmark",
-                    description: Text(message))
-            } else if model.meetings.isEmpty && model.query.isEmpty {
-                ContentUnavailableView(
-                    "Your notes will appear here", systemImage: "line.3.horizontal.decrease",
-                    description: Text("Join a call and Sift will offer to take notes."))
-            } else {
-                ContentUnavailableView("Pick a meeting", systemImage: "sidebar.left")
+            Group {
+                if model.selection != nil {
+                    MeetingDetail(model: model)
+                } else if !model.hasLoaded {
+                    Color.clear
+                } else if let message = model.message {
+                    ContentUnavailableView(
+                        "That meeting can't be opened", systemImage: "doc.questionmark",
+                        description: Text(message))
+                } else if model.meetings.isEmpty && model.query.isEmpty {
+                    ContentUnavailableView(
+                        "Your notes will appear here", systemImage: "line.3.horizontal.decrease",
+                        description: Text("Join a call and Sift will offer to take notes."))
+                } else {
+                    ContentUnavailableView("Pick a meeting", systemImage: "sidebar.left")
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .top) { banner }
         }
-        .safeAreaInset(edge: .top) { banner }
         .confirmationDialog(
             "Permanently delete “\(model.confirmingDelete?.title ?? "")”?",
             isPresented: Binding(
