@@ -5,8 +5,8 @@ extension Color {
     nonisolated static let siftAccent = Color(
         nsColor: NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                ? NSColor(srgbRed: 0.45, green: 0.75, blue: 0.58, alpha: 1)
-                : NSColor(srgbRed: 0.16, green: 0.45, blue: 0.32, alpha: 1)
+                ? NSColor(srgbRed: 1, green: 0.54, blue: 0.46, alpha: 1)
+                : NSColor(srgbRed: 0.79, green: 0.2, blue: 0.13, alpha: 1)
         })
 }
 
@@ -75,7 +75,7 @@ nonisolated final class FolderWatcher: @unchecked Sendable {
 
 extension Color {
     /// Dark enough for white text in light and dark mode.
-    static let siftFill = Color(.sRGB, red: 0.16, green: 0.45, blue: 0.32)
+    static let siftFill = Color(.sRGB, red: 0.79, green: 0.2, blue: 0.13)
 }
 
 extension ShapeStyle where Self == Color {
