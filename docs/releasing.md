@@ -3,26 +3,41 @@
 Push a version tag from `main`:
 
 ```sh
+git switch main && git pull
 git tag v0.1.0
 git push origin v0.1.0
 ```
 
 The [Release workflow](../.github/workflows/release.yml) builds Sift, sets the app's version from the tag, and attaches `Sift.dmg` to a GitHub release. To get a build without a release, run the workflow by hand from the Actions tab and download its artifact.
 
-## Signing
+## Set up signing, once
 
-macOS only opens a downloaded app without a warning if it is signed with a Developer ID certificate and notarized by Apple. Both need a paid [Apple Developer Program](https://developer.apple.com/programs/) membership. An Apple Development certificate, the kind Xcode makes for a free account, is not enough.
+macOS only opens a downloaded app without blocking it if it is signed with a Developer ID certificate and notarized by Apple. Until this is set up, releases are marked as pre-releases, people have to allow them in System Settings → Privacy & Security, and macOS asks for Sift's permissions again after every update.
 
-Until the secrets below exist, releases are marked as pre-releases. People have to allow them in System Settings → Privacy & Security, and macOS asks for the microphone and call audio permissions again after every update.
+1. Join the [Apple Developer Program](https://developer.apple.com/programs/) ($99 a year). The Apple Development certificate that comes with a free account is not enough.
+2. In Xcode, open Settings → Accounts, select the team, and choose Manage Certificates → + → **Developer ID Application**. Only the account holder can create one.
+3. In Keychain Access, under My Certificates, right-click that certificate and export it as `certificate.p12` with a password.
+4. In [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api), under Users and Access → Integrations, create a **team** API key with the Developer role. Note its key ID and the issuer ID above the list, and download the `.p8` file. Apple only offers the download once.
+5. Add the secrets. The commands without a file ask for the value:
 
-| Repository secret | What it is |
-| --- | --- |
-| `DEVELOPER_ID_CERTIFICATE` | A Developer ID Application certificate with its private key, exported from Keychain Access as a `.p12` file and base64-encoded: `base64 -i certificate.p12` |
-| `DEVELOPER_ID_CERTIFICATE_PASSWORD` | The password chosen when exporting it |
-| `NOTARY_API_KEY` | The contents of an App Store Connect team API key (`.p8`) with the Developer role |
-| `NOTARY_KEY_ID` | That key's ID |
-| `NOTARY_ISSUER_ID` | The issuer ID shown above the list of keys |
+   ```sh
+   base64 -i certificate.p12 | gh secret set DEVELOPER_ID_CERTIFICATE -R srtfisher/sift
+   gh secret set DEVELOPER_ID_CERTIFICATE_PASSWORD -R srtfisher/sift
+   gh secret set NOTARY_API_KEY -R srtfisher/sift < AuthKey_XXXX.p8
+   gh secret set NOTARY_KEY_ID -R srtfisher/sift
+   gh secret set NOTARY_ISSUER_ID -R srtfisher/sift
+   ```
+
+6. Move the `.p12` and `.p8` files to a password manager and delete the copies on disk.
+7. Test it without releasing anything: `gh workflow run release.yml -R srtfisher/sift`. The Notarize step should run and pass.
+
+## Before the first release
+
+1. Add a license. Without one, nobody else has permission to use or change the code.
+2. Make the repository public. Until then, only people with access to it can download releases.
+3. Push the tag, then download `Sift.dmg` from the release on a Mac that has never run Sift, and go through setup.
+4. Replace the build steps in the README's Install section with a link to `https://github.com/srtfisher/sift/releases/latest/download/Sift.dmg`. That link skips pre-releases, so it only works for a signed release.
 
 ## Homebrew
 
-A cask can point at `https://github.com/srtfisher/sift/releases/download/v#{version}/Sift.dmg` once the repository is public and the releases are notarized. Release files in a private repository can only be downloaded by people with access to it.
+Once there is a signed public release, a cask can point at `https://github.com/srtfisher/sift/releases/download/v#{version}/Sift.dmg`.
