@@ -1,3 +1,4 @@
+import Network
 import ServiceManagement
 import SiftKit
 import SwiftUI
@@ -29,6 +30,10 @@ final class AppModel {
     @ObservationIgnored private var openTabs: [String: [String]] = [:]
     @ObservationIgnored private var readingTabs: Set<String> = []
     @ObservationIgnored private var needsAnotherPass = false
+    @ObservationIgnored private let network = NWPathMonitor()
+    @ObservationIgnored private var retrying: Task<Void, Never>?
+    /// Recordings whose problem the owner has already been told about.
+    @ObservationIgnored private var reported: Set<String> = []
     @ObservationIgnored private var lastCleanup = Date.distantPast
     @ObservationIgnored private var windows: [String: NSWindow] = [:]
     @ObservationIgnored private var watching: Task<Void, Never>?
@@ -41,7 +46,8 @@ final class AppModel {
         library = LibraryModel(engine: engine)
         setup = SetupModel(services: .live(engine))
         preferences = engine.preferences()
-        library.retry = { [weak self] in self?.processWaiting() }
+        library.retry = { [weak self] in self?.tryAgain() }
+        library.deleteRecording = { [weak self] in self?.deleteWaiting($0) }
         library.stopRecording = { [weak self] in self?.stop() }
     }
 
@@ -52,6 +58,12 @@ final class AppModel {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.stop() } }
+
+        network.pathUpdateHandler = { [weak self] path in
+            let isOnline = path.status != .unsatisfied
+            Task { @MainActor in self?.connectionChanged(isOnline: isOnline) }
+        }
+        network.start(queue: .global(qos: .utility))
 
         do { try engine.recover() } catch { report(error) }
         library.refresh()
@@ -254,18 +266,30 @@ final class AppModel {
         isWriting = true
         Task {
             var failed: Set<String> = []
+            let pipeline = NotesPipeline(engine: engine)
             while let next = refreshWaiting().first(where: { !failed.contains($0.id) }) {
                 do {
-                    let done = try await NotesPipeline(engine: engine).run(next)
+                    let transcribed = try await pipeline.transcribe(next)
+                    guard library.isOnline || transcribed.stage != .transcribed else {
+                        failed.insert(next.id)
+                        if reported.insert(next.id).inserted {
+                            panel.show(.offline, actions: .init(), for: .seconds(10))
+                        }
+                        continue
+                    }
+                    let done = try await pipeline.writeNotes(transcribed)
+                    reported.remove(done.id)
                     library.finished(done)
                     announce(done)
                 } catch {
                     failed.insert(next.id)
-                    panel.show(
-                        .problem(
-                            "The notes for \(next.displayTitle) aren't done. \(error.localizedDescription)",
-                            action: "Try Again"),
-                        actions: .init(primary: { [weak self] in self?.processWaiting() }))
+                    if library.isOnline && reported.insert(next.id).inserted {
+                        panel.show(
+                            .problem(
+                                "The notes for \(next.displayTitle) aren't done. \(error.localizedDescription)",
+                                action: "Try Again"),
+                            actions: .init(primary: { [weak self] in self?.tryAgain() }))
+                    }
                 }
                 library.refresh()
             }
@@ -274,9 +298,37 @@ final class AppModel {
             if needsAnotherPass {
                 needsAnotherPass = false
                 processWaiting()
+            } else if !refreshWaiting().isEmpty && library.isOnline {
+                retryLater()
             }
         }
         library.isWriting = true
+    }
+
+    func tryAgain() {
+        reported = []
+        processWaiting()
+    }
+
+    private func retryLater() {
+        retrying?.cancel()
+        retrying = Task { [weak self] in
+            guard (try? await Task.sleep(for: .seconds(600))) != nil else { return }
+            self?.processWaiting()
+        }
+    }
+
+    private func connectionChanged(isOnline: Bool) {
+        let isBack = isOnline && !library.isOnline
+        library.isOnline = isOnline
+        if isBack && isSetUp && !refreshWaiting().isEmpty { processWaiting() }
+    }
+
+    private func deleteWaiting(_ recording: Recording) {
+        guard !isWriting else { return }
+        do { try engine.discard(id: recording.id) } catch { report(error) }
+        library.gaveUp(on: recording)
+        refreshWaiting()
     }
 
     @discardableResult

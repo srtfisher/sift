@@ -100,7 +100,7 @@ Sift then opens and walks you through the rest: the microphone, call audio, the 
 - **Other people's words appear as mine.** On speakers, your microphone hears them too. Sift drops lines that repeat what they said and marks the ones it is unsure about. Headphones avoid the problem.
 - **Music is in the transcript.** Sift hears everything your Mac plays during a call.
 - **I was muted, but Sift heard me.** Muting in Zoom or Meet doesn't mute your microphone for other apps.
-- **The notes didn't arrive.** The recording is safe. Open Sift to see what went wrong, then choose **Try Again**.
+- **The notes didn't arrive.** The recording is safe. If you were offline, Sift writes them when you're back. Otherwise it keeps trying every few minutes, and you can open Sift to see what went wrong or choose **Try Again**.
 - **macOS asks for permissions after every update.** The app was built without a signing certificate. In Xcode, add your Apple Account under Settings → Accounts and create an Apple Development certificate, then install again.
 
 ## Settings

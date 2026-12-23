@@ -54,6 +54,13 @@ struct LiveModelTests {
         #expect(library.selection == "A")
     }
 
+    @Test func deletingAnUnfinishedCallLeavesItsPlaceholder() {
+        library.select(LibraryModel.liveID)
+        library.endLive(discarded: false)
+        library.gaveUp(on: live.recording)
+        #expect(library.selection != LibraryModel.liveID)
+    }
+
     @Test func discardingLeavesTheLiveView() {
         library.select(LibraryModel.liveID)
         library.endLive(discarded: true)

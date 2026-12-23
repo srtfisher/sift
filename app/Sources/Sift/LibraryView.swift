@@ -44,6 +44,17 @@ struct LibraryView: View {
             .safeAreaInset(edge: .top) { banner }
         }
         .confirmationDialog(
+            "Delete this recording?",
+            isPresented: Binding(
+                get: { model.deletingRecording != nil },
+                set: { if !$0 { model.deletingRecording = nil } }),
+            presenting: model.deletingRecording
+        ) { recording in
+            Button("Delete", role: .destructive) { model.deleteRecording(recording) }
+        } message: { recording in
+            Text("“\(recording.displayTitle)” has no notes yet, so nothing of it will be left. You can't undo this.")
+        }
+        .confirmationDialog(
             "Permanently delete “\(model.confirmingDelete?.title ?? "")”?",
             isPresented: Binding(
                 get: { model.confirmingDelete != nil },
@@ -98,7 +109,10 @@ private struct Sidebar: View {
                 }
             }
             if !model.waiting.isEmpty {
-                Section(model.isWriting ? "Writing Notes" : "Waiting") {
+                Section(
+                    model.isWriting
+                        ? "Writing Notes" : model.isOnline ? "Waiting" : "Waiting for the Internet"
+                ) {
                     ForEach(model.waiting, id: \.id) { recording in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -110,8 +124,14 @@ private struct Sidebar: View {
                             if model.isWriting { ProgressView().controlSize(.small) }
                         }
                         .selectionDisabled()
+                        .contextMenu {
+                            Button("Delete Recording…", role: .destructive) {
+                                model.deletingRecording = recording
+                            }
+                            .disabled(model.isWriting)
+                        }
                     }
-                    if !model.isWriting { Button("Try Again", action: model.retry) }
+                    if !model.isWriting && model.isOnline { Button("Try Again", action: model.retry) }
                 }
             }
             ForEach(days, id: \.title) { day in
