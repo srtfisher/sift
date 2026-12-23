@@ -75,7 +75,8 @@
     holes.style.display = 'none';
     noteItems.forEach((item) => item.classList.remove('in'));
     notes.classList.add('waiting');
-    layer = mark.appendChild(document.createElementNS(SVG, 'g'));
+    const ours = mark.appendChild(document.createElementNS(SVG, 'g'));
+    layer = ours;
 
     const dots = plan.map((target, i) => {
       const voice = voiceDots[(i * 2) % voiceDots.length];
@@ -155,7 +156,12 @@
       if (landed.every(Boolean)) finish();
       else frame = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
+    const start = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      start.disconnect();
+      if (layer === ours) frame = requestAnimationFrame(tick);
+    }, { rootMargin: '0px 0px -45% 0px' });
+    start.observe(mark);
   };
 
   replay.addEventListener('click', play);

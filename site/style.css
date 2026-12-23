@@ -26,6 +26,7 @@ body {
   overflow-x: clip;
 }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+p, dd { text-wrap: pretty; }
 ul, ol { list-style: none; }
 img { display: block; max-width: 100%; height: auto; }
 h1, h2 { font-weight: 800; letter-spacing: -.03em; line-height: 1; text-wrap: balance; }
@@ -46,7 +47,9 @@ button { font: inherit; cursor: pointer; }
   color: #fff;
   font-weight: 700;
   text-decoration: none;
+  transition: transform .12s ease-out;
 }
+.button:active, .switch button:active { transform: scale(.97); }
 .button:hover { background: var(--navy); }
 
 .top { display: flex; align-items: center; justify-content: space-between; padding-block: 1.25rem; }
@@ -65,7 +68,7 @@ h1 { font-size: clamp(3rem, 6.3vw, 6.1rem); }
 .pitch { grid-area: pitch; }
 .pitch p { max-width: 24rem; margin-bottom: 1.5rem; font-size: 1.25rem; line-height: 1.45; }
 .mark { grid-area: mark; width: 100%; overflow: visible; }
-.voices { grid-area: voices; padding-top: 1.25rem; }
+.voices { position: relative; z-index: 1; grid-area: voices; padding-top: 1.25rem; }
 .result { grid-area: result; align-self: end; }
 
 .voices li, .notes li { display: flex; align-items: center; gap: .7rem; }
@@ -138,7 +141,7 @@ h1 { font-size: clamp(3rem, 6.3vw, 6.1rem); }
   transition: opacity .9s;
 }
 .talk mark { background: none; color: #fff; text-decoration: underline transparent .1em; text-underline-offset: .18em; transition: text-decoration-color .9s; }
-.talk.kept { --quiet: .38; }
+.talk.kept { --quiet: .45; }
 .talk.kept i { opacity: .3; }
 .talk.kept mark { text-decoration-color: var(--butter); }
 
@@ -149,11 +152,11 @@ h1 { font-size: clamp(3rem, 6.3vw, 6.1rem); }
 .shot.small { display: grid; place-items: center; padding-block: clamp(2.5rem, 6vw, 5rem); }
 .shot.small img { width: 23rem; }
 
-.ask { padding-block: var(--space); background: var(--butter); }
+.ask { overflow: hidden; padding-top: var(--space); background: var(--butter); }
 .ask-head { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 2rem clamp(2rem, 6vw, 6rem); align-items: end; }
 .ask-head p { font-size: 1.25rem; line-height: 1.45; }
-.ask img { width: 100%; max-width: 61.25rem; margin: clamp(2.5rem, 5vw, 4rem) auto; }
-.ask dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem clamp(2rem, 4vw, 4rem); }
+.ask img { width: 100%; aspect-ratio: 1960 / 860; margin-top: clamp(3rem, 6vw, 5rem); object-fit: cover; object-position: 0 0; }
+.ask dl { margin-top: clamp(2.5rem, 5vw, 4rem); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem clamp(2rem, 4vw, 4rem); }
 .ask dt { font-size: 1.375rem; font-weight: 700; line-height: 1.2; }
 .ask dd { margin-top: .5rem; }
 
@@ -187,7 +190,8 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5
   .notes { font-size: 1.25rem; }
   .how li, .ask-head, .ask dl, .sides, .get .wrap { grid-template-columns: minmax(0, 1fr); }
   .shot { border-radius: 1.5rem; }
-  .shot:not(.small) img, .ask img { aspect-ratio: 1; object-fit: cover; object-position: 100% 0; border-radius: .75rem; }
+  .shot:not(.small) img, .ask img { aspect-ratio: 1410 / 1360; object-fit: cover; object-position: 100% 0; border-radius: .75rem; }
+  .ask img { margin-bottom: -36%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
