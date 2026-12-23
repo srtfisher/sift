@@ -35,6 +35,7 @@ No bot joins the call, and the audio never leaves your Mac.
 - **Shape them.** Claude follows the template that fits the call, such as a one-on-one, a client call or an interview. Change the templates or add your own in Settings, or use the **Rewrite Notes** button to try another one.
 - **Find them.** Search covers notes, transcripts and people. Claude adds tags and reuses the ones you have. Click a tag, or type `#` in the search field, to filter.
 - **Use them anywhere.** Every meeting is a folder of Markdown files that opens in Obsidian or any text editor. Changes you make there show up in Sift.
+- **Ask about them in Claude.** Claude Code and Claude Desktop can search and read your meetings while you work on something else. See [Use your meetings in Claude](#use-your-meetings-in-claude).
 - **Delete them.** Meetings go to the Trash, with Undo. **Delete Immediately** is in the right-click menu. Both also remove the recording.
 - **Use the keyboard.** ⌘F searches, ⌘K asks Claude to change the notes, ⇧⌘A asks your meetings, and ⇧⌘R starts or stops recording. The rest are in the **Meeting** menu.
 - **Run Sift from Raycast.** Add the `raycast` folder under Settings → Extensions → Script Commands.
@@ -56,6 +57,7 @@ Choose **Ask Your Meetings** and type a question, such as "What did I promise Pr
 | **Transcript** | Saved with your notes | Yes, to write or change the notes, and to answer your questions |
 | **Your own typed notes** | Saved with your notes | Yes, to write the notes and answer your questions |
 | **Finished notes** | Saved as files | When you ask Claude to change or tag them, or ask a question |
+| **Meetings read by an app you [connect](#use-your-meetings-in-claude)** | Nothing is connected until you do it | Notes and transcripts the app reads, sent to Claude or whichever service it uses |
 
 Sift talks to Claude through your own Claude account and has no server of its own. If Google Calendar is connected to your Claude account, Sift also asks Claude for the event's title and guests. You can turn that off in Settings.
 
@@ -94,6 +96,20 @@ You need a Mac with Apple silicon, macOS 26 or later, and a paid Claude plan. Th
 
 Sift then opens and walks you through the rest: the microphone, call audio, the speech model and Claude, which it can install and help you sign in to. You can skip any step and come back to it in Settings.
 
+## Use your meetings in Claude
+
+Sift includes an [MCP](https://modelcontextprotocol.io) server, which lets Claude Code, Claude Desktop and other AI apps find and read your past meetings. It is off until you add it to an app.
+
+In Sift, choose **Settings… → Use your meetings in Claude → Copy Setup**, and follow the step it shows. Or, for Claude Code, run:
+
+```sh
+claude mcp add --scope user sift -- /Applications/Sift.app/Contents/MacOS/sift-mcp
+```
+
+Then ask things like "what did we decide about the launch last week?"
+
+The server only reads. It can search meetings, read notes and transcripts, and list tags, but not change, delete or record anything. It runs on your Mac, and Sift doesn't need to be open. What the app reads goes to the service behind it, so add it only to apps you trust with your meetings. A transcript holds other people's words, and the app may have tools of its own, so check what it wants to do before you approve it. If your notes are in Documents, Desktop or iCloud, macOS may ask whether that app can open them.
+
 ## If something isn't right
 
 - **Sift didn't notice a call in my browser.** Turn your microphone on in the call, since that is what Sift looks for. Then check that Sift may read that browser: System Settings → Privacy & Security → Automation.
@@ -130,10 +146,11 @@ claude_path = ""   # empty to find it automatically
 | --- | --- |
 | `core/` | Rust: noticing calls, transcripts, notes, search and files |
 | `app/` | Swift: recording, speech and the windows |
+| `mcp/` | Rust: the read-only MCP server |
 | `raycast/` | Raycast commands, which open `sift://` links |
 | `docs/` | The design and the reasons behind it |
 
-Speech is recognized by Apple's on-device model, and speakers are told apart by [FluidAudio](https://github.com/FluidInference/FluidAudio). Claude runs through [Claude Code](https://claude.com/claude-code). When it reads a transcript it has no tools, so nothing said on a call can make it do anything but write.
+Speech is recognized by Apple's on-device model, and speakers are told apart by [FluidAudio](https://github.com/FluidInference/FluidAudio). Claude runs through [Claude Code](https://claude.com/claude-code). When Sift has it read a transcript it has no tools, so nothing said on a call can make it do anything but write.
 
 ```sh
 cargo test
