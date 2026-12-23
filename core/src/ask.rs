@@ -1,7 +1,7 @@
 //! Answers questions from past meetings.
 
 use crate::archive::{Archive, ArchivedMeeting};
-use crate::claude::{Access, Claude, Request};
+use crate::assistant::{Access, Assistant, Request};
 use crate::error::{Result, SiftError};
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use serde::Deserialize;
@@ -51,7 +51,7 @@ struct Candidate {
 }
 
 pub fn ask(
-    claude: &Claude,
+    assistant: &dyn Assistant,
     model: &str,
     owner: &str,
     archive: &Archive,
@@ -79,7 +79,7 @@ pub fn ask(
         "conversation": earlier,
         "question": question,
     });
-    let answer: Answer = claude.ask(Request {
+    let answer: Answer = assistant.ask(Request {
         system: SYSTEM,
         prompt: "Answer the question in the JSON on stdin.",
         input: &input.to_string(),

@@ -19,7 +19,7 @@ struct AskView: View {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Ask your meetings").font(.system(size: 28, weight: .bold))
-                    Text("Claude reads your past notes and transcripts to answer.")
+                    Text("\(library.provider.name) reads your past notes and transcripts to answer.")
                         .foregroundStyle(.secondary)
                 }
                 if ask.exchanges.isEmpty && ask.pending == nil { suggestions }

@@ -9,14 +9,15 @@ final class FakeMac {
     var microphone = AVAuthorizationStatus.notDetermined
     var grantsMicrophone = true
     var hearsCallAudio = true
-    var claude = ClaudeStatus.ready
-    var claudeError: String?
-    var hasClaudeDesktop = true
-    var connected: Set<ClaudeApp> = []
+    var assistant = AssistantStatus.ready
+    var assistantError: String?
+    var apps = Set(ConnectedApp.all)
+    var asked: [Provider] = []
+    var connected: Set<ConnectedApp> = []
     var hasRaycast = true
     var isInRaycast = false
     var raycastError: String?
-    var connectionErrors: [ClaudeApp: String] = [:]
+    var connectionErrors: [ConnectedApp: String] = [:]
     var installs = 0
     var chimes = 0
     var opened: [String] = []
@@ -36,17 +37,18 @@ final class FakeMac {
                 return self.hearsCallAudio
             },
             prepareSpeech: { _ in },
-            claudeStatus: {
-                if let error = self.claudeError { throw Problem(errorDescription: error) }
-                return self.claude
+            status: { provider in
+                self.asked.append(provider)
+                if let error = self.assistantError { throw Problem(errorDescription: error) }
+                return self.assistant
             },
-            installClaude: {
+            install: { _ in
                 self.installs += 1
-                self.claude = .signedOut
+                self.assistant = .signedOut
             },
-            signInToClaude: { self.claude = .ready },
-            stopClaude: {},
-            hasClaudeDesktop: { self.hasClaudeDesktop },
+            signIn: { _ in self.assistant = .ready },
+            stop: {},
+            hasApp: { self.apps.contains($0) },
             isConnected: { self.connected.contains($0) },
             connect: { app in
                 if let error = self.connectionErrors[app] { throw Problem(errorDescription: error) }
@@ -100,7 +102,7 @@ struct SetupModelTests {
         #expect(setup.step == .callAudio && setup.action == .advance)
         setup.advance()
         setup.advance()
-        try await wait { setup.claude == .ready }
+        try await wait { setup.assistant == .ready }
         #expect(setup.action == .advance && mac.chimes == 0)
     }
 
@@ -132,38 +134,49 @@ struct SetupModelTests {
         #expect(model().callAudio == .done)
     }
 
-    @Test func claudeIsInstalledThenSignedIn() async throws {
-        mac.claude = .notInstalled
-        let setup = model(at: .claude)
+    @Test func theAssistantIsInstalledThenSignedIn() async throws {
+        mac.assistant = .notInstalled
+        let setup = model(at: .assistant)
         setup.refresh()
-        try await wait { setup.claude == .notInstalled }
-        #expect(mac.installs == 0 && setup.action == .installClaude)
-        setup.perform(.installClaude)
+        try await wait { setup.assistant == .notInstalled }
+        #expect(mac.installs == 0 && setup.action == .install)
+        setup.perform(.install)
         #expect(setup.action == .wait)
-        try await wait { setup.claude == .signedOut }
+        try await wait { setup.assistant == .signedOut }
         setup.perform(setup.action)
-        try await wait { setup.claude == .ready }
+        try await wait { setup.assistant == .ready }
         #expect(mac.installs == 1)
     }
 
-    @Test func aClaudeProblemCanBeCheckedAgain() async throws {
-        mac.claudeError = "Needs an update."
-        let setup = model(at: .claude)
+    @Test func aProblemCanBeCheckedAgain() async throws {
+        mac.assistantError = "Needs an update."
+        let setup = model(at: .assistant)
         setup.refresh()
-        try await wait { setup.claude == .problem("Needs an update.") }
-        mac.claudeError = nil
+        try await wait { setup.assistant == .problem("Needs an update.") }
+        mac.assistantError = nil
         setup.perform(setup.action)
-        try await wait { setup.claude == .ready }
+        try await wait { setup.assistant == .ready }
+    }
+
+    @Test func choosingAnotherProviderChecksThatOne() async throws {
+        let setup = model(at: .assistant)
+        setup.refresh()
+        try await wait { setup.assistant == .ready }
+        mac.assistant = .signedOut
+        setup.use(.openAi)
+        #expect(setup.assistant == .checking)
+        try await wait { setup.assistant == .signedOut }
+        #expect(mac.asked.last == .openAi && setup.action == .signIn)
     }
 
     @Test func theEndListsWhatIsMissingAndReturnsAfterFixingIt() async throws {
-        mac.claude = .signedOut
+        mac.assistant = .signedOut
         mac.microphone = .authorized
         let setup = model(at: .speech)
         setup.goBack()
         setup.advance()
-        try await wait { setup.claude == .signedOut && setup.speech == .done }
-        #expect(setup.missing == [.callAudio, .claude])
+        try await wait { setup.assistant == .signedOut && setup.speech == .done }
+        #expect(setup.missing == [.callAudio, .assistant])
         setup.fix(.callAudio)
         setup.perform(setup.action)
         try await wait { setup.callAudio == .done }
@@ -181,30 +194,29 @@ struct SetupModelTests {
         #expect(model().step == .welcome)
     }
 
-    @Test func meetingsAreConnectedToClaudeOnlyWhenAsked() async throws {
-        mac.connectionErrors = [.desktop: "Try again."]
-        let setup = model(at: .askClaude)
+    @Test func meetingsAreConnectedOnlyWhenAsked() async throws {
+        mac.connectionErrors = [.claudeDesktop: "Try again.", .chatGpt: "Not now."]
+        let setup = model(at: .connect)
         setup.refresh()
-        try await wait { setup.claude == .ready }
+        try await wait { setup.assistant == .ready }
         #expect(setup.action == .connectApps && mac.connected.isEmpty)
         setup.perform(setup.action)
-        try await wait { setup.connections == [.code: .done, .desktop: .failed("Try again.")] }
+        try await wait { setup.connections == [.claudeCode: .done, .claudeDesktop: .failed("Try again."), .chatGpt: .failed("Not now.")] }
         mac.connectionErrors = [:]
         setup.perform(setup.action)
         try await wait { setup.action == .advance }
-        #expect(mac.connected == [.code, .desktop])
-        mac.connected = [.code]
+        #expect(mac.connected == Set(ConnectedApp.all))
+        mac.connected = [.claudeCode]
         setup.refresh()
         try await wait { setup.action == .connectApps }
     }
 
-    @Test func onlyInstalledAppsAreOffered() async throws {
-        mac.claude = .notInstalled
-        let setup = model(at: .askClaude)
+    @Test func onlyInstalledAppsAreOffered() {
+        mac.apps = [.claudeDesktop]
+        let setup = model(at: .connect)
         setup.refresh()
-        try await wait { setup.claude == .notInstalled }
-        #expect(setup.apps == [.desktop])
-        mac.hasClaudeDesktop = false
+        #expect(setup.apps == [.claudeDesktop])
+        mac.apps = []
         setup.refresh()
         #expect(setup.apps.isEmpty && setup.action == .advance)
     }
@@ -227,11 +239,11 @@ struct SetupModelTests {
 
     @Test func raycastIsSkippedWhenItIsNotInstalled() {
         mac.hasRaycast = false
-        let setup = model(at: .askClaude)
+        let setup = model(at: .connect)
         setup.advance()
         #expect(setup.step == .login)
         setup.goBack()
-        #expect(setup.step == .askClaude && !setup.steps.contains(.raycast))
+        #expect(setup.step == .connect && !setup.steps.contains(.raycast))
     }
 
     @Test func setupCarriesOnWhenRaycastIsRemovedPartway() {

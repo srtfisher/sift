@@ -5,7 +5,7 @@ import SwiftUI
 @Observable
 final class AskModel {
     private(set) var exchanges: [Exchange] = []
-    /// The question Claude is working on.
+    /// The question being answered.
     private(set) var pending: String?
     private(set) var problem: String?
 

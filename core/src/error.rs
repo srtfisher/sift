@@ -8,12 +8,10 @@ pub enum SiftError {
     #[error("{0}")]
     Config(String),
     #[error("{0}")]
-    Claude(String),
+    Assistant(String),
     #[error("{0}")]
     Meeting(String),
-    #[error(
-        "The notes changed on disk while Claude was working, so nothing was replaced. Try again."
-    )]
+    #[error("The notes changed on disk in the meantime, so nothing was replaced. Try again.")]
     Conflict,
 }
 

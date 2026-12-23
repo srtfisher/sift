@@ -2,19 +2,19 @@ import AVFoundation
 import SiftKit
 import SwiftUI
 
-/// What setup needs from the Mac and from Claude.
+/// What setup needs from the Mac and from whoever writes the notes.
 struct SetupServices {
     var microphone: () -> AVAuthorizationStatus
     var requestMicrophone: () async -> Bool
     var hearsCallAudio: (Duration) async -> Bool
     var prepareSpeech: (@escaping @MainActor (Progress) -> Void) async throws -> Void
-    var claudeStatus: () async throws -> ClaudeStatus
-    var installClaude: () async throws -> Void
-    var signInToClaude: () async throws -> Void
-    var stopClaude: () -> Void
-    var hasClaudeDesktop: () -> Bool
-    var isConnected: (ClaudeApp) async throws -> Bool
-    var connect: (ClaudeApp) async throws -> Void
+    var status: (Provider) async throws -> AssistantStatus
+    var install: (Provider) async throws -> Void
+    var signIn: (Provider) async throws -> Void
+    var stop: () -> Void
+    var hasApp: (ConnectedApp) -> Bool
+    var isConnected: (ConnectedApp) async throws -> Bool
+    var connect: (ConnectedApp) async throws -> Void
     var hasRaycast: () -> Bool
     var isInRaycast: () -> Bool
     var addToRaycast: () async throws -> Void
@@ -34,18 +34,18 @@ struct Browser: Identifiable, Equatable {
 @Observable
 final class SetupModel {
     enum Step: String, CaseIterable {
-        case welcome, microphone, callAudio, speech, claude, browsers, notesFolder, askClaude, raycast, login, finish
+        case welcome, microphone, callAudio, speech, assistant, browsers, notesFolder, connect, raycast, login, finish
     }
 
     enum Status: Equatable { case todo, working, done, blocked, failed(String) }
 
-    enum ClaudeState: Equatable {
+    enum AssistantState: Equatable {
         case checking, notInstalled, installing, signedOut, signingIn, ready, problem(String)
     }
 
     enum Action: Equatable {
         case advance, allowMicrophone, openMicrophoneSettings, testCallAudio, openCallAudioSettings
-        case downloadSpeech, installClaude, signIn, checkClaude, connectApps, addToRaycast, wait
+        case downloadSpeech, install, signIn, checkAssistant, connectApps, addToRaycast, wait
     }
 
     private(set) var step: Step
@@ -53,10 +53,13 @@ final class SetupModel {
     private(set) var callAudio = Status.todo
     private(set) var speech = Status.todo
     private(set) var speechDownload: Progress?
-    private(set) var claude = ClaudeState.checking
+    /// Who writes the notes.
+    private(set) var provider: Provider
+    private(set) var assistant = AssistantState.checking
     /// Which apps can read past meetings.
-    private(set) var connections: [ClaudeApp: Status] = [:]
-    private(set) var hasClaudeDesktop = false
+    private(set) var connections: [ConnectedApp: Status] = [:]
+    /// The apps on this Mac that can read past meetings.
+    private(set) var apps: [ConnectedApp] = []
     private(set) var hasRaycast = false
     private(set) var raycast = Status.todo
     private(set) var browsers: [Browser] = []
@@ -66,10 +69,11 @@ final class SetupModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var returnsToFinish = false
     @ObservationIgnored private var wentToCallAudioSettings = false
-    @ObservationIgnored private var claudeTask: Task<Void, Never>?
-    @ObservationIgnored private var connectionTasks: [ClaudeApp: Task<Void, Never>] = [:]
+    @ObservationIgnored private var assistantTask: Task<Void, Never>?
+    @ObservationIgnored private var connectionTasks: [ConnectedApp: Task<Void, Never>] = [:]
 
-    init(services: SetupServices, defaults: UserDefaults = .standard) {
+    init(services: SetupServices, provider: Provider = .claude, defaults: UserDefaults = .standard) {
+        self.provider = provider
         self.services = services
         self.defaults = defaults
         // Turning on a permission can make macOS quit and reopen Sift partway through.
@@ -102,15 +106,15 @@ final class SetupModel {
             }
         case .speech:
             if case .failed = speech { .downloadSpeech } else { .advance }
-        case .claude:
-            switch claude {
+        case .assistant:
+            switch assistant {
             case .ready: .advance
             case .checking, .installing, .signingIn: .wait
-            case .notInstalled: .installClaude
+            case .notInstalled: .install
             case .signedOut: .signIn
-            case .problem: .checkClaude
+            case .problem: .checkAssistant
             }
-        case .askClaude:
+        case .connect:
             if apps.contains(where: { connections[$0] == .working }) {
                 .wait
             } else {
@@ -136,9 +140,9 @@ final class SetupModel {
             wentToCallAudioSettings = true
             services.openPrivacySettings("Privacy_ScreenCapture")
         case .downloadSpeech: downloadSpeech()
-        case .installClaude: installClaude()
+        case .install: install()
         case .signIn: signIn()
-        case .checkClaude: checkClaude()
+        case .checkAssistant: checkAssistant()
         case .connectApps: for app in apps where connections[app] != .done { connect(app) }
         case .addToRaycast: addToRaycast()
         case .wait: break
@@ -178,7 +182,7 @@ final class SetupModel {
         if microphone != .done { missing.append(.microphone) }
         if callAudio != .done { missing.append(.callAudio) }
         if speech != .done && speech != .working { missing.append(.speech) }
-        if ![.ready, .checking, .installing].contains(claude) { missing.append(.claude) }
+        if ![.ready, .checking, .installing].contains(assistant) { missing.append(.assistant) }
         return missing
     }
 
@@ -197,9 +201,9 @@ final class SetupModel {
         if step == .callAudio && callAudio == .blocked && wentToCallAudioSettings {
             testCallAudio(waitingUpTo: .seconds(4))
         }
-        if ![.installing, .signingIn].contains(claude) { checkClaude() }
-        hasClaudeDesktop = services.hasClaudeDesktop()
-        for app in ClaudeApp.all where connections[app] != .working { checkConnection(app) }
+        if !isSettingUpAssistant { checkAssistant() }
+        findApps()
+        for app in ConnectedApp.all where connections[app] != .working { checkConnection(app) }
         checkRaycast()
         refreshBrowsers()
         // Returns at once when the model is already here, so this also serves as the check.
@@ -238,64 +242,66 @@ final class SetupModel {
         }
     }
 
-    // MARK: Claude
+    // MARK: Who writes the notes
 
-    func checkClaude() {
-        if case .problem = claude { claude = .checking }
-        changeClaude {}
+    var isSettingUpAssistant: Bool { [.installing, .signingIn].contains(assistant) }
+
+    func use(_ provider: Provider) {
+        self.provider = provider
+        stopAssistant()
     }
 
-    private func installClaude() {
-        claude = .installing
-        changeClaude { try await self.services.installClaude() }
+    func checkAssistant() {
+        if case .problem = assistant { assistant = .checking }
+        changeAssistant { _ in }
+    }
+
+    private func install() {
+        assistant = .installing
+        changeAssistant { try await self.services.install($0) }
     }
 
     private func signIn() {
-        claude = .signingIn
-        changeClaude { try await self.services.signInToClaude() }
+        assistant = .signingIn
+        changeAssistant { try await self.services.signIn($0) }
     }
 
-    func stopClaude() {
-        claudeTask?.cancel()
-        services.stopClaude()
-        claude = .checking
-        checkClaude()
+    func stopAssistant() {
+        assistantTask?.cancel()
+        services.stop()
+        assistant = .checking
+        checkAssistant()
     }
 
-    private func changeClaude(_ work: @escaping () async throws -> Void) {
-        claudeTask?.cancel()
-        claudeTask = Task {
-            var result: ClaudeState
+    private func changeAssistant(_ work: @escaping (Provider) async throws -> Void) {
+        assistantTask?.cancel()
+        assistantTask = Task { [provider] in
+            var result: AssistantState
             do {
-                try await work()
+                try await work(provider)
                 result =
-                    switch try await services.claudeStatus() {
+                    switch try await services.status(provider) {
                     case .notInstalled: .notInstalled
                     case .signedOut: .signedOut
                     case .ready: .ready
                     }
             } catch { result = .problem(error.localizedDescription) }
             // A stopped or repeated check must not overwrite the one that replaced it.
-            if (try? await Task.sleep(for: .zero)) != nil { claude = result }
+            guard (try? await Task.sleep(for: .zero)) != nil else { return }
+            assistant = result
+            findApps()
         }
     }
 
     // MARK: Apps that can read past meetings
 
-    var apps: [ClaudeApp] {
-        ClaudeApp.all.filter { app in
-            switch app {
-            case .code: ![.notInstalled, .installing].contains(claude)
-            case .desktop: hasClaudeDesktop
-            }
-        }
-    }
+    private func findApps() { apps = ConnectedApp.all.filter(services.hasApp) }
 
     var isFullyConnected: Bool {
         !apps.isEmpty && apps.allSatisfy { connections[$0] == .done }
     }
 
-    private func checkConnection(_ app: ClaudeApp) {
+    private func checkConnection(_ app: ConnectedApp) {
         connectionTasks[app]?.cancel()
         connectionTasks[app] = Task {
             guard let connected = try? await services.isConnected(app), !Task.isCancelled else {
@@ -309,7 +315,7 @@ final class SetupModel {
         }
     }
 
-    func connect(_ app: ClaudeApp) {
+    func connect(_ app: ConnectedApp) {
         connectionTasks[app]?.cancel()
         connections[app] = .working
         connectionTasks[app] = Task {
@@ -389,13 +395,18 @@ extension SetupServices {
                     await MainActor.run { downloading(progress) }
                 }
             },
-            claudeStatus: { try await offMain { try engine.claudeStatus() } },
-            installClaude: { try await offMain { try engine.installClaude() } },
-            signInToClaude: { try await offMain { try engine.signInToClaude() } },
-            stopClaude: { engine.cancelClaudeSetup() },
-            hasClaudeDesktop: {
-                NSWorkspace.shared.urlForApplication(
-                    withBundleIdentifier: "com.anthropic.claudefordesktop") != nil
+            status: { provider in try await offMain { try engine.status(provider: provider) } },
+            install: { provider in try await offMain { try engine.install(provider: provider) } },
+            signIn: { provider in try await offMain { try engine.signIn(provider: provider) } },
+            stop: { engine.cancelSetup() },
+            hasApp: { app in
+                switch app {
+                case .claudeCode: engine.isInstalled(provider: .claude)
+                case .claudeDesktop:
+                    NSWorkspace.shared.urlForApplication(
+                        withBundleIdentifier: "com.anthropic.claudefordesktop") != nil
+                case .chatGpt: engine.isInstalled(provider: .openAi)
+                }
             },
             isConnected: { app in
                 guard let server = MeetingAccess.server?.path else { return false }

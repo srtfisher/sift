@@ -1,3 +1,4 @@
+use crate::assistant::Provider;
 use crate::error::{PathContext, Result, SiftError, write_atomically};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -8,8 +9,13 @@ use toml_edit::{DocumentMut, Item, Value};
 pub struct Config {
     pub notes_dir: PathBuf,
     pub owner_name: Option<String>,
+    pub provider: Provider,
     pub claude_path: Option<PathBuf>,
+    pub codex_path: Option<PathBuf>,
+    /// The Claude model.
     pub notes_model: String,
+    /// Empty for Codex's own default, since OpenAI's model names change often.
+    pub openai_model: String,
     pub use_calendar: bool,
     pub audio_retention_days: u32,
 }
@@ -19,8 +25,11 @@ impl Default for Config {
         Self {
             notes_dir: "~/Sift".into(),
             owner_name: None,
+            provider: Provider::Claude,
             claude_path: None,
+            codex_path: None,
             notes_model: "opus".into(),
+            openai_model: String::new(),
             use_calendar: true,
             audio_retention_days: 7,
         }
@@ -35,10 +44,9 @@ impl Config {
     fn parse(text: &str, path: &Path) -> Result<Self> {
         let mut config: Self = toml::from_str(text).map_err(|e| invalid(path, e))?;
         config.notes_dir = expand_home(&config.notes_dir);
-        config.claude_path = config
-            .claude_path
-            .filter(|path| !path.as_os_str().is_empty())
-            .map(|path| expand_home(&path));
+        for path in [&mut config.claude_path, &mut config.codex_path] {
+            *path = path.take().filter(|p| !p.as_os_str().is_empty()).map(|p| expand_home(&p));
+        }
         if !config.notes_dir.is_absolute() {
             return Err(SiftError::Config("notes_dir must be a full path or start with ~/".into()));
         }
@@ -130,6 +138,13 @@ mod tests {
     #[test]
     fn an_empty_claude_path_means_find_it() {
         assert_eq!(load("claude_path = \"\"").unwrap().claude_path, None);
+    }
+
+    #[test]
+    fn claude_writes_the_notes_unless_told_otherwise() {
+        assert_eq!(load("").unwrap().provider, Provider::Claude);
+        assert_eq!(load("provider = \"openai\"").unwrap().provider, Provider::OpenAi);
+        assert!(load("provider = \"other\"").is_err());
     }
 
     #[test]

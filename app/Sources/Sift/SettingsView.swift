@@ -3,7 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var model: AppModel
-    @State private var copied: ClaudeApp?
+    @State private var copied: ConnectedApp?
 
     var body: some View {
         Form {
@@ -24,15 +24,23 @@ struct SettingsView: View {
                 TextField(
                     "Your name", text: $model.preferences.ownerName,
                     prompt: Text(NSFullUserName()))
-                Picker("Notes are written by", selection: $model.preferences.notesModel) {
-                    ForEach(NotesModel.choices(including: model.preferences.notesModel), id: \.self) {
+                Picker("Notes are written by", selection: $model.preferences.provider) {
+                    ForEach(Provider.all, id: \.self) { Text($0.name).tag($0) }
+                }
+                Picker("Model", selection: notesModel) {
+                    ForEach(NotesModel.choices(for: provider, including: notesModel.wrappedValue), id: \.self) {
                         Text(NotesModel.label($0)).tag($0)
                     }
                 }
+                LabeledContent("\(provider.name) status") { assistantStatus }
                 Toggle(isOn: $model.preferences.useCalendar) {
                     Text("Look up calls in Google Calendar")
-                    Text("Adds the meeting's title and who was invited, if Google Calendar is connected to your Claude account.")
+                    Text(
+                        provider == .claude
+                            ? "Adds the meeting's title and who was invited, if Google Calendar is connected to your Claude account."
+                            : "Works only when Claude writes your notes, because it uses your Claude account.")
                 }
+                .disabled(provider != .claude)
             }
             TemplatesSection(library: model.library)
             Section("Recordings") {
@@ -74,32 +82,19 @@ struct SettingsView: View {
                     }
                 }
             }
-            Section("Claude") {
-                LabeledContent("Status") { claudeStatus }
-                LabeledContent {
-                    Menu(model.preferences.claudePath.isEmpty ? "Automatic" : "Custom") {
-                        Button("Find Automatically") { model.preferences.claudePath = "" }
-                        Button("Choose…") { model.chooseClaude() }
-                    }
-                    .fixedSize()
-                    .accessibilityLabel("Where Sift looks for Claude")
-                } label: {
-                    Text("Where Sift looks for Claude")
-                    if !model.preferences.claudePath.isEmpty {
-                        Text(URL(filePath: model.preferences.claudePath).displayPath)
-                    }
-                }
+            Section("Claude and ChatGPT") {
+                ForEach(Provider.all, id: \.self, content: location)
                 if let server = MeetingAccess.server {
                     LabeledContent {
                         Menu(model.setup.isFullyConnected ? "Connected" : "Connect") {
                             if !model.setup.isFullyConnected {
                                 Button("Connect…") {
-                                    model.setup.fix(.askClaude)
+                                    model.setup.fix(.connect)
                                     model.showSetup()
                                 }
                                 Divider()
                             }
-                            ForEach(ClaudeApp.all, id: \.self) { app in
+                            ForEach(ConnectedApp.all, id: \.self) { app in
                                 Button("Copy Setup for \(app.name)") {
                                     NSPasteboard.general.clearContents()
                                     NSPasteboard.general.setString(
@@ -109,12 +104,12 @@ struct SettingsView: View {
                             }
                         }
                         .fixedSize()
-                        .accessibilityLabel("Use your meetings in Claude")
+                        .accessibilityLabel("Use your meetings in other apps")
                     } label: {
-                        Text("Use your meetings in Claude")
+                        Text("Use your meetings in other apps")
                         Text(
                             copied?.nextStep
-                                ?? "Lets Claude search and read your notes and transcripts when you ask about them. It can't change them. They include other people's words, so check what Claude wants to do before you approve it."
+                                ?? "Lets Claude or ChatGPT search and read your notes and transcripts when you ask about them. They can't change them. Those include other people's words, so check what an app wants to do before you approve it."
                         )
                     }
                 }
@@ -124,8 +119,31 @@ struct SettingsView: View {
         .toggleStyle(.switch)
     }
 
-    @ViewBuilder private var claudeStatus: some View {
-        switch model.setup.claude {
+    private var provider: Provider { model.preferences.provider }
+
+    private var notesModel: Binding<String> {
+        provider == .claude ? $model.preferences.notesModel : $model.preferences.openaiModel
+    }
+
+    private func location(of provider: Provider) -> some View {
+        let path = provider == .claude ? $model.preferences.claudePath : $model.preferences.codexPath
+        return LabeledContent {
+            Menu(path.wrappedValue.isEmpty ? "Automatic" : "Custom") {
+                Button("Find Automatically") { path.wrappedValue = "" }
+                Button("Choose…") { model.chooseTool(for: provider) }
+            }
+            .fixedSize()
+            .accessibilityLabel("Where Sift looks for \(provider.tool)")
+        } label: {
+            Text("Where Sift looks for \(provider.tool)")
+            if !path.wrappedValue.isEmpty {
+                Text(URL(filePath: path.wrappedValue).displayPath)
+            }
+        }
+    }
+
+    @ViewBuilder private var assistantStatus: some View {
+        switch model.setup.assistant {
         case .ready:
             Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         case .checking: Text("Checking…")
@@ -141,10 +159,10 @@ struct SettingsView: View {
         HStack {
             Text(status)
             Button("Set Up…") {
-                model.setup.fix(.claude)
+                model.setup.fix(.assistant)
                 model.showSetup()
             }
-            .accessibilityLabel("Set up Claude")
+            .accessibilityLabel("Set up \(provider.name)")
         }
     }
 }
@@ -165,30 +183,33 @@ enum MeetingAccess {
     }()
 }
 
-extension ClaudeApp {
-    static let all: [ClaudeApp] = [.desktop, .code]
+extension ConnectedApp {
+    static let all: [ConnectedApp] = [.claudeDesktop, .claudeCode, .chatGpt]
 
     var name: String {
         switch self {
-        case .code: "Claude Code"
-        case .desktop: "Claude Desktop"
+        case .claudeCode: "Claude Code"
+        case .claudeDesktop: "Claude Desktop"
+        case .chatGpt: "ChatGPT and Codex"
         }
     }
 
     var nextStep: String {
         switch self {
-        case .code: "Copied. Paste it in Terminal and press Return."
-        case .desktop:
+        case .claudeCode: "Copied. Paste it in Terminal and press Return."
+        case .chatGpt:
+            "Copied. Paste it in Terminal and press Return. If ChatGPT is open, quit it and open it again."
+        case .claudeDesktop:
             "Copied. In Claude, choose Settings → Developer → Edit Config, paste it into that file, and reopen Claude. If the file already lists servers, add only the sift entry to them."
         }
     }
 
     func setup(server: String) -> String {
+        let quoted = "'\(server.replacing("'", with: "'\\''"))'"
         switch self {
-        case .code:
-            let quoted = server.replacing("'", with: "'\\''")
-            return "claude mcp add --scope user sift -- '\(quoted)'"
-        case .desktop:
+        case .claudeCode: return "claude mcp add --scope user sift -- \(quoted)"
+        case .chatGpt: return "codex mcp add sift -- \(quoted)"
+        case .claudeDesktop:
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
             let config = ["mcpServers": ["sift": ["command": server]]]
@@ -198,8 +219,12 @@ extension ClaudeApp {
 }
 
 enum NotesModel {
-    static func choices(including current: String) -> [String] {
-        let known = ["opus", "sonnet", "haiku"]
+    static func choices(for provider: Provider, including current: String) -> [String] {
+        let known =
+            switch provider {
+            case .claude: ["opus", "sonnet", "haiku"]
+            case .openAi: ["", "gpt-6.2-sol", "gpt-6-luna"]
+            }
         return known.contains(current) ? known : known + [current]
     }
 
@@ -208,6 +233,9 @@ enum NotesModel {
         case "opus": "Claude Opus, most thorough"
         case "sonnet": "Claude Sonnet, quicker"
         case "haiku": "Claude Haiku, quickest"
+        case "": "OpenAI's latest, most thorough"
+        case "gpt-6.2-sol": "GPT-6.2 Sol, quicker"
+        case "gpt-6-luna": "GPT-6 Luna, quickest"
         default: model
         }
     }

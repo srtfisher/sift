@@ -21,7 +21,7 @@ pub fn connect(config: &Path, server: &str) -> Result<()> {
         Some(current) if current.ends_with("/sift-mcp") => {}
         None if settings["mcpServers"]["sift"].is_null() => {}
         _ => {
-            return Err(SiftError::Claude(
+            return Err(SiftError::Assistant(
                 "Claude Desktop already has a different server named sift.".into(),
             ));
         }
@@ -51,7 +51,7 @@ fn read(config: &Path) -> Result<Value> {
 }
 
 fn unreadable() -> SiftError {
-    SiftError::Claude("Claude Desktop's settings file has a mistake in it, so Sift left it alone. In Claude, choose Settings → Developer → Edit Config to fix it.".into())
+    SiftError::Assistant("Claude Desktop's settings file has a mistake in it, so Sift left it alone. In Claude, choose Settings → Developer → Edit Config to fix it.".into())
 }
 
 /// Replaces the file in one step. It can hold other servers' passwords, so it stays as private as
