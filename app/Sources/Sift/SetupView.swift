@@ -6,6 +6,7 @@ struct SetupView: View {
     let model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var titleIsFocused: Bool
+    @FocusState private var focusedAction: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -264,10 +265,16 @@ struct SetupView: View {
                     .tint(.siftFill)
                     .keyboardShortcut(.defaultAction)
                     .disabled(setup.action == .wait)
+                    .focused($focusedAction, equals: setup.actionLabel)
+                    // macOS keeps the focus ring at its old width when a focused button's label changes.
+                    .id(setup.actionLabel)
             }
             .controlSize(.large)
         }
         .padding(20)
+        .onChange(of: setup.actionLabel) { old, new in
+            if focusedAction == old { focusedAction = new }
+        }
     }
 
     private var dots: some View {
