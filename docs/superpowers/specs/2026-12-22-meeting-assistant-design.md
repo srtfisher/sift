@@ -6,9 +6,9 @@ A personal, Granola-like meeting assistant that runs on the owner's Mac. It noti
 
 **Goals:** never miss the offer to record; notes that put the owner's action items first, then decisions; low idle cost; nothing lost if a step fails.
 
-**Non-goals:** live transcript, a notes editor, meeting bots, sync, multiple users, App Store distribution.
+**Non-goals:** live transcript, rich-text editing, meeting bots, sync, multiple users, App Store distribution.
 
-**Anti-goals:** capturing any audio before the owner agrees; inventing action items, owners or decisions; losing a recording because Claude was offline.
+**Anti-goals:** capturing any audio before the owner agrees; inventing action items, owners or decisions; losing a recording because Claude was offline; overwriting the owner's edits, in Sift or in the Claude doc, without asking.
 
 ## Decisions made by the owner
 
@@ -16,6 +16,7 @@ A personal, Granola-like meeting assistant that runs on the owner's Mac. It noti
 - On joining a call, a floating panel asks whether to start. Nothing is captured before a click. (This replaced an earlier choice to record immediately.)
 - The owner's words are labeled separately, and the other side is split into speakers.
 - Claude writes the notes. The first destination is a Claude doc, and it must be replaceable.
+- Notes can be edited directly and by giving Claude an instruction. Inspired by [Anarlog](https://github.com/fastrepl/anarlog) (MIT, Rust), a local-first Granola alternative.
 - Manual control is through Raycast.
 - Private GitHub repo.
 
@@ -39,9 +40,10 @@ Rust `sift-core`, exposed through UniFFI as an xcframework:
 - **claude**: runs the CLI with a timeout and parses its output.
 - **notes**: prompt, JSON schema, Markdown rendering.
 - **calendar**: finds the matching event for title and attendees. Best effort.
-- **publish**: a `Publisher` trait with `claude-docs` and `none`.
+- **revise**: applies the owner's instruction to the current notes.
+- **publish**: a `Publisher` trait (`create`, `update`) with `claude-docs` and `none`.
 
-Swift `SiftKit`: `ProcessMonitor`, `MicRecorder`, `SystemRecorder`, `TrackWriter`, `Transcriber`, `Diarizer`. Swift `Sift`: menu bar item, floating panel, URL handling, coordinator.
+Swift `SiftKit`: `ProcessMonitor`, `MicRecorder`, `SystemRecorder`, `TrackWriter`, `Transcriber`, `Diarizer`. Swift `Sift`: menu bar item, floating panel, notes window, URL handling, coordinator.
 
 ### Detecting a call
 
@@ -65,6 +67,17 @@ A non-activating floating panel at the top right that never takes keyboard focus
 
 It respects Reduce Motion.
 
+### The notes window
+
+**Open notes** opens the notes in Sift, with a link to the Claude doc. One window, two ways to change the text:
+
+- **Type in it.** The notes are plain Markdown, saved to disk as the owner types.
+- **Ask Claude.** A field at the bottom takes an instruction, such as "shorter, and move the budget item to Priya". Claude gets the transcript, the current text including hand edits, and the instruction, and is told to change only what was asked. The editor is read-only while Claude works. The result replaces the text, and Undo restores the version before it.
+
+After the first version, `notes.md` is the source of truth and is never regenerated. Each Claude revision first saves the previous text in `versions/`.
+
+The first version is published automatically. Later changes are sent only by **Update doc**, which updates the same doc. If the doc was changed in Claude since Sift last wrote it, Sift says so and offers **Replace** or **Make a new doc**.
+
 ### Recording
 
 Mic through `AVAudioEngine`; call audio through a global Core Audio process tap that excludes Sift. A global tap survives browsers and Slack replacing helper processes mid-call; the cost is that music played during a call is captured too. Each track is a 16 kHz mono 16-bit CAF, which stays readable after a crash. Buffers are placed by host time, with silence filling gaps, so the two tracks stay aligned across device changes. Both recorders restart when the default device changes.
@@ -84,7 +97,7 @@ Mic through `AVAudioEngine`; call audio through a global Core Audio process tap 
 
 **Files:** `~/Library/Application Support/Sift/meetings/<id>/`. This avoids Documents, which may sync audio to iCloud. Audio is deleted 7 days after transcription; transcripts and notes are kept.
 
-**Security:** a transcript is untrusted text. The notes step has no tools, and the publish step has one. Residual risk: that tool can edit other docs, so any call after the first, or one that does not create, is treated as a failure and reported.
+**Security:** a transcript is untrusted text. The notes step has no tools, and the publish step has one. Residual risk: that tool can edit other docs, so Sift checks that every call targeted a new doc or this meeting's own doc, and reports anything else as a failure. A revision has no tools.
 
 ## Raycast
 

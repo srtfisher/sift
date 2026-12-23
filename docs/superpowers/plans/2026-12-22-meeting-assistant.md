@@ -47,9 +47,16 @@ Produces `Claude::run(Request) -> Result<Output>`, `Notes` with `render_markdown
 - [ ] Tests use a fake `claude` shell script: success; non-zero exit; hang killed at the timeout; large stdin and stdout do not deadlock; missing binary has a helpful error; link taken from the tool result; changed Markdown reported; no doc created is an error; calendar failure is not fatal.
 - [ ] Implement, test, commit.
 
+## Task 3b: Revise and update (`core/src/revise.rs`, `publish.rs`)
+
+Produces `Library::{read_notes, write_notes}`, `revise(meeting_id, instruction) -> Result<String>`, `undo_revision(meeting_id) -> Result<String>`, `Publisher::update(&self, doc: &Published, title, markdown, replace: bool) -> Result<UpdateOutcome>`; `UpdateOutcome::{Updated, ChangedElsewhere}`.
+
+- [ ] Tests: hand edits reach the revision prompt; previous text saved before replacing; undo restores it; failed or empty revision leaves the notes untouched; retrying a failed publish sends the edited text; update targets the same doc; a doc changed elsewhere is not overwritten unless `replace`; a tool call aimed at another doc is an error.
+- [ ] Implement, test, commit.
+
 ## Task 4: UniFFI API and xcframework (`core/src/lib.rs`, `scripts/build-core.sh`)
 
-Produces the `Sift` object: `new(data_dir, owner_name)`, `observe`, `suppress`, `begin`, `finish`, `discard`, `save_transcript`, `process`, `list`, `pending`, `purge_audio`.
+Produces the `Sift` object: `new(data_dir, owner_name)`, `observe`, `suppress`, `begin`, `finish`, `discard`, `save_transcript`, `process`, `read_notes`, `write_notes`, `revise`, `undo_revision`, `update_doc`, `list`, `pending`, `purge_audio`.
 
 - [ ] Test: full `process` run with the fake CLI, including resume from `Noted` without writing notes again.
 - [ ] Build script, `swift build` links, commit.
@@ -67,5 +74,6 @@ Produces the `Sift` object: `new(data_dir, owner_name)`, `observe`, `suppress`, 
 ## Task 7: App, panel, Raycast, packaging, CI
 
 - [ ] URL parsing test; panel states rendered to images and checked by eye.
+- [ ] Notes window: Markdown editor, instruction field, Undo, **Update doc**, link to the doc. Pending edits are saved on close and quit.
 - [ ] Coordinator, panel, menu, `scripts/build-app.sh` (bundle, Info.plist, signing), `raycast/`, README, CI (Rust on Ubuntu, app on macOS 26).
 - [ ] Real run: `say` audio through transcription, Claude notes, and a real Claude doc. Commit.
