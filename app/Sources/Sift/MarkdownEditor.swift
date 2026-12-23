@@ -10,6 +10,7 @@ struct MarkdownEditor: NSViewRepresentable {
     let text: String
     let isEditable: Bool
     let header: Header
+    var accessory: AnyView?
     var takesFocus = false
     let onEdit: (String) -> Void
 
@@ -24,6 +25,7 @@ struct MarkdownEditor: NSViewRepresentable {
         context.coordinator.onEdit = onEdit
         view.string = text
         view.header = header
+        view.setAccessory(accessory)
         view.restyle()
         scroll.documentView = view
         if takesFocus {
@@ -37,6 +39,7 @@ struct MarkdownEditor: NSViewRepresentable {
         context.coordinator.onEdit = onEdit
         view.isEditable = isEditable
         view.header = header
+        view.setAccessory(accessory)
         if view.string != text {
             let selection = view.selectedRange()
             view.string = text
@@ -93,6 +96,7 @@ final class MarkdownTextView: NSTextView {
     private var activeLine = NSRange(location: NSNotFound, length: 0)
     private let titleField = NSTextField(wrappingLabelWithString: "")
     private let subtitleField = NSTextField(wrappingLabelWithString: "")
+    private var accessory: NSHostingController<AnyView>?
 
     var header = MarkdownEditor.Header(title: "", subtitle: "") {
         didSet {
@@ -135,6 +139,19 @@ final class MarkdownTextView: NSTextView {
 
     // MARK: Layout
 
+    /// Places a view between the header and the text.
+    func setAccessory(_ view: AnyView?) {
+        if let view, let accessory {
+            accessory.rootView = view
+        } else {
+            accessory?.view.removeFromSuperview()
+            accessory = view.map(NSHostingController.init)
+            accessory?.sizingOptions = []
+            if let accessory { addSubview(accessory.view) }
+        }
+        needsLayout = true
+    }
+
     override func layout() {
         let side = max(32, (bounds.width - Self.columnWidth) / 2)
         let width = max(0, bounds.width - side * 2)
@@ -144,7 +161,15 @@ final class MarkdownTextView: NSTextView {
         titleField.frame = NSRect(x: side - 2, y: 28, width: width, height: title.height)
         subtitleField.frame = NSRect(
             x: side - 2, y: titleField.frame.maxY + 6, width: width, height: subtitle.height)
-        let inset = NSSize(width: side, height: subtitleField.frame.maxY + 22)
+        var bottom = subtitleField.frame.maxY
+        if let accessory {
+            let size = accessory.sizeThatFits(
+                in: NSSize(width: width, height: .greatestFiniteMagnitude))
+            accessory.view.frame = NSRect(
+                x: side, y: bottom + 10, width: width, height: size.height)
+            bottom = accessory.view.frame.maxY
+        }
+        let inset = NSSize(width: side, height: bottom + 22)
         if textContainerInset != inset { textContainerInset = inset }
         super.layout()
     }

@@ -1,6 +1,7 @@
 use crate::claude::{Access, Claude, Request};
 use crate::error::Result;
 use crate::library::Meeting;
+use crate::tags;
 use jiff::tz::TimeZone;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -27,7 +28,11 @@ Fields: title is 2 to 6 words naming the subject, without a date. summary is 1 t
 came of the meeting. takeaways are the things most worth the owner remembering that are not already \
 listed as actions or decisions. due is empty unless a date or \
 time was said; make it a date the owner can act on later, using meeting_started, so \"tomorrow morning\" \
-becomes \"Wed, Dec 23, morning\". speakers maps a label such \
+becomes \"Wed, Dec 23, morning\". tags are 1 to 3 short topics the owner \
+would file this meeting under, such as a project, client, team or recurring subject. Reuse a tag from \
+\"known_tags\" whenever one fits, even loosely, and add a new one only when none does. Never use a tag \
+that would fit any meeting, such as \"meeting\", \"notes\" or \"follow-up\", or a person's name. \
+speakers maps a label such \
 as \"Speaker 1\" to a real name, only when the conversation makes it clear who that is. \"Them\" is \
 everyone else on the call: name it only when that is clearly one person.";
 
@@ -41,6 +46,8 @@ pub struct Notes {
     pub takeaways: Vec<String>,
     pub open_questions: Vec<String>,
     pub speakers: Vec<Speaker>,
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -78,6 +85,7 @@ fn schema() -> Value {
         "decisions": list(text.clone()),
         "takeaways": list(text.clone()),
         "open_questions": list(text.clone()),
+        "tags": list(text.clone()),
         "speakers": list(object(json!({ "label": text, "name": text }))),
     }))
 }
@@ -89,6 +97,7 @@ pub fn write(
     meeting: &Meeting,
     transcript: &str,
     jottings: &str,
+    known_tags: &[String],
 ) -> Result<Notes> {
     let started = meeting.started_at.to_zoned_datetime(TimeZone::system());
     let input = json!({
@@ -97,6 +106,7 @@ pub fn write(
         "calendar_title": meeting.title,
         "attendees": meeting.attendees,
         "owner_notes": jottings,
+        "known_tags": known_tags,
         "transcript": transcript,
     });
     claude.ask(Request {
@@ -109,7 +119,36 @@ pub fn write(
     })
 }
 
+#[derive(Deserialize)]
+struct Tags {
+    tags: Vec<String>,
+}
+
+/// Picks tags for a meeting that already has notes.
+pub fn suggest_tags(
+    claude: &Claude,
+    model: &str,
+    title: &str,
+    notes: &str,
+    known_tags: &[String],
+) -> Result<Vec<String>> {
+    let input = json!({ "title": title, "notes": notes, "known_tags": known_tags });
+    let answer: Tags = claude.ask(Request {
+        system: SYSTEM,
+        prompt: "Only choose the tags field, for the finished notes in the JSON on stdin.",
+        input: &input.to_string(),
+        schema: object(json!({ "tags": { "type": "array", "items": { "type": "string" } } })),
+        model,
+        access: Access::None,
+    })?;
+    Ok(tags::normalize_all(answer.tags.iter().map(String::as_str)).into_iter().take(3).collect())
+}
+
 impl Notes {
+    pub fn tags(&self) -> Vec<String> {
+        tags::normalize_all(self.tags.iter().map(String::as_str)).into_iter().take(3).collect()
+    }
+
     pub fn markdown(&self) -> String {
         let mut out = format!("{}\n", self.summary.trim());
         let mine: Vec<String> = self.my_actions.iter().map(|a| task(a, false)).collect();
@@ -171,6 +210,7 @@ pub mod tests {
             "takeaways": [],
             "open_questions": ["Who is on call?"],
             "speakers": [{ "label": "Speaker 1", "name": "Priya" }],
+            "tags": ["Website Launch", "#website-launch"],
         })
     }
 

@@ -92,7 +92,11 @@ While recording, the library has a **Now** entry with a notepad and a live trans
 
 The same window has a sidebar of past meetings, newest first and grouped by day, with a search field that matches titles, notes and transcripts. Selecting one shows its notes, editable as above, and its transcript, read-only. It also opens from the menu bar and `sift://library`.
 
-The list is read from the notes folder, not a database. `Notes.md` starts with front matter (`id`, `title`, `date`, `app`, `attendees`), so a folder can be renamed or restored from a backup and still work. A meeting whose audio or state is gone can still be read, edited and revised. A folder without valid front matter is listed by its name. Deleting a folder in Finder removes it from the list. Sift never rewrites the front matter, so keys added by other apps survive. Recordings still waiting for a transcript or notes appear at the top with **Try again**.
+The list is read from the notes folder, not a database. `Notes.md` starts with front matter (`id`, `title`, `date`, `app`, `attendees`), so a folder can be renamed or restored from a backup and still work. A meeting whose audio or state is gone can still be read, edited and revised. A folder without valid front matter is listed by its name. Deleting a folder in Finder removes it from the list. Apart from `tags`, Sift never rewrites the front matter, so keys added by other apps survive. Recordings still waiting for a transcript or notes appear at the top with **Try again**.
+
+### Tags
+
+Tags are a `tags` list in the front matter of `Notes.md`, in the form Obsidian reads: lowercase, with words joined by hyphens. Claude picks one to three with the notes, and is given the existing tags so it reuses them. The owner can add and remove tags, or ask Claude for some on a meeting that has none. Changing tags rewrites only that entry. `#tag` in the search field matches the whole tag and combines with other words.
 
 ### Deleting
 
