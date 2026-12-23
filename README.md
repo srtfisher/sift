@@ -27,7 +27,7 @@ No bot joins the call, and the audio never leaves your Mac.
   <img src="docs/images/live-light.png" alt="A call in progress: a notepad with three short notes, beside a live transcript.">
 </picture>
 
-**3. Hang up.** The notes are ready a minute or two later: your action items first, then decisions, takeaways, what everyone else agreed to do, and open questions.
+**3. Hang up.** The notes are ready within a few minutes, sooner for a short call: your action items first, then decisions, takeaways, what everyone else agreed to do, and open questions.
 
 ## What you can do with your notes
 
