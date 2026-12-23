@@ -2,7 +2,7 @@
 
 - **Edit them** by typing, or press ⌘K and say what to change, such as "shorter, and move the budget item to Priya". You can undo each change.
 - **Shape them.** Sift follows the template that fits the call, such as a one-on-one, a client call or an interview. Change the templates or add your own in Settings, or use the **Rewrite Notes** button to try another one.
-- **Find them.** Search covers notes, transcripts and people. Sift adds tags and reuses the ones you have. Click a tag, or type `#` in the search field, to filter.
+- **Find them.** Search covers notes, transcripts and people. Sift adds tags and reuses the ones you have. Click a tag, or type `#` in the search field, to filter. A yellow dot beside a meeting means you still have action items to check off.
 - **See who was there.** Click the people under a meeting's title to see everyone, grouped by organization. Choose someone for their email, the other meetings you've had with them, and a shortcut to ask what you've discussed.
 - **Use them anywhere.** Every meeting is a folder of Markdown files that opens in Obsidian or any text editor. Changes you make there show up in Sift.
 - **Ask about them in Claude or ChatGPT.** Their apps can search and read your meetings while you work on something else. See [Use your meetings in other apps](connecting-apps.md).
@@ -12,4 +12,4 @@
 
 ## Settings
 
-Choose **Settings…** in Sift's menu, or press ⌘, in any Sift window, to change where notes are kept, whether Claude or ChatGPT writes them and with which model, how long audio is kept, and whether Sift opens at login or shows in the Dock. Prefer to edit a file? See [the configuration file](configuration.md).
+Choose **Settings…** in Sift's menu, or press ⌘, in any Sift window, to change where notes are kept, whether Claude or ChatGPT writes them and with which model, how long audio is kept, whether Sift follows your Mac's light or dark appearance or always uses one, and whether Sift opens at login or shows in the Dock. Prefer to edit a file? See [the configuration file](configuration.md).

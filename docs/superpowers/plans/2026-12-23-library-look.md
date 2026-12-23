@@ -31,41 +31,41 @@
 **Files:** `core/src/archive.rs`
 **Produces:** `ArchivedMeeting.has_open_items: bool` (`hasOpenItems` in Swift)
 
-- [ ] Test `open_items_are_only_the_owners`: true for an unchecked task under `## Your action items`; false when it is checked, sits under `## Everyone else`, or the heading is missing.
-- [ ] Implement `fn has_open_items(body: &str) -> bool`, then run `cargo test -p sift-core archive`.
+- [x] Test `open_items_are_only_the_owners`: true for an unchecked task under `## Your action items`; false when it is checked, sits under `## Everyone else`, or the heading is missing.
+- [x] Implement `fn has_open_items(body: &str) -> bool`, then run `cargo test -p sift-core archive`.
 
 ### Task 2: Appearance
 
 **Files:** `Support.swift`, `AppModel.swift`, `SettingsView.swift`, `SettingsTests.swift`
 **Produces:** `enum Appearance: String, CaseIterable { case system, light, dark }` with `label`, `nsAppearance: NSAppearance?` and `init(stored: String?)`; `AppModel.appearance`
 
-- [ ] Test: `Appearance(stored: nil)` and `(stored: "sepia")` are `.system`; `.system.nsAppearance` is nil; light and dark map to `.aqua` and `.darkAqua`.
-- [ ] Implement. Store under `appearance` in `UserDefaults`, set `NSApp.appearance` at launch and on change. Picker is first in General.
+- [x] Test: `Appearance(stored: nil)` and `(stored: "sepia")` are `.system`; `.system.nsAppearance` is nil; light and dark map to `.aqua` and `.darkAqua`.
+- [x] Implement. Store under `appearance` in `UserDefaults`, set `NSApp.appearance` at launch and on change. Picker is first in General.
 
 ### Task 3: Sidebar, title, tags and tasks
 
 **Files:** create `Stream.swift` and `BrandFont.swift`; modify `LibraryView.swift`, `TagBar.swift`, `MarkdownEditor.swift`, `Info.plist`, `build-app.sh`; add the font and its license under `app/Resources/Fonts/`
 **Produces:** `StreamDot(kind:)` with kinds `.selected`, `.open`, `.plain`, `.writing`; `BrandFont.title(size: CGFloat) -> NSFont`
 
-- [ ] Build the ribbon first and look at it in light and dark, scrolled and unscrolled. Keep or remove it.
-- [ ] Gray selection, butter tags, butter and tomato task circles, title font. VoiceOver says "Has open action items".
+- [x] Build the ribbon first and look at it in light and dark, scrolled and unscrolled. Keep or remove it.
+- [x] Gray selection, butter tags, butter and tomato task circles, title font. VoiceOver says "Has open action items".
 
 ### Task 4: When the moment plays
 
 **Files:** `LibraryModel.swift`, `AppModel.swift`, `LibraryModelTests.swift`
 **Produces:** `LibraryModel.isInView: Bool`, `awaitsArrival: Bool`, `arriving: String?`, `beginArrival(animated: Bool)`
 
-- [ ] Tests: finished notes play once when opened; nothing plays while `isInView` is false or another page shows; a meeting that wasn't just written never plays; `animated: false` uses it up without setting `arriving`.
-- [ ] Implement, with `isInView` following the library window's occlusion state.
+- [x] Tests: finished notes play once when opened; nothing plays while `isInView` is false or another page shows; a meeting that wasn't just written never plays; `animated: false` uses it up without setting `arriving`.
+- [x] Implement, with `isInView` following the library window's occlusion state.
 
 ### Task 5: The dots
 
 **Files:** create `Arrival.swift` and `ArrivalTests.swift`; modify `MarkdownEditor.swift`, `Stream.swift`, `Panel.swift`
 **Produces:** `ArrivalPath(freeArea: CGRect, lineY: CGFloat, start: CGFloat)` with `func position(of dot: Int, at time: TimeInterval) -> (point: CGPoint, radius: CGFloat, opacity: Double)`
 
-- [ ] Tests: while above the line, dots stay inside `freeArea`; with less than 140 points free they only travel along the line; all are past the left edge when it ends.
-- [ ] Implement in the editor, the sidebar dot's landing, and the panel's four dots.
+- [x] Tests: while above the line, dots stay inside `freeArea`; with less than 140 points free they only travel along the line; all are past the left edge when it ends.
+- [x] Implement in the editor, the sidebar dot's landing, and the panel's four dots.
 
 ### Task 6: Finish
 
-- [ ] Retake `docs/images` library pictures and the site's, update `docs/using-sift.md`, run the full suites, open the pull request.
+- [x] Retake `docs/images` library pictures and the site's, update `docs/using-sift.md`, run the full suites, open the pull request.

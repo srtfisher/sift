@@ -1,6 +1,6 @@
 # Sift's look inside the app
 
-Approved in conversation on December 23, 2026. Mockups: https://claude.ai/artifact/93vamr9ddvAb7ciwiQpe9p (private to the owner), page "Chosen design".
+Approved in conversation on December 23, 2026.
 
 ## What and why
 
