@@ -55,9 +55,17 @@ impl Claude {
 
     fn run(&self, request: &Request) -> Result<String> {
         let program = self.locate()?;
+        // Connector tools are loaded on demand. Without being told, Claude answers as if it had none.
+        let system = match request.access {
+            Access::None => request.system.to_owned(),
+            Access::Connector(tool) => format!(
+                "{} The tool you need is deferred: first load it by calling ToolSearch with \"select:{tool}\", then call it.",
+                request.system
+            ),
+        };
         let mut command = Command::new(&program);
         command
-            .args(["-p", request.prompt, "--system-prompt", request.system])
+            .args(["-p", request.prompt, "--system-prompt", &system])
             .args(["--model", request.model, "--output-format", "json"])
             .args(["--json-schema", &request.schema.to_string()])
             .args(["--no-session-persistence", "--permission-mode", "default"]);
@@ -234,6 +242,18 @@ pub mod tests {
         let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
         assert!(args.contains("--safe-mode\n--tools\n\n"));
         assert!(!args.contains("--allowedTools"));
+    }
+
+    #[test]
+    fn a_connector_request_names_and_allows_only_its_tool() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude = answering(dir.path(), &json!({}));
+        claude
+            .ask::<Value>(Request { access: Access::Connector("mcp__x__list"), ..request("") })
+            .unwrap();
+        let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+        assert!(args.contains("select:mcp__x__list"));
+        assert!(args.contains("--allowedTools\nmcp__x__list\n"));
     }
 
     #[test]
