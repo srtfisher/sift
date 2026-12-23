@@ -80,7 +80,7 @@ struct SettingsView: View {
     @ViewBuilder private var claudeStatus: some View {
         switch model.setup.claude {
         case .ready:
-            Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.sift)
+            Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         case .checking: Text("Checking…")
         case .installing: Text("Installing…")
         case .signingIn: Text("Signing in…")

@@ -25,9 +25,15 @@ struct LibraryView: View {
                         "That meeting can't be opened", systemImage: "doc.questionmark",
                         description: Text(message))
                 } else if model.meetings.isEmpty && model.query.isEmpty {
-                    ContentUnavailableView(
-                        "Your notes will appear here", systemImage: "line.3.horizontal.decrease",
-                        description: Text("Join a call and Sift will offer to take notes."))
+                    ContentUnavailableView {
+                        Label {
+                            Text("Your notes will appear here")
+                        } icon: {
+                            Image(nsImage: SiftMark.image(size: 48))
+                        }
+                    } description: {
+                        Text("Join a call and Sift will offer to take notes.")
+                    }
                 } else {
                     ContentUnavailableView("Pick a meeting", systemImage: "sidebar.left")
                 }
@@ -79,7 +85,7 @@ private struct Sidebar: View {
                                 .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Circle().fill(.red).frame(width: 8, height: 8)
+                        Image(systemName: "record.circle.fill")
                             .accessibilityLabel("Recording")
                     }
                     .padding(.vertical, 2)

@@ -40,7 +40,7 @@ struct LiveView: View {
 
     private var controls: some View {
         HStack(spacing: 10) {
-            Circle().fill(.red).frame(width: 8, height: 8).accessibilityHidden(true)
+            Image(systemName: "record.circle.fill").foregroundStyle(.red).accessibilityHidden(true)
             Text(live.recording.date, style: .timer)
                 .monospacedDigit()
                 .accessibilityLabel("Recording time")

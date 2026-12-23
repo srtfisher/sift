@@ -47,9 +47,7 @@ struct SetupView: View {
                 .font(.system(size: 44, weight: .medium))
                 .foregroundStyle(.sift)
         } else {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 72, height: 72)
+            Wordmark(height: 72)
         }
     }
 
@@ -167,7 +165,7 @@ struct SetupView: View {
                         switch browser.access {
                         case .allowed:
                             Label("Allowed", systemImage: "checkmark.circle.fill")
-                                .foregroundStyle(.sift)
+                                .foregroundStyle(.green)
                         case .denied:
                             Button("Open System Settings") { setup.openAutomationSettings() }
                                 .accessibilityLabel("Allow \(browser.name) in System Settings")
@@ -230,7 +228,7 @@ struct SetupView: View {
     private func done(_ text: String) -> some View {
         Label(text, systemImage: "checkmark.circle.fill")
             .font(.headline)
-            .foregroundStyle(.sift)
+            .foregroundStyle(.green)
     }
 
     private func note(_ text: String) -> some View {
@@ -295,8 +293,7 @@ struct SetupView: View {
 private struct MenuBarPicture: View {
     var body: some View {
         HStack(spacing: 16) {
-            Image(systemName: "line.3.horizontal.decrease")
-                .fontWeight(.semibold)
+            Image(nsImage: SiftMark.image())
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
@@ -311,7 +308,7 @@ private struct MenuBarPicture: View {
         .padding(.vertical, 8)
         .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Sift's icon is three short lines, at the right end of the menu bar.")
+        .accessibilityLabel("Sift's icon is a letter S made from a speech bubble, at the right end of the menu bar.")
     }
 }
 

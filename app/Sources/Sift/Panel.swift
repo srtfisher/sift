@@ -184,14 +184,14 @@ extension PanelContent {
         }
     }
 
-    var symbol: String {
+    var image: Image {
         switch self {
-        case .ask, .ready: "line.3.horizontal.decrease"
-        case .recording: "waveform"
-        case .writing: "text.append"
-        case .nothingSaid: "moon.zzz"
-        case .folderChanged: "folder"
-        case .problem: "exclamationmark.triangle"
+        case .ask, .ready: Image(nsImage: SiftMark.image(size: 24))
+        case .recording: Image(systemName: "waveform")
+        case .writing: Image(systemName: "text.append")
+        case .nothingSaid: Image(systemName: "moon.zzz")
+        case .folderChanged: Image(systemName: "folder")
+        case .problem: Image(systemName: "exclamationmark.triangle")
         }
     }
 
@@ -238,7 +238,11 @@ struct PanelView: View {
     private var pill: some View {
         HStack(spacing: 2) {
             Button(action: panel.primary) {
-                Label("Start Sift", systemImage: "line.3.horizontal.decrease")
+                Label {
+                    Text("Start Sift")
+                } icon: {
+                    Image(nsImage: SiftMark.image(size: 16))
+                }
                     .font(.callout.weight(.medium))
                     .padding(.leading, 12)
                     .padding(.vertical, 8)
@@ -256,7 +260,7 @@ struct PanelView: View {
 
     private func card(_ content: PanelContent) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: content.symbol)
+            content.image
                 .font(.title3.weight(.medium))
                 .foregroundStyle(.sift)
                 .symbolEffect(
