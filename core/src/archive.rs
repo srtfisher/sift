@@ -56,6 +56,7 @@ pub struct NewMeeting<'a> {
     pub transcript: &'a str,
 }
 
+#[derive(Clone)]
 pub struct Archive {
     root: PathBuf,
 }
@@ -63,6 +64,10 @@ pub struct Archive {
 impl Archive {
     pub fn new(root: &Path) -> Self {
         Self { root: root.to_owned() }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
     }
 
     pub fn create(&self, meeting: &NewMeeting) -> Result<String> {

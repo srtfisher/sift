@@ -106,7 +106,7 @@ Mic through `AVAudioEngine`; call audio through a global Core Audio process tap 
 
 **Notes:** title, summary, your action items, other action items (with owner), decisions, takeaways, open questions. Empty sections are omitted, except that the owner's action items say "Nothing for you."
 
-**Files:** each meeting gets a folder in `~/Sift/`, named like `2026-12-22 1400 Weekly sync`, holding `Notes.md` and `Transcript.md`. The location is configurable. Audio and state live in `~/Library/Application Support/Sift/meetings/<id>/`, so audio is not synced if the owner points the notes at iCloud or Obsidian. Audio is deleted 7 days after transcription; transcripts and notes are kept.
+**Files:** each meeting gets a folder in `~/Sift/`, named like `2026-12-22 1400 Weekly sync`, holding `Notes.md` and `Transcript.md`. The location is changed from the menu, which offers to move the existing meetings. Either all of them move or none do, and other files in the old folder are left alone. Audio and state live in `~/Library/Application Support/Sift/meetings/<id>/`, so audio is not synced if the owner points the notes at iCloud or Obsidian. Audio is deleted 7 days after transcription; transcripts and notes are kept.
 
 **Security:** a transcript is untrusted text, so writing and revising notes run with no tools. The calendar lookup is given one read-only tool and never sees the transcript.
 

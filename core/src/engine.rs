@@ -8,11 +8,12 @@ use crate::detector::{AudioProcess, BrowserTabs, Detector, DetectorEvent};
 use crate::error::{PathContext, Result, SiftError};
 use crate::library::{Library, Meeting, Stage};
 use crate::notes;
+use crate::relocate;
 use crate::revise::{self, Versions};
 use crate::transcript::{self, Turn, Word};
 use jiff::Timestamp;
-use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 const CLAUDE_TIMEOUT: Duration = Duration::from_secs(600);
@@ -25,7 +26,8 @@ pub struct Engine {
     detector: Mutex<Detector>,
     processing: Mutex<()>,
     library: Library,
-    archive: Archive,
+    config_path: PathBuf,
+    archive: RwLock<Archive>,
     versions: Versions,
     claude: Claude,
 }
@@ -49,22 +51,44 @@ impl Engine {
     pub fn new(data_dir: String, owner_name: String) -> Result<Arc<Self>> {
         let data_dir = Path::new(&data_dir);
         std::fs::create_dir_all(data_dir).at("create", data_dir)?;
-        let config = Config::load(&data_dir.join("config.toml"))?;
+        let config_path = data_dir.join("config.toml");
+        let config = Config::load(&config_path)?;
         Ok(Arc::new(Self {
             owner: config.owner_name.clone().unwrap_or(owner_name),
             clock: Instant::now(),
             detector: Mutex::default(),
             processing: Mutex::default(),
             library: Library::open(data_dir)?,
-            archive: Archive::new(&config.notes_dir),
+            archive: RwLock::new(Archive::new(&config.notes_dir)),
             versions: Versions::new(data_dir),
             claude: Claude::new(config.claude_path.clone(), data_dir, CLAUDE_TIMEOUT),
             config,
+            config_path,
         }))
     }
 
     pub fn notes_dir(&self) -> String {
-        self.config.notes_dir.to_string_lossy().into_owned()
+        self.archive().root().to_string_lossy().into_owned()
+    }
+
+    /// Keeps notes in another folder from now on, bringing the existing meetings along if asked.
+    pub fn change_notes_dir(&self, path: String, move_meetings: bool) -> Result<()> {
+        let Ok(_not_writing) = self.processing.try_lock() else {
+            return Err(SiftError::Meeting(
+                "Sift is writing notes. Change the folder when it's done.".into(),
+            ));
+        };
+        let new = Path::new(&path);
+        let mut archive = self.archive.write().unwrap();
+        relocate::check(archive.root(), new)?;
+        let save = || relocate::save_setting(&self.config_path, new);
+        if move_meetings {
+            relocate::move_meetings(archive.root(), new, save)?;
+        } else {
+            save()?;
+        }
+        *archive = Archive::new(new);
+        Ok(())
     }
 
     pub fn browsers_to_check(&self, processes: Vec<AudioProcess>) -> Vec<String> {
@@ -137,7 +161,7 @@ impl Engine {
                 return Err(SiftError::Meeting("This recording has no transcript yet.".into()));
             }
         }
-        meeting.folder = self.archive.find(&id)?;
+        meeting.folder = self.archive().find(&id)?;
         if meeting.folder.is_none() {
             self.look_up_event(&mut meeting)?;
             let transcript = self.library.transcript(&id)?;
@@ -149,7 +173,7 @@ impl Engine {
                 &transcript,
             )?;
             let title = meeting.title.get_or_insert_with(|| notes.title.trim().to_owned());
-            meeting.folder = Some(self.archive.create(&NewMeeting {
+            meeting.folder = Some(self.archive().create(&NewMeeting {
                 id: &id,
                 title,
                 started_at: meeting.started_at,
@@ -165,23 +189,23 @@ impl Engine {
     }
 
     pub fn search(&self, query: String) -> Result<Vec<ArchivedMeeting>> {
-        self.archive.search(&query)
+        self.archive().search(&query)
     }
 
     pub fn read(&self, folder: String) -> Result<MeetingText> {
-        self.archive.read(&folder)
+        self.archive().read(&folder)
     }
 
     pub fn save(&self, folder: String, notes: String, based_on: String) -> Result<Saved> {
-        self.archive.write(&folder, &notes, &based_on)
+        self.archive().write(&folder, &notes, &based_on)
     }
 
     /// Every folder that holds something about a past meeting: its notes first, then any recording
     /// and earlier versions Sift still keeps.
     pub fn folders(&self, folder: String) -> Result<Vec<String>> {
-        let notes = self.archive.resolve(&folder)?;
+        let notes = self.archive().resolve(&folder)?;
         let mut folders = vec![notes];
-        let all = self.archive.list()?;
+        let all = self.archive().list()?;
         let id = all.iter().find(|m| m.folder == folder).and_then(|m| m.id.clone());
         // A folder duplicated in Finder shares its ID, and the other copy still needs the recording.
         if let Some(id) = id
@@ -208,21 +232,21 @@ impl Engine {
         revise::revise(
             &self.claude,
             &self.config.notes_model,
-            &self.archive,
+            &self.archive(),
             &self.versions,
             &folder,
             &instruction,
         )?;
-        self.archive.read(&folder)
+        self.archive().read(&folder)
     }
 
     pub fn can_undo(&self, folder: String) -> bool {
-        revise::can_undo(&self.archive, &self.versions, &folder).unwrap_or(false)
+        revise::can_undo(&self.archive(), &self.versions, &folder).unwrap_or(false)
     }
 
     pub fn undo(&self, folder: String) -> Result<MeetingText> {
-        revise::undo(&self.archive, &self.versions, &folder)?;
-        self.archive.read(&folder)
+        revise::undo(&self.archive(), &self.versions, &folder)?;
+        self.archive().read(&folder)
     }
 
     /// Fails with an explanation when the `claude` command is not installed.
@@ -237,6 +261,10 @@ impl Engine {
 }
 
 impl Engine {
+    fn archive(&self) -> Archive {
+        self.archive.read().unwrap().clone()
+    }
+
     /// A title and attendees are welcome extras, so failing to find them is not an error.
     fn look_up_event(&self, meeting: &mut Meeting) -> Result<()> {
         if !self.config.use_calendar || meeting.title.is_some() {
@@ -400,6 +428,28 @@ mod tests {
         .unwrap();
         engine.delete("Copy".into()).unwrap();
         assert!(engine.library.load(&done.id).is_ok());
+    }
+
+    #[test]
+    fn the_notes_folder_can_change_with_or_without_the_meetings() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "cat notes.json");
+        engine.write_notes(transcribed(&engine)).unwrap();
+        let count = || engine.search(String::new()).unwrap().len();
+        let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+
+        engine.change_notes_dir(path("Second"), true).unwrap();
+        assert_eq!((count(), engine.notes_dir()), (1, path("Second")));
+        assert!(!dir.path().join("Notes").exists());
+
+        engine.change_notes_dir(path("Third"), false).unwrap();
+        assert_eq!(count(), 0);
+        engine.write_notes(transcribed(&engine)).unwrap();
+        assert_eq!(count(), 1);
+
+        let data = dir.path().to_string_lossy().into_owned();
+        let reopened = Engine::new(data, "Someone".into()).unwrap();
+        assert_eq!((reopened.notes_dir(), reopened.owner.as_str()), (path("Third"), "Sean"));
     }
 
     #[test]

@@ -7,6 +7,7 @@ import Testing
 struct LibraryModelTests {
     let notes: URL
     let model: LibraryModel
+    let engine: Engine
 
     init() throws {
         let data = FileManager.default.temporaryDirectory.appending(path: "sift-\(UUID().uuidString)")
@@ -19,7 +20,8 @@ struct LibraryModelTests {
         }
         try "notes_dir = \"\(notes.path)\""
             .write(to: data.appending(path: "config.toml"), atomically: true, encoding: .utf8)
-        model = LibraryModel(engine: try Engine(dataDir: data.path, ownerName: "Sean"))
+        engine = try Engine(dataDir: data.path, ownerName: "Sean")
+        model = LibraryModel(engine: engine)
     }
 
     func onDisk(_ folder: String) -> String? {
@@ -68,6 +70,25 @@ struct LibraryModelTests {
         #expect(model.selection == "A" && model.notes == "edited" && model.message != nil)
         model.select("B")
         #expect(model.selection == "B" && model.notes == "notes B")
+    }
+
+    @Test func theOpenMeetingFollowsAMovedFolder() throws {
+        model.select("A")
+        model.edit("edited", in: "A")
+        #expect(model.saveNow())
+        let new = notes.deletingLastPathComponent().appending(path: "Moved")
+        try engine.changeNotesDir(path: new.path, moveMeetings: true)
+        model.folderChanged()
+        #expect(model.selection == "A" && model.notes == "edited")
+        #expect(FileManager.default.fileExists(atPath: new.appending(path: "B/Notes.md").path))
+    }
+
+    @Test func leavingMeetingsBehindClearsTheSelection() throws {
+        model.select("A")
+        let new = notes.deletingLastPathComponent().appending(path: "Empty")
+        try engine.changeNotesDir(path: new.path, moveMeetings: false)
+        model.folderChanged()
+        #expect(model.selection == nil && onDisk("A") != nil)
     }
 
     @Test func trashingCanBeUndone() async throws {

@@ -73,6 +73,26 @@ final class LibraryModel {
         reconcile()
     }
 
+    var canChangeFolder: Bool { revising.isEmpty }
+
+    /// Shows the notes folder after it moved, staying on the same meeting if it came along.
+    func folderChanged() {
+        let previous = selection
+        watcher = nil
+        message = nil
+        query = ""
+        meetings = []
+        recent = []
+        selection = nil
+        meeting = nil
+        if let previous,
+            FileManager.default.fileExists(atPath: folderURL.appending(path: previous).path)
+        {
+            select(previous)
+        }
+        refresh()
+    }
+
     // MARK: Selected meeting
 
     func select(_ folder: String?) {
@@ -132,11 +152,12 @@ final class LibraryModel {
         }
     }
 
-    func saveNow() {
+    @discardableResult
+    func saveNow() -> Bool {
         saving?.cancel()
-        guard hasUnsavedText else { return }
+        guard hasUnsavedText else { return true }
         followRename()
-        guard let selection else { return }
+        guard let selection else { return false }
         do {
             switch try engine.save(folder: selection, notes: notes, basedOn: revision) {
             case .written(let revision):
@@ -148,6 +169,7 @@ final class LibraryModel {
                 load()
             }
         } catch { message = error.localizedDescription }
+        return !hasUnsavedText
     }
 
     /// Finds the selected meeting again if its folder was renamed in Finder.

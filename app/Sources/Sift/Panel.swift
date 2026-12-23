@@ -7,6 +7,7 @@ enum PanelContent: Equatable {
     case writing
     case ready(title: String)
     case nothingSaid
+    case folderChanged(String)
     case problem(String, action: String?)
 }
 
@@ -148,6 +149,7 @@ extension PanelContent {
         case .writing: "Writing your notes"
         case .ready(let title): title
         case .nothingSaid: "No notes this time"
+        case .folderChanged: "Notes folder changed"
         case .problem: "Sift needs a hand"
         }
     }
@@ -159,6 +161,7 @@ extension PanelContent {
         case .writing: "They'll be ready in a minute or two."
         case .ready: "Your notes are ready."
         case .nothingSaid: "Nobody said anything Sift could hear."
+        case .folderChanged(let folder): "Sift now keeps your notes in \(folder)."
         case .problem(let message, _): message
         }
     }
@@ -186,6 +189,7 @@ extension PanelContent {
         case .recording: "waveform"
         case .writing: "text.append"
         case .nothingSaid: "moon.zzz"
+        case .folderChanged: "folder"
         case .problem: "exclamationmark.triangle"
         }
     }

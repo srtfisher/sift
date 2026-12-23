@@ -9,5 +9,6 @@ pub mod engine;
 pub mod error;
 pub mod library;
 pub mod notes;
+pub mod relocate;
 pub mod revise;
 pub mod transcript;

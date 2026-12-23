@@ -32,7 +32,7 @@ Good to know:
 
 | What | Where |
 | --- | --- |
-| Notes and transcripts | `~/Sift/`, one folder per meeting |
+| Notes and transcripts | `~/Sift/`, one folder per meeting. Pick another with **Change Notes Folder…** in the menu, which can move your meetings too |
 | Recordings and unfinished work | `~/Library/Application Support/Sift/`, with audio deleted after 7 days |
 
 Audio never leaves your Mac. The transcript is sent to Claude through your own Claude Code login, and Sift asks your Google Calendar connector in Claude for the meeting's title and attendees.

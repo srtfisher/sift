@@ -100,6 +100,10 @@ struct MenuContent: View {
         }
         Button("All Meetings") { model.openLibrary() }
         Divider()
+        Button("Show Notes Folder") { model.showNotesFolder() }
+        Button("Change Notes Folder…") { model.changeNotesFolder() }
+            .disabled(model.isWriting || !model.library.canChangeFolder)
+        Divider()
         Toggle("Open at Login", isOn: $model.opensAtLogin)
         Button("Set Up Sift…") { model.showWelcome() }
         Button("Quit Sift") { NSApp.terminate(nil) }

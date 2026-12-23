@@ -350,6 +350,59 @@ final class AppModel {
 
     // MARK: Settings
 
+    func showNotesFolder() {
+        try? FileManager.default.createDirectory(
+            at: library.folderURL, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(library.folderURL)
+    }
+
+    func changeNotesFolder() {
+        NSApp.activate()
+        let chooser = NSOpenPanel()
+        chooser.canChooseFiles = false
+        chooser.canChooseDirectories = true
+        chooser.canCreateDirectories = true
+        chooser.directoryURL = library.folderURL.deletingLastPathComponent()
+        chooser.message = "Choose a folder for your meeting notes."
+        chooser.prompt = "Choose"
+        guard chooser.runModal() == .OK, let folder = chooser.url else { return }
+
+        let count = (try? engine.search(query: "").count) ?? 0
+        var movesMeetings = false
+        if count > 0 {
+            let question = NSAlert()
+            question.messageText = count == 1 ? "Move your meeting too?" : "Move your \(count) meetings too?"
+            question.informativeText =
+                "They are in \(Self.displayPath(library.folderURL)). If you leave them there, Sift will stop listing them."
+            question.addButton(withTitle: "Move")
+            question.addButton(withTitle: "Leave Them There")
+            question.addButton(withTitle: "Cancel")
+            switch question.runModal() {
+            case .alertFirstButtonReturn: movesMeetings = true
+            case .alertSecondButtonReturn: break
+            default: return
+            }
+        }
+        guard library.canChangeFolder, library.saveNow() else {
+            openLibrary()
+            return
+        }
+        Task { [engine, movesMeetings] in
+            do {
+                try await offMain {
+                    try engine.changeNotesDir(path: folder.path, moveMeetings: movesMeetings)
+                }
+                library.folderChanged()
+                panel.show(
+                    .folderChanged(Self.displayPath(folder)), actions: .init(), for: .seconds(5))
+            } catch { report(error) }
+        }
+    }
+
+    private static func displayPath(_ url: URL) -> String {
+        (url.path as NSString).abbreviatingWithTildeInPath
+    }
+
     var opensAtLogin: Bool {
         get {
             access(keyPath: \.opensAtLogin)
