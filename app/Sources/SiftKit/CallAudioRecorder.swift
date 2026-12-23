@@ -3,13 +3,18 @@ import CoreAudio
 
 /// Records everything the Mac plays, except Sift itself.
 final class CallAudioRecorder: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "sift.call-audio")
+    private let control = DispatchQueue(label: "sift.call-audio.control")
+    // Core Audio waits for its callback while stopping, so stopping from this queue would deadlock.
+    private let callback = DispatchQueue(label: "sift.call-audio.callback", qos: .userInteractive)
+    private let writing = DispatchQueue(label: "sift.call-audio.writing")
     private let writer: TrackWriter
     private let includesSift: Bool
     private var tap = AudioObjectID(kAudioObjectUnknown)
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var ioProc: AudioDeviceIOProcID?
     private var outputObserver: PropertyObserver?
+    private var formatObservers: [PropertyObserver] = []
+    private var attempt = 0
     private var stopped = false
     private var usedLoudspeaker = false
 
@@ -18,35 +23,40 @@ final class CallAudioRecorder: @unchecked Sendable {
         self.includesSift = includesSift
     }
 
-    var heardSound: Bool { queue.sync { writer.heardSound } }
+    var heardSound: Bool { writing.sync { writer.heardSound } }
 
     func start() throws {
-        try queue.sync { try connect() }
+        try control.sync { try connect() }
         outputObserver = PropertyObserver(
-            .system, kAudioHardwarePropertyDefaultOutputDevice, queue: queue
-        ) { [weak self] in self?.reconnect(attemptsLeft: 10) }
+            .system, kAudioHardwarePropertyDefaultOutputDevice, queue: control
+        ) { [weak self] in self?.reconnect() }
     }
 
     /// Returns whether the call was ever played through loudspeakers.
     func stop() -> Bool {
         outputObserver = nil
-        return queue.sync {
+        let usedLoudspeaker = control.sync {
             stopped = true
             disconnect()
-            return usedLoudspeaker
+            return self.usedLoudspeaker
         }
+        writing.sync {}
+        return usedLoudspeaker
     }
 
-    private func reconnect(attemptsLeft: Int) {
+    private func reconnect(attemptsLeft: Int = 10) {
         guard !stopped else { return }
+        attempt += 1
+        let current = attempt
         disconnect()
         do {
             try connect()
         } catch {
             // A device that was just plugged in can take a moment to accept a connection.
             guard attemptsLeft > 0 else { return }
-            queue.asyncAfter(deadline: .now() + 1) { [weak self] in
-                self?.reconnect(attemptsLeft: attemptsLeft - 1)
+            control.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self, self.attempt == current else { return }
+                self.reconnect(attemptsLeft: attemptsLeft - 1)
             }
         }
     }
@@ -74,7 +84,6 @@ final class CallAudioRecorder: @unchecked Sendable {
                 kAudioAggregateDeviceMainSubDeviceKey: outputUID,
                 kAudioAggregateDeviceIsPrivateKey: true,
                 kAudioAggregateDeviceIsStackedKey: false,
-                kAudioAggregateDeviceTapAutoStartKey: true,
                 kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputUID]],
                 kAudioAggregateDeviceTapListKey: [
                     [
@@ -87,15 +96,34 @@ final class CallAudioRecorder: @unchecked Sendable {
                 AudioHardwareCreateAggregateDevice(settings as CFDictionary, &device),
                 "listen to the call")
             try check(
-                AudioDeviceCreateIOProcIDWithBlock(&ioProc, device, queue) {
+                AudioDeviceCreateIOProcIDWithBlock(&ioProc, device, callback) {
                     [weak self] _, input, time, _, _ in
                     self?.receive(input, at: time.pointee, format: audioFormat)
                 }, "listen to the call")
             try check(AudioDeviceStart(device, ioProc), "listen to the call")
+            watchFormat(output: output, rate: format.mSampleRate)
         } catch {
             disconnect()
             throw error
         }
+    }
+
+    /// Starting a microphone can switch a headset to a lower sample rate without changing device.
+    private func watchFormat(output: AudioObjectID, rate: Double) {
+        let tap = tap
+        let outputRate = output.value(kAudioDevicePropertyNominalSampleRate, 0.0)
+        let changed: @Sendable () -> Void = { [weak self] in
+            let now = tap.value(kAudioTapPropertyFormat, AudioStreamBasicDescription())
+            guard now?.mSampleRate != rate
+                || output.value(kAudioDevicePropertyNominalSampleRate, 0.0) != outputRate
+            else { return }
+            self?.reconnect()
+        }
+        formatObservers = [
+            PropertyObserver(tap, kAudioTapPropertyFormat, queue: control, handler: changed),
+            PropertyObserver(
+                output, kAudioDevicePropertyNominalSampleRate, queue: control, handler: changed),
+        ]
     }
 
     private func receive(
@@ -105,13 +133,20 @@ final class CallAudioRecorder: @unchecked Sendable {
         let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
         guard let last = buffers.last else { return }
         var list = AudioBufferList(mNumberBuffers: 1, mBuffers: last)
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: &list) else {
-            return
-        }
-        try? writer.append(buffer, at: AVAudioTime.seconds(forHostTime: time.mHostTime))
+        guard let borrowed = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: &list),
+            let copy = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: borrowed.frameLength),
+            let source = last.mData
+        else { return }
+        copy.frameLength = borrowed.frameLength
+        let target = copy.mutableAudioBufferList.pointee.mBuffers
+        memcpy(target.mData, source, Int(min(target.mDataByteSize, last.mDataByteSize)))
+        let seconds = AVAudioTime.seconds(forHostTime: time.mHostTime)
+        nonisolated(unsafe) let buffer = copy
+        writing.async { [writer] in try? writer.append(buffer, at: seconds) }
     }
 
     private func disconnect() {
+        formatObservers = []
         if device != kAudioObjectUnknown {
             if let ioProc {
                 AudioDeviceStop(device, ioProc)

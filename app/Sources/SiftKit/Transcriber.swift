@@ -21,7 +21,11 @@ public enum Transcriber {
     }
 
     public static func words(in url: URL) async throws -> [Word] {
-        guard let file = try? AVAudioFile(forReading: url), file.length > 0 else { return [] }
+        // A recording that ended before any sound arrived has a header and nothing else.
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size > 4_096 else { return [] }
+        let file = try AVAudioFile(forReading: url)
+        guard file.length > 0 else { return [] }
         let transcriber = try await makeTranscriber()
         if let download = try await AssetInventory.assetInstallationRequest(supporting: [transcriber])
         {

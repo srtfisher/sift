@@ -99,7 +99,7 @@ pub enum DetectorEvent {
 
 enum Call {
     Joining { since: u64 },
-    Joined { last_active: u64, last_input: u64 },
+    Joined { last_active: u64, last_input: u64, page: Option<String> },
 }
 
 #[derive(Default)]
@@ -130,10 +130,16 @@ impl Detector {
     ) -> Vec<DetectorEvent> {
         let mut events = Vec::new();
         for app in APPS {
-            let on_call_page = !app.browser
-                || tabs
-                    .iter()
-                    .any(|t| t.bundle_id == app.bundle_id && t.urls.iter().any(|u| is_call_url(u)));
+            let pages: Vec<String> = tabs
+                .iter()
+                .filter(|t| t.bundle_id == app.bundle_id)
+                .flat_map(|t| t.urls.iter().filter_map(|u| call_page(u)))
+                .collect();
+            let on_call_page = match self.calls.get(app.name) {
+                _ if !app.browser => true,
+                Some(Call::Joined { page: Some(page), .. }) => pages.contains(page),
+                _ => !pages.is_empty(),
+            };
             let mut owned = processes.iter().filter(|p| app.owns(&p.bundle_id));
             let (input, output) =
                 owned.by_ref().fold((false, false), |(i, o), p| (i || p.input, o || p.output));
@@ -151,12 +157,16 @@ impl Detector {
                     } else if now_ms.saturating_sub(*since) >= JOIN_AFTER_MS {
                         self.calls.insert(
                             app.name,
-                            Call::Joined { last_active: now_ms, last_input: now_ms },
+                            Call::Joined {
+                                last_active: now_ms,
+                                last_input: now_ms,
+                                page: best_page(pages),
+                            },
                         );
                         events.push(DetectorEvent::Joined { app: app.name.to_owned() });
                     }
                 }
-                Some(Call::Joined { last_active, last_input }) => {
+                Some(Call::Joined { last_active, last_input, .. }) => {
                     if input {
                         *last_input = now_ms;
                     }
@@ -176,18 +186,29 @@ impl Detector {
     }
 }
 
-fn is_call_url(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://") else { return false };
+/// Slack and Teams tabs are often open without a call, so any other call page is a better match.
+fn best_page(mut pages: Vec<String>) -> Option<String> {
+    pages.sort_by_key(|p| p.contains("slack.com") || p.contains("teams."));
+    pages.into_iter().next()
+}
+
+/// Identifies the call a URL belongs to, ignoring parts that change during the call.
+fn call_page(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://")?;
     let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
     let path = path.split(['?', '#']).next().unwrap_or_default();
+    let segments = |n: usize| path.split('/').take(n).collect::<Vec<_>>().join("/");
+    let page = |path: &str| Some(format!("{host}/{path}"));
     match host {
-        "meet.google.com" => is_meet_code(path) || path.starts_with("lookup/"),
-        "teams.microsoft.com" | "teams.live.com" | "teams.cloud.microsoft" => true,
-        "app.slack.com" => true,
-        _ => {
-            (host == "zoom.us" || host.ends_with(".zoom.us"))
-                && (path.starts_with("wc/") || path.starts_with("j/"))
+        "meet.google.com" if is_meet_code(path) || path.starts_with("lookup/") => page(path),
+        "teams.microsoft.com" | "teams.live.com" | "teams.cloud.microsoft" => page(""),
+        "app.slack.com" if path.starts_with("client/") => page(&segments(2)),
+        _ if (host == "zoom.us" || host.ends_with(".zoom.us"))
+            && (path.starts_with("wc/") || path.starts_with("j/")) =>
+        {
+            page(&segments(2))
         }
+        _ => None,
     }
 }
 
@@ -314,6 +335,28 @@ mod tests {
     }
 
     #[test]
+    fn another_apps_open_tab_does_not_keep_the_call_going() {
+        let slack = "https://app.slack.com/client/T1/C1";
+        let both = vec![BrowserTabs {
+            bundle_id: "com.google.Chrome".into(),
+            urls: vec![slack.into(), MEET.into()],
+        }];
+        let mut d = Detector::default();
+        d.observe(&[process("com.google.Chrome.helper", true, true)], &both, 0);
+        d.observe(&[process("com.google.Chrome.helper", true, true)], &both, 3_000);
+        let video = [process("com.google.Chrome.helper", false, true)];
+        assert_eq!(d.observe(&video, &chrome(slack), 18_000), left("Chrome"));
+    }
+
+    #[test]
+    fn a_web_call_survives_its_address_changing() {
+        assert_eq!(
+            call_page("https://app.zoom.us/wc/12/join?x=1"),
+            call_page("https://app.zoom.us/wc/12/start")
+        );
+    }
+
+    #[test]
     fn facetime_is_recognized_through_its_daemon() {
         let mut d = Detector::default();
         let call = [process("com.apple.avconferenced", true, true)];
@@ -370,7 +413,7 @@ mod tests {
             "https://acme.zoom.us/j/123?pwd=x",
             "https://teams.microsoft.com/v2/",
         ] {
-            assert!(is_call_url(url), "{url}");
+            assert!(call_page(url).is_some(), "{url}");
         }
         for url in [
             "https://meet.google.com/",
@@ -380,7 +423,7 @@ mod tests {
             "https://example.com/?u=https://meet.google.com/abc-defg-hij",
             "http://meet.google.com/abc-defg-hij",
         ] {
-            assert!(!is_call_url(url), "{url}");
+            assert!(call_page(url).is_none(), "{url}");
         }
     }
 }

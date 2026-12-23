@@ -25,6 +25,7 @@ final class LibraryModel {
     @ObservationIgnored private let engine: Engine
     @ObservationIgnored private var revision = ""
     @ObservationIgnored private var hasUnsavedText = false
+    @ObservationIgnored private var hasWarnedAboutLosingText = false
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var refreshing = 0
     @ObservationIgnored private var watcher: FolderWatcher?
@@ -73,8 +74,13 @@ final class LibraryModel {
 
     func select(_ folder: String?) {
         guard folder != selection else { return }
-        saveNow()
         message = nil
+        saveNow()
+        if hasUnsavedText && !hasWarnedAboutLosingText {
+            hasWarnedAboutLosingText = true
+            message = "\(message ?? "These notes could not be saved.") Copy them first, or choose the other meeting again to leave them behind."
+            return
+        }
         selection = folder
         meeting = meetings.first { $0.folder == folder }
         load()
@@ -82,6 +88,7 @@ final class LibraryModel {
 
     private func load() {
         hasUnsavedText = false
+        hasWarnedAboutLosingText = false
         guard let selection else { return }
         do {
             show(try engine.read(folder: selection))
@@ -103,6 +110,7 @@ final class LibraryModel {
     private func reconcile() {
         guard let selection, !revising.contains(selection) else { return }
         guard let onDisk = try? engine.read(folder: selection) else {
+            followRename()
             if !hasUnsavedText { load() }
             return
         }
@@ -110,7 +118,8 @@ final class LibraryModel {
         if hasUnsavedText { saveNow() } else { show(onDisk) }
     }
 
-    func edit(_ text: String) {
+    func edit(_ text: String, in folder: String) {
+        guard folder == selection else { return }
         notes = text
         hasUnsavedText = true
         saving?.cancel()
@@ -122,7 +131,9 @@ final class LibraryModel {
 
     func saveNow() {
         saving?.cancel()
-        guard hasUnsavedText, let selection else { return }
+        guard hasUnsavedText else { return }
+        followRename()
+        guard let selection else { return }
         do {
             switch try engine.save(folder: selection, notes: notes, basedOn: revision) {
             case .written(let revision):
@@ -134,6 +145,16 @@ final class LibraryModel {
                 load()
             }
         } catch { message = error.localizedDescription }
+    }
+
+    /// Finds the selected meeting again if its folder was renamed in Finder.
+    private func followRename() {
+        guard let folder = selection, let id = meeting?.id,
+            !FileManager.default.fileExists(atPath: folderURL.appending(path: folder).path),
+            let moved = try? engine.search(query: "").first(where: { $0.id == id })
+        else { return }
+        selection = moved.folder
+        meeting = moved
     }
 
     // MARK: Claude

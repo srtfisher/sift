@@ -20,6 +20,7 @@ struct MarkdownEditor: NSViewRepresentable {
         scroll.drawsBackground = false
         let view = MarkdownTextView(usingTextLayoutManager: false)
         view.delegate = context.coordinator
+        context.coordinator.onEdit = onEdit
         view.string = text
         view.header = header
         view.restyle()
@@ -44,10 +45,14 @@ struct MarkdownEditor: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var onEdit: (String) -> Void = { _ in }
+        // The window's shared undo manager would undo typing in whichever meeting was open before.
+        private let undoManager = UndoManager()
+
+        func undoManager(for view: NSTextView) -> UndoManager? { undoManager }
 
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? MarkdownTextView else { return }
-            view.restyle()
+            view.finishEdit()
             onEdit(view.string)
         }
 
@@ -59,8 +64,7 @@ struct MarkdownEditor: NSViewRepresentable {
             _ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange,
             toCharacterRange new: NSRange
         ) -> NSRange {
-            guard new.length == 0, let view = textView as? MarkdownTextView else { return new }
-            return NSRange(location: view.skippingMarker(new.location), length: 0)
+            (textView as? MarkdownTextView)?.avoidingMarkers(new) ?? new
         }
     }
 }
@@ -80,6 +84,8 @@ final class MarkdownTextView: NSTextView {
     private static let columnWidth: CGFloat = 640
 
     private var blocks: [Block] = []
+    /// While text is changing, `blocks` still describes the old text.
+    private var isMidEdit = false
     private var activeLine = NSRange(location: NSNotFound, length: 0)
     private let titleField = NSTextField(wrappingLabelWithString: "")
     private let subtitleField = NSTextField(wrappingLabelWithString: "")
@@ -142,7 +148,7 @@ final class MarkdownTextView: NSTextView {
     // MARK: Styling
 
     func restyleIfLineChanged() {
-        if currentLine != activeLine { restyle() }
+        if !isMidEdit && currentLine != activeLine { restyle() }
     }
 
     private var currentLine: NSRange {
@@ -295,18 +301,53 @@ final class MarkdownTextView: NSTextView {
         }
     }
 
-    /// Keeps the insertion point out of hidden markers, where typing would break them.
-    func skippingMarker(_ location: Int) -> Int {
-        block(at: location).map { NSMaxRange($0.marker) } ?? location
+    /// Keeps the insertion point and the ends of a selection out of hidden markers, where typing
+    /// or deleting would break them.
+    func avoidingMarkers(_ range: NSRange) -> NSRange {
+        guard !isMidEdit, !hasMarkedText() else { return range }
+        if range.length == 0 {
+            let location = block(at: range.location).map { NSMaxRange($0.marker) }
+            return NSRange(location: location ?? range.location, length: 0)
+        }
+        return blocks.reduce(range) { range, block in
+            let shared = NSIntersectionRange(range, block.marker)
+            return shared.length > 0 && shared.length < block.marker.length
+                ? NSUnionRange(range, block.marker) : range
+        }
+    }
+
+    override func shouldChangeText(in range: NSRange, replacementString text: String?) -> Bool {
+        let allowed = super.shouldChangeText(in: range, replacementString: text)
+        isMidEdit = allowed
+        return allowed
+    }
+
+    func finishEdit() {
+        restyle()
+        guard !hasMarkedText() else { return }
+        isMidEdit = false
+        let selection = selectedRange()
+        let adjusted = avoidingMarkers(selection)
+        if adjusted != selection { setSelectedRange(adjusted) }
     }
 
     override func deleteBackward(_ sender: Any?) {
+        if !deleteMarker() { super.deleteBackward(sender) }
+    }
+
+    override func deleteWordBackward(_ sender: Any?) {
+        if !deleteMarker() { super.deleteWordBackward(sender) }
+    }
+
+    override func deleteToBeginningOfLine(_ sender: Any?) {
+        if !deleteMarker() { super.deleteToBeginningOfLine(sender) }
+    }
+
+    private func deleteMarker() -> Bool {
         let selection = selectedRange()
-        if selection.length == 0, let block = block(at: selection.location) {
-            replace(block.marker, with: "")
-        } else {
-            super.deleteBackward(sender)
-        }
+        guard selection.length == 0, let block = block(at: selection.location) else { return false }
+        replace(block.marker, with: "")
+        return true
     }
 
     override func moveLeft(_ sender: Any?) {

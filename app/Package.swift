@@ -25,5 +25,10 @@ let package = Package(
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(name: "SiftKitTests", dependencies: ["SiftKit"]),
+        .testTarget(
+            name: "SiftTests",
+            dependencies: ["Sift"],
+            swiftSettings: [.defaultIsolation(MainActor.self)]
+        ),
     ]
 )

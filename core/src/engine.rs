@@ -80,9 +80,12 @@ impl Engine {
         self.detector.lock().unwrap().observe(&processes, &tabs, now)
     }
 
-    /// Recovers interrupted recordings and deletes old audio. Call once, at launch.
-    pub fn tidy(&self) -> Result<()> {
-        self.library.recover()?;
+    /// Closes recordings that were cut short. Call once, at launch, before recording anything.
+    pub fn recover(&self) -> Result<()> {
+        self.library.recover()
+    }
+
+    pub fn delete_old_audio(&self) -> Result<()> {
         self.library.purge_audio(self.config.audio_retention_days, Timestamp::now())
     }
 
@@ -116,7 +119,11 @@ impl Engine {
     ) -> Result<Recording> {
         let on_speakers = self.library.load(&id)?.on_speakers;
         let utterances = transcript::build(&self.owner, &mic, &call, &turns, on_speakers);
-        self.recording(self.library.save_transcript(&id, &transcript::render(&utterances))?)
+        self.recording(self.library.save_transcript(
+            &id,
+            &transcript::render(&utterances),
+            Timestamp::now(),
+        )?)
     }
 
     /// Has Claude write the notes for a transcribed recording. Safe to repeat after a failure.

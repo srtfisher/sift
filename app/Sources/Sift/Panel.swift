@@ -12,6 +12,7 @@ enum PanelContent: Equatable {
 
 struct PanelActions {
     var primary: () -> Void = {}
+    var dismiss: () -> Void = {}
 }
 
 /// The small floating panel at the top right. It never takes focus from the call.
@@ -19,13 +20,31 @@ struct PanelActions {
 final class PanelController {
     private(set) var content: PanelContent?
     private(set) var isPill = false
-    @ObservationIgnored private(set) var actions = PanelActions()
+    @ObservationIgnored private var actions = PanelActions()
+    /// The call this panel is about. It goes away when the call ends.
+    @ObservationIgnored private var call: String?
+    /// An offer to record that something else is briefly covering.
+    @ObservationIgnored private var covered: (content: PanelContent, actions: PanelActions, call: String?)?
     @ObservationIgnored private var window: NSPanel?
     @ObservationIgnored private var timer: Task<Void, Never>?
 
-    func show(_ content: PanelContent, actions: PanelActions, for duration: Duration? = nil) {
+    var isAsking: Bool { askingCall != nil }
+
+    var askingCall: String? {
+        if case .ask(let app) = content { return app }
+        return covered?.call
+    }
+
+    func show(
+        _ content: PanelContent, actions: PanelActions, call: String? = nil,
+        for duration: Duration? = nil
+    ) {
         timer?.cancel()
+        if let current = self.content, case .ask = current {
+            covered = (current, self.actions, self.call)
+        }
         self.actions = actions
+        self.call = call
         let window = window ?? makeWindow()
         self.window = window
         place(window)
@@ -39,22 +58,45 @@ final class PanelController {
             userInfo: [.announcement: content.announcement, .priority: NSAccessibilityPriorityLevel.high.rawValue])
 
         if let duration {
-            after(duration) { $0.dismiss() }
+            after(duration) { $0.close() }
         } else if case .ask = content {
             after(.seconds(20)) { $0.shrink() }
         }
     }
 
-    func dismiss() {
+    private func close() {
         timer?.cancel()
+        if let covered {
+            self.covered = nil
+            actions = covered.actions
+            call = covered.call
+            withAnimation(Self.motion) {
+                content = covered.content
+                isPill = true
+            }
+            return
+        }
         withAnimation(Self.motion) { content = nil }
         after(.seconds(0.6)) { $0.window?.orderOut(nil) }
     }
 
     func primary() {
         let action = actions.primary
-        dismiss()
+        close()
         action()
+    }
+
+    func dismiss() {
+        let action = actions.dismiss
+        close()
+        action()
+    }
+
+    /// Takes back anything shown about a call that is over or already being recorded.
+    func withdraw(call: String?) {
+        guard let call else { return }
+        if covered?.call == call { covered = nil }
+        if self.call == call { close() }
     }
 
     private func shrink() {

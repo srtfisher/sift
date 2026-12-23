@@ -11,7 +11,9 @@ final class AppModel {
     }
 
     private(set) var active: Active?
-    private(set) var currentCall: String?
+    private var calls: [String] = []
+    /// Calls already recorded, stopped or declined, which must not be offered again.
+    private var settledCalls: Set<String> = []
     private(set) var minutesRecorded: Int?
     private(set) var isWriting = false
     private(set) var waiting: [Recording] = []
@@ -20,7 +22,11 @@ final class AppModel {
 
     @ObservationIgnored private let engine: Engine
     @ObservationIgnored private let panel = PanelController()
-    @ObservationIgnored private let tabs = TabReader()
+    @ObservationIgnored private let tabReader = TabReader()
+    @ObservationIgnored private var openTabs: [String: [String]] = [:]
+    @ObservationIgnored private var readingTabs: Set<String> = []
+    @ObservationIgnored private var needsAnotherPass = false
+    @ObservationIgnored private var lastCleanup = Date.distantPast
     @ObservationIgnored private var windows: [String: NSWindow] = [:]
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var hasCheckedCallAudio = false
@@ -40,11 +46,11 @@ final class AppModel {
             forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.stop() } }
 
-        do { try engine.tidy() } catch { report(error) }
+        do { try engine.recover() } catch { report(error) }
         library.refresh()
         watching = Task { [weak self] in
             repeat {
-                await self?.watchForCalls()
+                self?.watchForCalls()
             } while (try? await Task.sleep(for: .seconds(2), tolerance: .seconds(0.5))) != nil
         }
         if UserDefaults.standard.bool(forKey: "isSetUp") {
@@ -65,28 +71,51 @@ final class AppModel {
 
     // MARK: Calls
 
-    private func watchForCalls() async {
+    var currentCall: String? { calls.last }
+
+    private func watchForCalls() {
+        if Date.now.timeIntervalSince(lastCleanup) > 86_400 {
+            lastCleanup = .now
+            try? engine.deleteOldAudio()
+        }
+        let processes = ProcessMonitor.snapshot()
         if let active {
             let elapsed = Date.now.timeIntervalSince(active.recording.date)
             minutesRecorded = Int(elapsed / 60)
-            if elapsed > 120 && !hasCheckedCallAudio { checkCallAudio(active.recorder) }
+            let othersArePlaying = processes.contains {
+                $0.output && $0.bundleId != Bundle.main.bundleIdentifier
+            }
+            if elapsed > 120 && !hasCheckedCallAudio && othersArePlaying {
+                checkCallAudio(active.recorder)
+            }
         }
-        let processes = ProcessMonitor.snapshot()
-        var pages: [BrowserTabs] = []
-        for browser in engine.browsersToCheck(processes: processes) {
-            do {
-                pages.append(BrowserTabs(bundleId: browser, urls: try await tabs.urls(in: browser)))
-                blockedBrowser = nil
-            } catch .notAllowed {
-                let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser)
-                blockedBrowser = app?.deletingPathExtension().lastPathComponent ?? "Your Browser"
-            } catch {}
-        }
+        let browsers = engine.browsersToCheck(processes: processes)
+        openTabs = openTabs.filter { browsers.contains($0.key) }
+        browsers.forEach(readTabs)
+        let pages = openTabs.map { BrowserTabs(bundleId: $0.key, urls: $0.value) }
         for event in engine.observe(processes: processes, tabs: pages) {
             switch event {
             case .joined(let app): joined(app)
             case .left(let app): left(app)
             }
+        }
+    }
+
+    /// Runs on its own, because a permission question can leave it waiting for minutes.
+    private func readTabs(of browser: String) {
+        guard readingTabs.insert(browser).inserted else { return }
+        Task {
+            do {
+                openTabs[browser] = try await tabReader.urls(in: browser)
+                blockedBrowser = nil
+            } catch TabReader.Failure.notAllowed {
+                openTabs[browser] = []
+                let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser)
+                blockedBrowser = app?.deletingPathExtension().lastPathComponent ?? "Your Browser"
+            } catch {
+                // The browser was busy. Its last known tabs are a better guess than none.
+            }
+            readingTabs.remove(browser)
         }
     }
 
@@ -101,17 +130,30 @@ final class AppModel {
     }
 
     private func joined(_ app: String) {
-        currentCall = app
-        guard active == nil else { return }
-        panel.show(
-            .ask(app: app),
-            actions: .init(primary: { [weak self] in self?.start(app: app) }))
+        calls.append(app)
+        offerToRecord()
     }
 
     private func left(_ app: String) {
-        if currentCall == app { currentCall = nil }
-        if case .ask(app) = panel.content { panel.dismiss() }
-        if active?.recording.app == app { stop() }
+        calls.removeAll { $0 == app }
+        settledCalls.remove(app)
+        panel.withdraw(call: app)
+        if active?.recording.app == app { stop() } else { offerToRecord() }
+    }
+
+    private func offerToRecord() {
+        guard active == nil, !panel.isAsking,
+            let app = calls.last(where: { !settledCalls.contains($0) })
+        else { return }
+        panel.show(
+            .ask(app: app),
+            actions: .init(
+                primary: { [weak self] in self?.start(app: app) },
+                dismiss: { [weak self] in
+                    self?.settledCalls.insert(app)
+                    self?.offerToRecord()
+                }),
+            call: app)
     }
 
     // MARK: Recording
@@ -125,7 +167,8 @@ final class AppModel {
                     actions: .init(primary: { Self.openPrivacySettings("Privacy_Microphone") }))
                 return
             }
-            guard active == nil else { return }
+            // The call may have ended while the permission question was open.
+            guard active == nil, app.map(calls.contains) ?? true else { return }
             begin(app: app)
         }
     }
@@ -143,12 +186,14 @@ final class AppModel {
             active = Active(recording: recording, recorder: recorder, activity: activity)
             minutesRecorded = 0
             hasCheckedCallAudio = false
+            if let app { settledCalls.insert(app) }
+            panel.withdraw(call: panel.askingCall)
             panel.show(.recording, actions: .init(), for: .seconds(3))
         } catch {
             if let begun { try? engine.discard(id: begun.id) }
             panel.show(
                 .problem(error.localizedDescription, action: "Try Again"),
-                actions: .init(primary: { [weak self] in self?.start(app: app) }))
+                actions: .init(primary: { [weak self] in self?.start(app: app) }), call: app)
         }
     }
 
@@ -159,11 +204,13 @@ final class AppModel {
             panel.show(.writing, actions: .init(), for: .seconds(3))
             processWaiting()
         } catch { report(error) }
+        offerToRecord()
     }
 
     func discard() {
         guard let recording = endRecording() else { return }
         do { try engine.discard(id: recording.id) } catch { report(error) }
+        offerToRecord()
     }
 
     private struct Ended {
@@ -186,7 +233,10 @@ final class AppModel {
     // MARK: Notes
 
     func processWaiting() {
-        guard !isWriting else { return }
+        guard !isWriting else {
+            needsAnotherPass = true
+            return
+        }
         isWriting = true
         Task {
             var failed: Set<String> = []
@@ -205,6 +255,10 @@ final class AppModel {
             }
             isWriting = false
             library.isWriting = false
+            if needsAnotherPass {
+                needsAnotherPass = false
+                processWaiting()
+            }
         }
         library.isWriting = true
     }

@@ -24,6 +24,8 @@ pub struct Meeting {
     pub stage: Stage,
     pub started_at: Timestamp,
     pub ended_at: Option<Timestamp>,
+    #[serde(default)]
+    pub transcribed_at: Option<Timestamp>,
     pub on_speakers: bool,
     pub title: Option<String>,
     #[serde(default)]
@@ -56,6 +58,7 @@ impl Library {
                         stage: Stage::Recording,
                         started_at: now,
                         ended_at: None,
+                        transcribed_at: None,
                         on_speakers: false,
                         title: None,
                         attendees: Vec::new(),
@@ -104,7 +107,7 @@ impl Library {
         std::fs::remove_dir_all(&dir).at("delete", &dir)
     }
 
-    pub fn save_transcript(&self, id: &str, transcript: &str) -> Result<Meeting> {
+    pub fn save_transcript(&self, id: &str, transcript: &str, now: Timestamp) -> Result<Meeting> {
         let mut meeting = self.load(id)?;
         if matches!(meeting.stage, Stage::Noted) {
             return Ok(meeting);
@@ -112,6 +115,7 @@ impl Library {
         write_atomically(&self.dir(id)?.join("transcript.md"), transcript)?;
         meeting.stage =
             if transcript.trim().is_empty() { Stage::Empty } else { Stage::Transcribed };
+        meeting.transcribed_at = Some(now);
         self.save(&meeting)?;
         Ok(meeting)
     }
@@ -157,7 +161,7 @@ impl Library {
         let age = SignedDuration::from_hours(24 * i64::from(days));
         for meeting in self.list()? {
             let done = matches!(meeting.stage, Stage::Empty | Stage::Transcribed | Stage::Noted);
-            let ended = meeting.ended_at.unwrap_or(meeting.started_at);
+            let ended = meeting.transcribed_at.or(meeting.ended_at).unwrap_or(meeting.started_at);
             if !done || now.duration_since(ended) < age {
                 continue;
             }
@@ -233,8 +237,8 @@ mod tests {
     fn an_empty_transcript_ends_the_meeting() {
         let (_dir, library) = library();
         let id = library.begin(None, start()).unwrap().id;
-        assert_eq!(library.save_transcript(&id, " \n").unwrap().stage, Stage::Empty);
-        assert_eq!(library.save_transcript(&id, "hi").unwrap().stage, Stage::Transcribed);
+        assert_eq!(library.save_transcript(&id, " \n", start()).unwrap().stage, Stage::Empty);
+        assert_eq!(library.save_transcript(&id, "hi", start()).unwrap().stage, Stage::Transcribed);
         assert_eq!(library.transcript(&id).unwrap(), "hi");
     }
 
@@ -248,12 +252,12 @@ mod tests {
             library.finish(&id, false, start()).unwrap();
             ids.push(id);
         }
-        library.save_transcript(&ids[0], "hi").unwrap();
+        library.save_transcript(&ids[0], "hi", at("2026-12-24T14:00:00Z")).unwrap();
         let has_audio = |id: &str| library.dir(id).unwrap().join("mic.caf").exists();
 
-        library.purge_audio(7, at("2026-12-29T13:59:59Z")).unwrap();
+        library.purge_audio(7, at("2026-12-31T13:59:59Z")).unwrap();
         assert!(has_audio(&ids[0]));
-        library.purge_audio(7, at("2026-12-29T14:00:00Z")).unwrap();
+        library.purge_audio(7, at("2026-12-31T14:00:00Z")).unwrap();
         assert!(!has_audio(&ids[0]) && has_audio(&ids[1]));
         assert_eq!(library.transcript(&ids[0]).unwrap(), "hi");
     }

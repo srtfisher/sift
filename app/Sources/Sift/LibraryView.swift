@@ -126,7 +126,8 @@ private struct MeetingDetail: View {
             switch model.page {
             case .notes:
                 MarkdownEditor(text: model.notes, isEditable: !isRevising, header: header) {
-                    model.edit($0)
+                    [folder = model.selection] in
+                    if let folder { model.edit($0, in: folder) }
                 }
                 .id(model.selection)
                 .opacity(isRevising ? 0.45 : 1)
