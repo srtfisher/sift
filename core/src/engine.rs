@@ -1,6 +1,6 @@
 //! Everything the app calls.
 
-use crate::archive::{Archive, ArchivedMeeting, MeetingText, NewMeeting, Saved};
+use crate::archive::{Archive, ArchivedMeeting, Listing, MeetingText, NewMeeting, Saved};
 use crate::ask::{self, Exchange};
 use crate::assistant::{Assistant, AssistantStatus, Provider};
 use crate::calendar;
@@ -18,6 +18,7 @@ use crate::tags;
 use crate::templates::{Template, Templates};
 use crate::transcript::{self, Turn, Word};
 use jiff::Timestamp;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -31,6 +32,11 @@ pub struct Engine {
     clock: Instant,
     detector: Mutex<Detector>,
     processing: Mutex<()>,
+    /// Recordings whose calendar event has been looked for. Locked during a search, so that
+    /// writing notes waits for one already under way.
+    looked_up: Mutex<HashSet<String>>,
+    /// Held while a recording's details are read, changed and saved.
+    details: Mutex<()>,
     library: Library,
     config_path: PathBuf,
     archive: RwLock<Archive>,
@@ -108,6 +114,8 @@ impl Engine {
             clock: Instant::now(),
             detector: Mutex::default(),
             processing: Mutex::default(),
+            looked_up: Mutex::default(),
+            details: Mutex::default(),
             library: Library::open(data_dir)?,
             archive: RwLock::new(Archive::new(&config.notes_dir)),
             versions: Versions::new(data_dir),
@@ -286,11 +294,43 @@ impl Engine {
     ) -> Result<Recording> {
         let on_speakers = self.library.load(&id)?.on_speakers;
         let utterances = transcript::build(&self.owner(), &mic, &call, &turns, on_speakers);
+        let _saving = self.details.lock().unwrap();
         self.recording(self.library.save_transcript(
             &id,
             &transcript::render(&utterances),
             Timestamp::now(),
         )?)
+    }
+
+    /// Finds the calendar event a recording belongs to. `write_notes` does this too, but it takes a
+    /// while and needs no transcript, so it can start sooner.
+    pub fn find_event(&self, id: String) -> Result<()> {
+        let mut looked_up = self.looked_up.lock().unwrap();
+        let config = self.config();
+        let meeting = self.library.load(&id)?;
+        // The calendar is reached through the owner's Claude account.
+        if !config.use_calendar
+            || config.provider != Provider::Claude
+            || meeting.title.is_some()
+            || looked_up.contains(&id)
+        {
+            return Ok(());
+        }
+        // A title and attendees are welcome extras, so failing to find them is not an error.
+        let Ok(event) = calendar::find_event(&self.claude, meeting.started_at) else {
+            return Ok(());
+        };
+        if let Some(event) = event {
+            let _saving = self.details.lock().unwrap();
+            let mut meeting = self.library.load(&id)?;
+            meeting.title = Some(event.title.trim().to_owned());
+            meeting.attendees = event.attendees();
+            meeting.location = event.location();
+            meeting.event_link = event.link();
+            self.library.save(&meeting)?;
+        }
+        looked_up.insert(id);
+        Ok(())
     }
 
     /// Writes the notes for a transcribed recording. Safe to repeat after a failure.
@@ -306,7 +346,8 @@ impl Engine {
         }
         meeting.folder = self.archive().find(&id)?;
         if meeting.folder.is_none() {
-            self.look_up_event(&mut meeting)?;
+            self.find_event(id.clone())?;
+            meeting = self.library.load(&id)?;
             let transcript = self.library.transcript(&id)?;
             let jottings = self.library.jottings(&id)?;
             let notes = notes::write(
@@ -344,6 +385,11 @@ impl Engine {
 
     pub fn search(&self, query: String) -> Result<Vec<ArchivedMeeting>> {
         self.archive().search(&query)
+    }
+
+    /// What `search` finds, with every tag in use.
+    pub fn browse(&self, query: String) -> Result<Listing> {
+        self.archive().browse(&query)
     }
 
     pub fn read(&self, folder: String) -> Result<MeetingText> {
@@ -412,9 +458,8 @@ impl Engine {
     pub fn suggest_tags(&self, folder: String) -> Result<Vec<String>> {
         let archive = self.archive();
         let notes = archive.read(&folder)?.notes;
-        let all = archive.list()?;
-        let title = all.iter().find(|m| m.folder == folder).map_or("", |m| m.title.as_str());
-        notes::suggest_tags(self.assistant(), &self.model(), title, &notes, &archive.tags()?)
+        let title = archive.meeting(&folder).map(|m| m.title).unwrap_or_default();
+        notes::suggest_tags(self.assistant(), &self.model(), &title, &notes, &archive.tags()?)
     }
 
     pub fn revise(&self, folder: String, instruction: String) -> Result<MeetingText> {
@@ -440,7 +485,7 @@ impl Engine {
                 "This meeting has no transcript to write notes from.".into(),
             ));
         }
-        let meeting = archive.list()?.into_iter().find(|m| m.folder == folder);
+        let meeting = archive.meeting(&folder);
         let source = Source {
             title: meeting.as_ref().map(|m| m.title.as_str()),
             started_at: meeting
@@ -582,23 +627,6 @@ impl Engine {
         if name.is_empty() { self.account_name.clone() } else { name.to_owned() }
     }
 
-    /// A title and attendees are welcome extras, so failing to find them is not an error.
-    fn look_up_event(&self, meeting: &mut Meeting) -> Result<()> {
-        let config = self.config();
-        // The calendar is reached through the owner's Claude account.
-        if !config.use_calendar || config.provider != Provider::Claude || meeting.title.is_some() {
-            return Ok(());
-        }
-        if let Ok(Some(event)) = calendar::find_event(&self.claude, meeting.started_at) {
-            meeting.title = Some(event.title.trim().to_owned());
-            meeting.attendees = event.attendees();
-            meeting.location = event.location();
-            meeting.event_link = event.link();
-            self.library.save(meeting)?;
-        }
-        Ok(())
-    }
-
     fn recording(&self, meeting: Meeting) -> Result<Recording> {
         let dir = self.library.dir(&meeting.id)?;
         let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
@@ -675,6 +703,44 @@ mod tests {
 
         engine.write_notes(id).unwrap();
         assert_eq!(runs(dir.path()), 2);
+    }
+
+    #[test]
+    fn an_event_found_during_transcription_is_kept_and_not_looked_for_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let event = r#"sleep 0.3; echo '{"structured_output":{"found":true,"title":"Weekly sync","location":"","link":"","attendees":[]}}'"#;
+        let engine = engine(dir.path(), event, "cat notes.json");
+        let id = engine.begin(None).unwrap().id;
+        engine.finish(id.clone(), false).unwrap();
+        std::thread::scope(|scope| {
+            scope.spawn(|| engine.find_event(id.clone()).unwrap());
+            while runs(dir.path()) == 0 {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let word = Word { text: "hello".into(), start: 0.0, end: 0.5 };
+            engine.save_transcript(id.clone(), vec![word], vec![], vec![]).unwrap();
+            let done = engine.write_notes(id.clone()).unwrap();
+            assert_eq!((done.stage, done.title.as_deref()), (Stage::Noted, Some("Weekly sync")));
+        });
+        assert_eq!(runs(dir.path()), 2);
+    }
+
+    #[test]
+    fn a_missing_event_is_looked_for_once_but_a_failed_search_is_repeated() {
+        for (calendar, expected) in [
+            (
+                r#"echo '{"structured_output":{"found":false,"title":"","location":"","link":"","attendees":[]}}'"#,
+                2,
+            ),
+            ("exit 1", 3),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let engine = engine(dir.path(), calendar, "cat notes.json");
+            let id = transcribed(&engine);
+            engine.find_event(id.clone()).unwrap();
+            engine.write_notes(id).unwrap();
+            assert_eq!(runs(dir.path()), expected);
+        }
     }
 
     #[test]

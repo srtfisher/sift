@@ -75,7 +75,7 @@ final class AppModel {
         library.refresh()
         watching = Task { [weak self] in
             repeat {
-                self?.watchForCalls()
+                await self?.watchForCalls()
             } while (try? await Task.sleep(for: .seconds(2), tolerance: .seconds(0.5))) != nil
         }
         if isSetUp { processWaiting() } else { showSetup() }
@@ -100,12 +100,12 @@ final class AppModel {
 
     var currentCall: String? { calls.last }
 
-    private func watchForCalls() {
+    private func watchForCalls() async {
         if Date.now.timeIntervalSince(lastCleanup) > 86_400 {
             lastCleanup = .now
             try? engine.deleteOldAudio()
         }
-        let processes = ProcessMonitor.snapshot()
+        let processes = await ProcessMonitor.snapshot()
         if let active {
             let elapsed = Date.now.timeIntervalSince(active.recording.date)
             minutesRecorded = Int(elapsed / 60)
@@ -297,7 +297,8 @@ final class AppModel {
             let pipeline = NotesPipeline(engine: engine)
             while let next = refreshWaiting().first(where: { !failed.contains($0.id) }) {
                 do {
-                    let transcribed = try await pipeline.transcribe(next)
+                    let transcribed = try await pipeline.transcribe(
+                        next, findingEvent: library.isOnline)
                     guard library.isOnline || transcribed.stage != .transcribed else {
                         failed.insert(next.id)
                         if reported.insert(next.id).inserted {

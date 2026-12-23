@@ -3,9 +3,12 @@ import CoreAudio
 @_exported import SiftCore
 
 public enum ProcessMonitor {
-    /// The apps using the microphone or playing sound right now.
-    public static func snapshot() -> [AudioProcess] {
+    /// The apps using the microphone or playing sound right now. Core Audio can take a tenth of a
+    /// second to answer, so this stays off the main thread.
+    @concurrent
+    public static func snapshot() async -> [AudioProcess] {
         AudioObjectID.system.objects(kAudioHardwarePropertyProcessObjectList).compactMap { id in
+            guard id.value(kAudioProcessPropertyIsRunning, UInt32(0)) != 0 else { return nil }
             let input = id.value(kAudioProcessPropertyIsRunningInput, UInt32(0)) == 1
             let output = id.value(kAudioProcessPropertyIsRunningOutput, UInt32(0)) == 1
             guard input || output, let bundleID = id.string(kAudioProcessPropertyBundleID) else {

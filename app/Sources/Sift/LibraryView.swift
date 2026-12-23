@@ -262,7 +262,8 @@ private struct MeetingDetail: View {
                     .id(model.selection)
             case .transcript:
                 TranscriptView(
-                    transcript: model.transcript, title: title, subtitle: subtitle,
+                    transcript: model.transcript, lines: model.transcriptLines, title: title,
+                    subtitle: subtitle,
                     people: PeopleButton(model: model))
             }
         }
@@ -358,30 +359,13 @@ private struct MeetingDetail: View {
 }
 
 private struct TranscriptView: View {
-    private struct Line {
-        let speaker: String
-        let time: String
-        let text: String
-    }
-
+    let transcript: String?
+    let lines: [TranscriptLine]
     let title: String
     let subtitle: String
     let people: PeopleButton
-    private let lines: [Line]
-    private let plain: String?
 
-    init(transcript: String?, title: String, subtitle: String, people: PeopleButton) {
-        self.people = people
-        self.title = title
-        self.subtitle = subtitle
-        let pattern = /^\*\*(.+?)\*\* (\S+)(?: \(may be echo\))?\n([\s\S]+)$/
-        lines = (transcript ?? "").split(separator: "\n\n").compactMap {
-            (try? pattern.wholeMatch(in: $0)).map {
-                Line(speaker: String($0.1), time: String($0.2), text: String($0.3).trimmingCharacters(in: .newlines))
-            }
-        }
-        plain = lines.isEmpty ? transcript : nil
-    }
+    private var plain: String? { lines.isEmpty ? transcript : nil }
 
     var body: some View {
         ScrollView {

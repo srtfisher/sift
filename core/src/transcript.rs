@@ -275,6 +275,34 @@ pub fn render(utterances: &[Utterance]) -> String {
     out
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TranscriptLine {
+    pub speaker: String,
+    pub time: String,
+    pub text: String,
+}
+
+/// The reverse of `render`. Leaves out anything that isn't in that form.
+#[uniffi::export]
+pub fn transcript_lines(transcript: &str) -> Vec<TranscriptLine> {
+    let line = |block: &str| {
+        let (heading, text) = block.trim_start_matches('\n').split_once('\n')?;
+        let (speaker, time) = heading.strip_prefix("**")?.split_once("** ")?;
+        let time = time.strip_suffix(" (may be echo)").unwrap_or(time);
+        let text = text.trim_matches('\n');
+        let is_line = !speaker.is_empty()
+            && !time.is_empty()
+            && !time.contains(char::is_whitespace)
+            && !text.is_empty();
+        is_line.then(|| TranscriptLine {
+            speaker: speaker.into(),
+            time: time.into(),
+            text: text.into(),
+        })
+    };
+    transcript.split("\n\n").filter_map(line).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,5 +430,25 @@ mod tests {
     fn long_calls_show_hours() {
         let out = build("Sean", &words(3_725.0, "late"), &[], &[], false);
         assert!(render(&out).starts_with("**Sean** 1:02:05\n"));
+    }
+
+    #[test]
+    fn a_rendered_transcript_reads_back_as_lines() {
+        let said = |speaker: &str, start, maybe_echo| Utterance {
+            speaker: speaker.into(),
+            text: format!("{speaker} spoke"),
+            start,
+            end: start + 1.0,
+            maybe_echo,
+        };
+        let text = render(&[said("Sean", 3.0, true), said("Speaker 1", 3_725.0, false)]);
+        let lines = transcript_lines(&format!("{text}typed by hand\n\n**bold** words here\n"));
+        let lines: Vec<_> =
+            lines.iter().map(|l| (l.speaker.as_str(), l.time.as_str(), l.text.as_str())).collect();
+        assert_eq!(
+            lines,
+            [("Sean", "0:03", "Sean spoke"), ("Speaker 1", "1:02:05", "Speaker 1 spoke")]
+        );
+        assert!(transcript_lines("just text").is_empty());
     }
 }

@@ -34,12 +34,13 @@ final class LibraryModel {
     private(set) var known: [String: ArchivedMeeting] = [:]
     /// The recording whose notes should open here as soon as they are written.
     private var awaited: String?
-    var query = "" { didSet { if query != oldValue { refresh() } } }
+    var query = "" { didSet { if query != oldValue { list() } } }
 
     private(set) var selection: String?
     private(set) var meeting: ArchivedMeeting?
     private(set) var notes = ""
     private(set) var transcript: String?
+    private(set) var transcriptLines: [TranscriptLine] = []
     private(set) var jottings: String?
     private(set) var canUndoRevision = false
     private(set) var revising: Set<String> = []
@@ -62,7 +63,8 @@ final class LibraryModel {
     @ObservationIgnored private var hasUnsavedText = false
     @ObservationIgnored private var hasWarnedAboutLosingText = false
     @ObservationIgnored private var saving: Task<Void, Never>?
-    @ObservationIgnored private var refreshing = 0
+    @ObservationIgnored private var isListing = false
+    @ObservationIgnored private var needsListing = false
     @ObservationIgnored private var watcher: FolderWatcher?
 
     init(engine: Engine, dataFolder: URL) {
@@ -78,25 +80,42 @@ final class LibraryModel {
     func refresh() {
         watchFolder()
         trashed = trashLog.load()
-        refreshing += 1
-        let request = refreshing
-        let query = query
+        list()
+    }
+
+    /// Reads the notes folder one pass at a time. Changes that come during a pass share the next.
+    private func list() {
+        needsListing = true
+        guard !isListing else { return }
+        isListing = true
         Task { [engine] in
-            do {
-                let (found, tags) = try await offMain {
-                    (try engine.search(query: query), try engine.tags())
-                }
-                guard request == refreshing else { return }
-                meetings = found
-                allTags = tags
-                if query.isEmpty {
-                    recent = Array(found.prefix(5))
-                    known = Dictionary(found.map { ($0.folder, $0) }) { first, _ in first }
-                }
-                if let current = found.first(where: { $0.folder == selection }) { meeting = current }
-                if selection == nil, !staysUnselected, let first = found.first, query.isEmpty { select(first.folder) }
-            } catch { message = error.localizedDescription }
-            hasLoaded = true
+            while needsListing {
+                needsListing = false
+                let query = query
+                do {
+                    let found = try await offMain { try engine.browse(query: query) }
+                    if needsListing { continue }
+                    show(found, for: query)
+                } catch { message = error.localizedDescription }
+                hasLoaded = true
+            }
+            isListing = false
+        }
+    }
+
+    private func show(_ listing: Listing, for query: String) {
+        let found = listing.meetings
+        if meetings != found { meetings = found }
+        if allTags != listing.tags { allTags = listing.tags }
+        if query.isEmpty {
+            recent = Array(found.prefix(5))
+            known = Dictionary(found.map { ($0.folder, $0) }) { first, _ in first }
+        }
+        if let current = found.first(where: { $0.folder == selection }), current != meeting {
+            meeting = current
+        }
+        if selection == nil, !staysUnselected, let first = found.first, query.isEmpty {
+            select(first.folder)
         }
     }
 
@@ -211,7 +230,10 @@ final class LibraryModel {
     private func show(_ text: MeetingText) {
         notes = text.notes
         revision = text.revision
-        transcript = text.transcript
+        if transcript != text.transcript {
+            transcript = text.transcript
+            transcriptLines = SiftCore.transcriptLines(transcript: transcript ?? "")
+        }
         jottings = text.jottings
         if page == .jottings && jottings == nil { page = .notes }
         canUndoRevision = selection.map { engine.canUndo(folder: $0) } ?? false
