@@ -26,6 +26,7 @@
 </header>
 
 <main id="main">
+  <div class="run">
   <section class="hero wrap">
     <h1>The whole call, in one stream.</h1>
     <div class="scene">
@@ -35,11 +36,11 @@
       </div>
 
       <ul class="voices" aria-label="What people said on the call">
-        <li class="priya"><i></i><span><b>Priya</b> I want to leave with a launch date</span></li>
-        <li class="marcus"><i></i><span><b>Marcus</b> sorry, I was on mute</span></li>
-        <li class="you"><i></i><span><b>You</b> Friday, if testing is finished?</span></li>
+        <li class="you"><i></i><span><b>You</b> Friday works, if testing is done</span></li>
+        <li class="marcus filler"><i></i><span><b>Marcus</b> sorry, I was on mute</span></li>
         <li class="marcus"><i></i><span><b>Marcus</b> it will be, by Thursday</span></li>
         <li class="priya"><i></i><span><b>Priya</b> oh, and the revised budget</span></li>
+        <li class="marcus"><i></i><span><b>Marcus</b> who’s on call this weekend?</span></li>
       </ul>
 
       <svg class="mark" viewBox="0 0 18 18" aria-hidden="true">
@@ -56,15 +57,17 @@
       </svg>
 
       <div class="result">
+        <p class="hint" aria-hidden="true" hidden>Scroll to sift this call</p>
         <ul class="notes" aria-label="The notes Sift wrote">
           <li><i></i><span>Launch on Friday</span></li>
           <li><i></i><span>Testing done by Thursday</span></li>
           <li><i></i><span>Send Priya the revised budget</span></li>
+          <li><i></i><span>Still open: weekend cover</span></li>
         </ul>
-        <button class="replay" type="button" hidden>Play again</button>
       </div>
     </div>
   </section>
+  </div>
 
   <section class="stream" aria-labelledby="stream-title">
     <div class="stream-head">
@@ -79,46 +82,40 @@
 
   <section class="how" id="how">
     <div class="wrap">
-      <h2>Join, talk, hang up</h2>
-      <ol>
-        <li>
-          <div>
-            <h3>Sift asks first</h3>
-            <p>It waits in the menu bar until you join a call on Zoom, Slack, Teams or FaceTime, or a meeting page in your browser. Nothing is recorded until you choose Start Sift.</p>
-            <p>No bot joins, so tell people you’re recording. Some places require everyone’s consent.</p>
-          </div>
-          <div class="shot small"><img src="images/panel.webp" width="662" height="218" loading="lazy" alt="A small panel: You’re in a call on Zoom. Want Sift to take notes? The buttons are Start Sift and Not Now."></div>
-        </li>
-        <li>
-          <div>
-            <h3>You stay in the conversation</h3>
-            <p>Type a few words when something matters to you, or don’t type at all. Claude builds the notes around what you wrote and fills in the rest from what was said.</p>
-          </div>
-          <div class="shot"><img src="images/live.webp" width="1960" height="1360" loading="lazy" alt="A call in progress: a notepad with three short notes, beside a live transcript."></div>
-        </li>
-        <li>
-          <div>
-            <h3>The notes are ready in a minute or two</h3>
-            <p>Your action items come first. Then decisions, what everyone else agreed to do, and the questions still open.</p>
-          </div>
-          <div class="shot"><img src="images/library.webp" width="1960" height="1360" loading="lazy" alt="Finished notes for a website launch meeting, with action items, decisions and tags."></div>
-        </li>
-      </ol>
+      <div class="how-head">
+        <h2>Type two words. Get the whole note.</h2>
+        <div>
+          <img src="images/panel.webp" width="662" height="218" loading="lazy" alt="A small panel: You’re in a call on Zoom. Want Sift to take notes? The buttons are Start Sift and Not Now.">
+          <p>Sift asks when you join a call on Zoom, Slack, Teams, FaceTime or the web. Nothing is recorded until you say so.</p>
+        </div>
+      </div>
+      <ul class="jots">
+        <li><b>Launch</b> on <b>Friday</b>, so support has a quiet weekend.</li>
+        <li><b>Marcus</b> will finish <b>testing</b> by Thursday afternoon.</li>
+        <li>Send the revised <b>budget</b> to <b>Priya</b> tomorrow.</li>
+      </ul>
+      <p class="key"><b>Your words</b> stay. Claude writes the rest from what was said.</p>
+      <div class="after">
+        <p>Didn’t type anything? You still get notes, a minute or two after you hang up. Your action items come first.</p>
+        <p>No bot joins the call, so tell people you’re recording. Some places require everyone’s consent.</p>
+      </div>
+      <img class="app" src="images/library.webp" width="1960" height="1360" loading="lazy" alt="Finished notes for the website launch meeting in Sift, with action items, decisions and tags.">
     </div>
   </section>
 
-  <section class="ask">
+  <section class="ask" aria-labelledby="ask-title">
     <div class="wrap">
-      <div class="ask-head">
-        <h2>Ask what you promised Priya</h2>
-        <p>Claude answers from your notes and transcripts, links the meetings it used, and says so when the answer isn’t there.</p>
+      <h2 id="ask-title">What did I promise Priya?</h2>
+      <div class="answer">
+        <p>The revised budget, by Wednesday.</p>
+        <p class="source">From your call on Tuesday, Northwind website launch</p>
       </div>
+      <p class="lead">Ask your past meetings anything. Claude answers from your notes and transcripts, and says so when the answer isn’t there.</p>
       <dl>
         <div><dt>Change notes by asking</dt><dd>Press ⌘K and say “shorter, and move the budget item to Priya”. You can undo it.</dd></div>
         <div><dt>Fit the kind of call</dt><dd>One-on-ones, client calls and interviews each get their own template. Edit them or add yours.</dd></div>
         <div><dt>Open them anywhere</dt><dd>Every meeting is a folder of Markdown files. Use Obsidian or any text editor.</dd></div>
       </dl>
-      <img src="images/ask.webp" width="1960" height="1360" loading="lazy" alt="A question about past meetings, with a short answer and links to the two meetings it came from.">
     </div>
   </section>
 
@@ -139,6 +136,14 @@
   </section>
 
   <section class="get" id="get">
+    <svg class="giant" viewBox="0 0 18 18" aria-hidden="true">
+      <g fill="none" stroke="#C93321" stroke-linejoin="round" stroke-linecap="round">
+        <path stroke-width="4" d="M14 2.9H6.8a2.5 2.5 0 0 0 0 5H11.2a2.5 2.5 0 0 1 0 5H7"/>
+        <path stroke-width=".5" fill="#C93321" d="M5.4 12.6L4 16.3L8.8 14.7Z"/>
+      </g>
+      <path stroke="#CFE4EC" stroke-width="1.7" stroke-linecap="round" d="M13.6 2.9h0M10.1 2.9h0M6.6 2.9h0M4.35 5.4h0M6.9 7.9h0M10.6 7.9h0M13.65 10.3h0M11.6 12.9h0M8.1 12.9h0"/>
+      <circle cx="1.6" cy="16.7" r="1.1" fill="#14213A"/>
+    </svg>
     <div class="wrap">
       <h2>Catch what matters.</h2>
       <div>
