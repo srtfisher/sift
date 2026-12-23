@@ -5,13 +5,14 @@ import Testing
 
 struct SiftMarkTests {
     @Test func menuBarIconFollowsTheMenuBarColor() {
-        #expect(SiftMark.image().isTemplate)
+        #expect(SiftMark.image().isTemplate && SiftMark.image(isListening: true).isTemplate)
     }
 
     @Test func drawingStaysInsideTheGrid() {
         let grid = CGRect(x: 0, y: 0, width: SiftMark.grid, height: SiftMark.grid)
         #expect(grid.contains(SiftMark.bubble().boundingBoxOfPath))
         #expect(grid.contains(SiftMark.drop.boundingBoxOfPath))
+        #expect(grid.contains(SiftMark.listening.boundingBoxOfPath))
     }
 
     @Test func holesGoAllTheWayThrough() {

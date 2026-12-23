@@ -46,13 +46,40 @@ nonisolated enum SiftMark {
         return bubble.subtracting(punched)
     }
 
+    /// The logo wearing headphones, for while Sift is recording.
+    static var listening: CGPath {
+        let band = CGMutablePath()
+        band.addArc(
+            center: CGPoint(x: 9, y: 8.4), radius: 7.6, startAngle: .pi, endAngle: 0,
+            clockwise: false)
+        let cups = CGMutablePath()
+        for x in [0.0, 15] {
+            cups.addRoundedRect(
+                in: CGRect(x: x, y: 7.2, width: 3, height: 5.4), cornerWidth: 1.4,
+                cornerHeight: 1.4)
+        }
+        func stroked(_ path: CGPath, _ width: CGFloat) -> CGPath {
+            path.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 1)
+        }
+        let scale = 0.74
+        var toFit = CGAffineTransform(translationX: 9 * (1 - scale), y: grid * (1 - scale))
+            .scaledBy(x: scale, y: scale)
+        let mark = bubble(holes: false).union(drop).copy(using: &toFit)!
+        let gap = stroked(cups, 1.4).union(cups).union(stroked(band, 2.9))
+        return mark.subtracting(gap).union(stroked(band, 1.4)).union(cups)
+    }
+
     /// A template image, so macOS picks black or white to suit the background.
-    static func image(size: CGFloat = grid) -> NSImage {
+    static func image(size: CGFloat = grid, isListening: Bool = false) -> NSImage {
         let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.scaleBy(x: size / grid, y: size / grid)
-            context.addPath(bubble())
-            context.addPath(drop)
+            if isListening {
+                context.addPath(listening)
+            } else {
+                context.addPath(bubble())
+                context.addPath(drop)
+            }
             context.fillPath()
             return true
         }
