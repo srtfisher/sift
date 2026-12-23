@@ -1,0 +1,9 @@
+{
+  "name": "sift",
+  "compatibility_date": "2026-12-23",
+  "assets": {
+    "directory": "./site"
+  },
+  "preview_urls": true,
+  "previews": {}
+}
