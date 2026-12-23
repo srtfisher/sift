@@ -8,7 +8,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The [Release workflow](../.github/workflows/release.yml) builds Sift, sets the app's version from the tag, and attaches `Sift.dmg` to a GitHub release. If the build is signed, it also updates the Homebrew cask. To get a build without a release, run the workflow by hand from the Actions tab and download its artifact.
+The [Release workflow](../.github/workflows/release.yml) builds Sift, sets the app's version from the tag, and attaches `Sift.dmg` to a GitHub release. If the build is signed, it also updates the Homebrew cask. Merging to `main` also replaces the DMG in the **Latest from main** pre-release, unless only docs or the website changed. To get a build of another branch, run the workflow by hand from the Actions tab and download its artifact.
 
 ## Set up signing, once
 

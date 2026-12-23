@@ -15,6 +15,13 @@ struct SettingsTests {
         #expect(AudioRetention.choices(including: 10) == [1, 7, 10, 14, 30, 90])
     }
 
+    @Test func versionTellsAReleaseFromABuildOfMain() {
+        var info = ["CFBundleShortVersionString": "0.2.0", "CFBundleVersion": "57"]
+        #expect(AppVersion.label(info) == "0.2.0 (57)")
+        info["SiftCommit"] = "0be52f8"
+        #expect(AppVersion.label(info) == "Unreleased build 57 (0be52f8)")
+    }
+
     @Test func setupForAnAppWorksWhereverSiftIsInstalled() throws {
         let server = "/Users/al/Al's Apps/Sift.app/Contents/MacOS/sift-mcp"
         #expect(

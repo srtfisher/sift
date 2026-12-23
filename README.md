@@ -97,6 +97,8 @@ brew install --cask srtfisher/sift/sift
 
 To update, run `brew upgrade --cask srtfisher/sift/sift`.
 
+To try changes before they are released, download the [latest build from main](https://github.com/srtfisher/sift/releases/download/main-build/Sift.dmg). **Settings… → General** shows which version you have.
+
 When you open Sift, it walks you through the rest: the microphone, call audio, the speech model, and Claude or ChatGPT, which it can install and help you sign in to. You can skip any step and come back to it in Settings.
 
 <details>

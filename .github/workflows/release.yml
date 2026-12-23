@@ -3,6 +3,9 @@ name: Release
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    branches: [main]
+    # GitHub ignores this for tags.
+    paths-ignore: [docs/**, site/**, '*.md']
   workflow_dispatch:
   pull_request:
     paths:
@@ -63,7 +66,11 @@ jobs:
           SIFT_SIGNING_IDENTITY: ${{ steps.certificate.outputs.identity || '-' }}
           SIFT_BUILD: ${{ github.run_number }}
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then export SIFT_VERSION=${GITHUB_REF_NAME#v}; fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            export SIFT_VERSION=${GITHUB_REF_NAME#v}
+          else
+            export SIFT_COMMIT=${GITHUB_SHA::7}
+          fi
           scripts/build-app.sh
           codesign --verify --strict --verbose=2 dist/Sift.app
           scripts/build-dmg.sh
@@ -112,11 +119,42 @@ jobs:
       - env:
           SIGNED: ${{ needs.build.outputs.signed }}
         run: |
-          options=(--verify-tag --generate-notes)
+          options=(--verify-tag)
+          # Left to itself, GitHub could list only the changes since the last build from main.
+          previous=$(gh release list --exclude-pre-releases --limit 1 --json tagName --jq '.[].tagName')
+          if [ -n "$previous" ]; then
+            options+=(--generate-notes --notes-start-tag "$previous")
+          else
+            options+=(--notes "The first release of Sift.")
+          fi
           if [ "$SIGNED" != true ]; then
             options+=(--prerelease --notes "This build isn't notarized by Apple, so macOS blocks it the first time. Try to open Sift, then go to System Settings → Privacy & Security and choose **Open Anyway**.")
           fi
           gh release create "$GITHUB_REF_NAME" Sift.dmg --title "Sift ${GITHUB_REF_NAME#v}" "${options[@]}"
+
+  main-build:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh run download "$GITHUB_RUN_ID" --name Sift
+      - run: |
+          notes="Build $GITHUB_RUN_NUMBER, from $GITHUB_SHA. This is the newest version of Sift, before it is released, and is replaced after every change."
+          if gh release view main-build > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/main-build" -f sha="$GITHUB_SHA" -F force=true
+            gh release upload main-build Sift.dmg --clobber
+            gh release edit main-build --notes "$notes"
+          else
+            gh release create main-build Sift.dmg --target "$GITHUB_SHA" --prerelease \
+              --title "Latest from main" --notes "$notes"
+          fi
 
   homebrew:
     needs: [build, publish]
