@@ -191,8 +191,6 @@ h1 { font-size: clamp(3rem, 6.3vw, 6.1rem); }
 .get h2 { max-width: 5em; font-size: clamp(4rem, 10vw, 11rem); line-height: .88; letter-spacing: -.045em; }
 .get .wrap > div { width: fit-content; max-width: 30rem; margin-top: clamp(2rem, 4vw, 3.5rem); padding: 2rem; border-radius: 2.5rem; background: #fff; }
 .get p { margin-bottom: 1rem; font-size: 1.25rem; line-height: 1.45; }
-.get .brew { margin: 1.5rem 0 0; font-size: 1rem; }
-.brew code { display: block; margin-top: .25rem; font: .875rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
 
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; padding-block: 1.5rem 2rem; font-size: 1rem; }
 

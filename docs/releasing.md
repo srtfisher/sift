@@ -37,7 +37,7 @@ macOS only opens a downloaded app without blocking it if it is signed with a Dev
 2. Make this repository and [homebrew-sift](https://github.com/srtfisher/homebrew-sift) public. Until then, the download and Homebrew only work for people with access.
 3. Push the tag, then download `Sift.dmg` from the release on a Mac that has never run Sift, and go through setup.
 4. Run `brew install --cask srtfisher/sift/sift` to check the cask.
-5. Publish the website. Its download link skips pre-releases, so it only works once there is a signed release.
+5. Merge the README and website changes that offer the download. The website deploys from `main`, and its download link skips pre-releases, so it only works once there is a signed release.
 
 ## Homebrew
 
