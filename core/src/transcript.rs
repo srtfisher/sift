@@ -2,8 +2,10 @@
 
 const NEW_UTTERANCE_GAP: f64 = 1.5;
 const MERGE_GAP: f64 = 10.0;
-const ECHO_WINDOW: f64 = 1.5;
-const ECHO_MATCH: f64 = 0.7;
+/// Echo reaches the microphone almost at once; the rest allows for uneven word timing.
+const ECHO_DELAY: f64 = 0.9;
+/// Comparing takes time and memory in proportion to the square of this.
+const LONGEST_STRETCH: usize = 150;
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Word {
@@ -38,12 +40,12 @@ pub fn build(
 ) -> Vec<Utterance> {
     let labels = label_call_words(call, turns);
     let mut all = group(call.iter().zip(labels.iter().map(String::as_str)));
-    let mut mine = group(mic.iter().map(|w| (w, owner)));
+    let mic = if on_speakers { without_echo(mic, call) } else { mic.iter().collect() };
+    let mut mine = group(mic.into_iter().map(|w| (w, owner)));
     if on_speakers {
-        mine.retain_mut(|u| {
-            u.maybe_echo = overlap_with_call(u, call) >= 0.5;
-            !is_echo(u, call)
-        });
+        for utterance in &mut mine {
+            utterance.maybe_echo = overlap_with_call(utterance, call) >= 0.5;
+        }
     }
     all.extend(mine);
     all.sort_by(|a, b| a.start.total_cmp(&b.start));
@@ -123,21 +125,132 @@ fn merge(utterances: Vec<Utterance>) -> Vec<Utterance> {
     out
 }
 
-fn is_echo(mine: &Utterance, call: &[Word]) -> bool {
-    let said = tokens(&mine.text);
-    let heard: Vec<String> = call
+/// Removes the words the microphone picked up from the speakers. The recognizer often runs them
+/// together with the owner's own words, so this looks for stretches that repeat the call.
+fn without_echo<'a>(mic: &'a [Word], call: &[Word]) -> Vec<&'a Word> {
+    let mut kept = Vec::with_capacity(mic.len());
+    let mut start = 0;
+    while start < mic.len() {
+        let mut end = start + 1;
+        while end < mic.len()
+            && end - start < LONGEST_STRETCH
+            && mic[end].start - mic[end - 1].end <= NEW_UTTERANCE_GAP
+        {
+            end += 1;
+        }
+        let said = &mic[start..end];
+        let nearby = around(call, said[0].start, said[said.len() - 1].end);
+        let echoed = echoed_words(said, nearby);
+        kept.extend(said.iter().zip(echoed).filter(|(_, echoed)| !echoed).map(|(word, _)| word));
+        start = end;
+    }
+    kept
+}
+
+/// The words close to a stretch of time. `words` must be in order.
+fn around(words: &[Word], start: f64, end: f64) -> &[Word] {
+    // Live drafts arrive as one long "word", so this reaches back well before `start`.
+    let from = words.partition_point(|w| w.start < start - 30.0);
+    let to = words.partition_point(|w| w.start <= end + ECHO_DELAY);
+    &words[from..to.max(from)]
+}
+
+fn echoed_words(said: &[Word], call: &[Word]) -> Vec<bool> {
+    let matched = matches_in_time(said, call);
+    let mut echoed = vec![false; said.len()];
+    let mut i = 0;
+    while i < said.len() {
+        if !matched[i] {
+            i += 1;
+            continue;
+        }
+        let (start, mut end, mut hits) = (i, i, 1);
+        let mut next = i + 1;
+        while next < said.len() && next - end <= 3 {
+            if matched[next] {
+                (end, hits) = (next, hits + 1);
+            }
+            next += 1;
+        }
+        let length = end - start + 1;
+        // One or two words in common happen by chance, unless they are all that was said.
+        if (hits >= 3 && hits * 5 >= length * 3) || hits == said.len() {
+            echoed[start..=end].fill(true);
+        }
+        i = end + 1;
+    }
+    drop_scraps(said, call, &mut echoed);
+    echoed
+}
+
+/// A misheard word or two left at the edge of an echo, while the call was still talking, is echo.
+fn drop_scraps(said: &[Word], call: &[Word], echoed: &mut [bool]) {
+    let mut i = 0;
+    while i < said.len() {
+        let start = i;
+        while i < said.len() && echoed[i] == echoed[start] {
+            i += 1;
+        }
+        let beside_echo = start > 0 || i < said.len();
+        let during_call = said[start..i]
+            .iter()
+            .all(|word| call.iter().any(|c| c.start < word.end && c.end > word.start));
+        if !echoed[start] && beside_echo && i - start <= 2 && during_call {
+            echoed[start..i].fill(true);
+        }
+    }
+}
+
+/// Which words line up, in order, with a similar word the call said at about the same time.
+fn matches_in_time(said: &[Word], call: &[Word]) -> Vec<bool> {
+    let (Some(first), Some(last)) = (said.first(), said.last()) else { return Vec::new() };
+    let near: Vec<&Word> = call
         .iter()
-        .filter(|w| w.end >= mine.start - ECHO_WINDOW && w.start <= mine.end + ECHO_WINDOW)
-        .flat_map(|w| tokens(&w.text))
+        .filter(|c| c.end >= first.start - ECHO_DELAY && c.start <= last.end + ECHO_DELAY)
         .collect();
-    let matched = longest_common_subsequence(&said, &heard) as f64;
-    let needed = if said.len() < 3 { 1.0 } else { ECHO_MATCH };
-    !said.is_empty() && matched / said.len() as f64 >= needed
+    let mine: Vec<String> = said.iter().map(|w| tokens(&w.text).concat()).collect();
+    let theirs: Vec<String> = near.iter().map(|w| tokens(&w.text).concat()).collect();
+    let is_match = |i: usize, j: usize| {
+        (said[i].start - near[j].start).abs() <= ECHO_DELAY && sounds_alike(&mine[i], &theirs[j])
+    };
+    let width = near.len() + 1;
+    let mut best = vec![0u16; (said.len() + 1) * width];
+    for i in (0..said.len()).rev() {
+        for j in (0..near.len()).rev() {
+            best[i * width + j] = if is_match(i, j) {
+                best[(i + 1) * width + j + 1] + 1
+            } else {
+                best[(i + 1) * width + j].max(best[i * width + j + 1])
+            };
+        }
+    }
+    let mut matched = vec![false; said.len()];
+    let (mut i, mut j) = (0, 0);
+    while i < said.len() && j < near.len() {
+        if is_match(i, j) {
+            matched[i] = true;
+            (i, j) = (i + 1, j + 1);
+        } else if best[(i + 1) * width + j] >= best[i * width + j + 1] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    matched
+}
+
+/// Equal, or the same but for an ending, as in "note" and "notes".
+fn sounds_alike(a: &str, b: &str) -> bool {
+    let shared = a.chars().zip(b.chars()).take_while(|(a, b)| a == b).count();
+    let longest = a.chars().count().max(b.chars().count());
+    longest > 0 && (a == b || (shared >= 3 && longest - shared <= 2))
 }
 
 fn overlap_with_call(mine: &Utterance, call: &[Word]) -> f64 {
-    let shared: f64 =
-        call.iter().map(|w| (w.end.min(mine.end) - w.start.max(mine.start)).max(0.0)).sum();
+    let shared: f64 = around(call, mine.start, mine.end)
+        .iter()
+        .map(|w| (w.end.min(mine.end) - w.start.max(mine.start)).max(0.0))
+        .sum();
     shared / (mine.end - mine.start).max(0.01)
 }
 
@@ -146,19 +259,6 @@ fn tokens(text: &str) -> Vec<String> {
         .map(|t| t.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase())
         .filter(|t| !t.is_empty())
         .collect()
-}
-
-fn longest_common_subsequence(a: &[String], b: &[String]) -> usize {
-    let mut row = vec![0; b.len() + 1];
-    for x in a {
-        let mut diagonal = 0;
-        for (j, y) in b.iter().enumerate() {
-            let above = row[j + 1];
-            row[j + 1] = if x == y { diagonal + 1 } else { above.max(row[j]) };
-            diagonal = above;
-        }
-    }
-    row[b.len()]
 }
 
 pub fn render(utterances: &[Utterance]) -> String {
@@ -233,6 +333,45 @@ mod tests {
         let mic = words(0.2, "we should chip the new release on friday morning");
         assert_eq!(build("Sean", &mic, &call, &[], true).len(), 1);
         assert_eq!(build("Sean", &mic, &call, &[], false).len(), 2);
+    }
+
+    #[test]
+    fn echo_run_together_with_the_owners_words_is_cut_out() {
+        let call = words(3.0, "Testing finished last night. I will publish the release notes");
+        let mic = [
+            words(1.8, "Sounds good to me."),
+            words(3.1, "Testing finished last note. I will publish a release note"),
+            words(6.2, "Wait, can you send them to me first?"),
+        ];
+        let out = build("Sean", &mic.concat(), &call, &[], true);
+        let mine: Vec<_> = out.iter().filter(|u| u.speaker == "Sean").map(|u| &u.text).collect();
+        assert_eq!(mine, ["Sounds good to me.", "Wait, can you send them to me first?"]);
+    }
+
+    #[test]
+    fn talking_over_someone_keeps_the_owners_words() {
+        let call = words(0.0, "I will call the two finalists tomorrow and book the interviews");
+        let mic = [words(0.1, "I will call the two"), words(1.6, "I can join both interviews")];
+        let out = build("Sean", &mic.concat(), &call, &[], true);
+        let mine = out.iter().find(|u| u.speaker == "Sean").unwrap();
+        assert_eq!((mine.text.as_str(), mine.maybe_echo), ("I can join both interviews", true));
+    }
+
+    #[test]
+    fn repeating_what_someone_said_a_moment_later_is_not_echo() {
+        let call = words(0.0, "launch on Friday morning");
+        let out = build("Sean", &words(2.5, "launch on Friday morning"), &call, &[], true);
+        assert_eq!(out.len(), 2);
+    }
+
+    #[test]
+    fn an_hour_of_echo_is_quick_to_clean_up() {
+        let line = "we should look at the payment page before the launch on Friday";
+        let call: Vec<Word> = (0..720).flat_map(|i| words(f64::from(i) * 5.0, line)).collect();
+        let mic: Vec<Word> = (0..720).flat_map(|i| words(f64::from(i) * 5.0 + 0.1, line)).collect();
+        let started = std::time::Instant::now();
+        assert!(build("Sean", &mic, &call, &[], true).iter().all(|u| u.speaker == "Them"));
+        assert!(started.elapsed().as_millis() < 1_500);
     }
 
     #[test]
