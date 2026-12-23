@@ -7,6 +7,7 @@ use crate::tags;
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use serde::Deserialize;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 pub const NOTES: &str = "Notes.md";
@@ -88,14 +89,14 @@ impl Archive {
     }
 
     pub fn create(&self, meeting: &NewMeeting) -> Result<String> {
-        std::fs::create_dir_all(&self.root).at("create", &self.root)?;
+        create_private_dir(&self.root)?;
         let start = meeting.started_at.to_zoned_datetime(TimeZone::system());
         let base = format!("{} {}", start.strftime("%Y-%m-%d %H%M"), file_name(meeting.title));
         let header = header(meeting, &start);
 
         // Built under a hidden name first, so a crash never leaves a meeting with half its files.
         let staging = self.root.join(format!(".{}", meeting.id));
-        std::fs::create_dir_all(&staging).at("create", &staging)?;
+        create_private_dir(&staging)?;
         write_atomically(&staging.join(NOTES), &format!("{header}{}", meeting.notes))?;
         write_atomically(&staging.join(TRANSCRIPT), &format!("{header}{}", meeting.transcript))?;
         if !meeting.jottings.trim().is_empty() {
@@ -113,6 +114,10 @@ impl Archive {
 
     pub fn find(&self, id: &str) -> Result<Option<String>> {
         Ok(self.list()?.into_iter().find(|m| m.id.as_deref() == Some(id)).map(|m| m.folder))
+    }
+
+    pub fn id(&self, folder: &str) -> Option<String> {
+        self.entry(folder, &[])?.id
     }
 
     pub fn list(&self) -> Result<Vec<ArchivedMeeting>> {
@@ -215,7 +220,7 @@ impl Archive {
             write_atomically(&dir.join(&file), text)?;
             return Ok(Saved::KeptCopy { file });
         }
-        write_atomically(&path, &format!("{front}{text}"))?;
+        write_atomically(&path, &join(front, text))?;
         Ok(Saved::Written { revision: revision(text) })
     }
 
@@ -228,7 +233,11 @@ impl Archive {
                 "The details at the top of these notes have a typo, so tags can't be saved.".into(),
             ));
         }
-        write_atomically(&path, &format!("{}{body}", tags::set(front, tags)))
+        let changed = tags::set(front, tags);
+        if serde_yaml_ng::from_str::<Header>(yaml(&changed)).is_err() {
+            return Err(SiftError::Meeting("These notes' tags can't be changed here.".into()));
+        }
+        write_atomically(&path, &format!("{changed}{body}"))
     }
 
     /// Every tag in use, most used first.
@@ -275,6 +284,23 @@ fn split(raw: &str) -> (&str, &str) {
         closed = is_fence(line);
     }
     if closed { raw.split_at(end) } else { ("", raw) }
+}
+
+/// The reverse of `split`, which counts one blank line after the front matter as part of it.
+fn join(front: &str, body: &str) -> String {
+    let newline = if front.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut raw = format!("{front}{body}");
+    let mut separator = String::new();
+    while !front.is_empty() && separator.len() < 2 * newline.len() && split(&raw).1 != body {
+        separator.push_str(newline);
+        raw = format!("{front}{separator}{body}");
+    }
+    raw
+}
+
+/// macOS lets every account on the Mac into the home folder.
+fn create_private_dir(path: &Path) -> Result<()> {
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(path).at("create", path)
 }
 
 fn yaml(front: &str) -> &str {
@@ -521,6 +547,39 @@ mod tests {
         assert_eq!(text.notes, "old\r\n");
         archive.write("A", "new", &text.revision).unwrap();
         assert_eq!(raw(&archive, "A"), format!("{front}new"));
+    }
+
+    #[test]
+    fn a_new_first_line_is_kept_whatever_follows_the_header() {
+        let (_dir, archive) = archive();
+        for header in ["---\ntitle: x\n---\n", "---\ntitle: x\n---\n\n", "---\ntitle: x\n---"] {
+            put(&archive, "A", header.as_bytes());
+            let mut revision = archive.read("A").unwrap().revision;
+            for text in ["\nHello", "\n\nHello", "Hello"] {
+                match archive.write("A", text, &revision).unwrap() {
+                    Saved::Written { revision: new } => revision = new,
+                    other => panic!("{header:?} {text:?} {other:?}"),
+                }
+                assert_eq!(archive.read("A").unwrap().notes, text, "{header:?}");
+                assert_eq!(archive.list().unwrap()[0].title, "x");
+            }
+        }
+    }
+
+    #[test]
+    fn other_accounts_cannot_read_meetings() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_dir, archive) = archive();
+        let folder = add(&archive, "a", "Sync", 1, "x");
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let notes = archive.root.join(&folder).join(NOTES);
+        assert_eq!(mode(&archive.root), 0o700);
+        assert_eq!(mode(&archive.root.join(&folder)), 0o700);
+
+        std::fs::set_permissions(&notes, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let revision = archive.read(&folder).unwrap().revision;
+        archive.write(&folder, "y", &revision).unwrap();
+        assert_eq!(mode(&notes), 0o600);
     }
 
     #[test]

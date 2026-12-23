@@ -9,6 +9,8 @@ final class AppModel {
         let recording: Recording
         let recorder: CallRecorder
         let activity: NSObjectProtocol
+        /// The recording stops when this call ends.
+        var call: String?
     }
 
     private(set) var active: Active?
@@ -157,6 +159,11 @@ final class AppModel {
 
     private func joined(_ app: String) {
         calls.append(app)
+        // It takes a few seconds to notice a call, and the owner can be quicker to press Start.
+        if let active, active.call == nil, Date.now.timeIntervalSince(active.recording.date) < 10 {
+            self.active?.call = app
+            settledCalls.insert(app)
+        }
         offerToRecord()
     }
 
@@ -164,7 +171,7 @@ final class AppModel {
         calls.removeAll { $0 == app }
         settledCalls.remove(app)
         panel.withdraw(call: app)
-        if active?.recording.app == app { stop() } else { offerToRecord() }
+        if active?.call == app { stop() } else { offerToRecord() }
     }
 
     private func offerToRecord() {
@@ -209,7 +216,7 @@ final class AppModel {
             try recorder.start()
             let activity = ProcessInfo.processInfo.beginActivity(
                 options: [.userInitiated, .idleSystemSleepDisabled], reason: "Recording a call")
-            active = Active(recording: recording, recorder: recorder, activity: activity)
+            active = Active(recording: recording, recorder: recorder, activity: activity, call: app)
             minutesRecorded = 0
             hasCheckedCallAudio = false
             if let app { settledCalls.insert(app) }
@@ -547,7 +554,8 @@ final class AppModel {
 
     func showNotesFolder() {
         try? FileManager.default.createDirectory(
-            at: library.folderURL, withIntermediateDirectories: true)
+            at: library.folderURL, withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])
         NSWorkspace.shared.open(library.folderURL)
     }
 

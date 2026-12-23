@@ -82,22 +82,20 @@ extension AudioObjectID {
 }
 
 /// Runs a handler whenever a Core Audio property changes, until it is released.
+///
+/// Swift wraps the closure in a new block on every call, so Core Audio cannot match it to remove it,
+/// though it reports success. The listener stays, and does nothing once this is gone.
 final class PropertyObserver: @unchecked Sendable {
-    private let object: AudioObjectID
-    private var address: AudioObjectPropertyAddress
-    private let queue: DispatchQueue
-    private let block: AudioObjectPropertyListenerBlock
+    private let handler: @Sendable () -> Void
 
     init(
         _ object: AudioObjectID, _ selector: AudioObjectPropertySelector, queue: DispatchQueue,
         handler: @escaping @Sendable () -> Void
     ) {
-        self.object = object
-        self.queue = queue
-        address = AudioObjectID.address(selector)
-        block = { _, _ in handler() }
-        AudioObjectAddPropertyListenerBlock(object, &address, queue, block)
+        self.handler = handler
+        var address = AudioObjectID.address(selector)
+        AudioObjectAddPropertyListenerBlock(object, &address, queue) { [weak self] _, _ in
+            self?.handler()
+        }
     }
-
-    deinit { AudioObjectRemovePropertyListenerBlock(object, &address, queue, block) }
 }

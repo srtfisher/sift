@@ -166,10 +166,21 @@ struct AnswerLine: Equatable {
             lines.append(
                 AnswerLine(
                     text: (try? AttributedString(markdown: content, options: options))
-                        ?? AttributedString(content),
+                        .map(withoutDisguisedLinks) ?? AttributedString(content),
                     isBullet: marker != nil, startsParagraph: afterBlank && !lines.isEmpty))
             afterBlank = false
         }
         return lines
+    }
+
+    /// What other people said or sent can steer an answer, so a link must show where it goes.
+    private static func withoutDisguisedLinks(_ text: AttributedString) -> AttributedString {
+        var safe = text
+        for run in text.runs {
+            guard let link = run.link else { continue }
+            let isPlain = link.absoluteString == String(text[run.range].characters)
+            if !isPlain || link.scheme != "https" { safe[run.range].link = nil }
+        }
+        return safe
     }
 }

@@ -375,8 +375,10 @@ final class LibraryModel {
         isSuggestingTags = true
         Task { [engine] in
             do {
-                let tags = try await offMain { try engine.suggestTags(folder: folder) }
-                let current = meetings.first { $0.folder == folder }?.tags ?? []
+                let (tags, all) = try await offMain {
+                    (try engine.suggestTags(folder: folder), try engine.search(query: ""))
+                }
+                let current = all.first { $0.folder == folder }?.tags ?? []
                 setTags(current + tags, of: folder)
             } catch { message = error.localizedDescription }
             isSuggestingTags = false

@@ -88,8 +88,18 @@ impl Codex {
     /// The server named sift, if there is one. Its command is empty when it is a web address.
     fn connected_server(&self) -> Result<Option<String>> {
         let done = self.mcp(&["get", "sift", "--json"])?;
-        let server: Option<Value> = serde_json::from_str(done.out.trim()).ok();
-        Ok(server.map(|s| s["transport"]["command"].as_str().unwrap_or_default().to_owned()))
+        if let Ok(server) = serde_json::from_str::<Value>(done.out.trim()) {
+            return Ok(Some(
+                server["transport"]["command"].as_str().unwrap_or_default().to_owned(),
+            ));
+        }
+        // Anything else could hide a server that `codex mcp add` would replace.
+        if done.err.contains("No MCP server named") {
+            return Ok(None);
+        }
+        Err(SiftError::Assistant(
+            "Sift couldn't tell which servers Codex already has. Codex may need an update.".into(),
+        ))
     }
 }
 
@@ -347,7 +357,7 @@ pub mod tests {
         let codex = fake(
             dir.path(),
             r#"case $2 in
-                get) [ -s server ] || exit 1; echo "{\"transport\":{\"command\":\"$(cat server)\"}}" ;;
+                get) [ -s server ] || { echo "Error: No MCP server named 'sift' found." >&2; exit 1; }; echo "{\"transport\":{\"command\":\"$(cat server)\"}}" ;;
                 add) printf %s "$5" > server ;;
             esac"#,
         );
@@ -361,5 +371,16 @@ pub mod tests {
         std::fs::write(dir.path().join("server"), "/usr/local/bin/other").unwrap();
         assert!(codex.connect_to(server).is_err());
         assert_eq!(saved(dir.path(), "server"), "/usr/local/bin/other");
+    }
+
+    #[test]
+    fn never_connects_when_it_cannot_tell_what_is_there() {
+        let dir = tempfile::tempdir().unwrap();
+        for get in ["echo broken >&2; exit 2", "echo 'warning: {'"] {
+            let codex =
+                fake(dir.path(), &format!("case $2 in get) {get} ;; add) : > added ;; esac"));
+            assert!(codex.connect_to("/Applications/Sift.app/Contents/MacOS/sift-mcp").is_err());
+            assert!(!dir.path().join("added").exists(), "{get}");
+        }
     }
 }

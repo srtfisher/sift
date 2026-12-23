@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::path::Path;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -27,10 +28,17 @@ impl<T> PathContext<T> for std::io::Result<T> {
     }
 }
 
-/// Replaces a file in one step, so a crash never leaves half of it.
+/// Replaces a file in one step, so a crash never leaves half of it. Keeps who may read it.
 pub fn write_atomically(path: &Path, contents: &str) -> Result<()> {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
     let temporary = path.with_file_name(format!(".{name}.tmp"));
-    std::fs::write(&temporary, contents).at("write", &temporary)?;
+    std::fs::File::create(&temporary)
+        .and_then(|mut file| {
+            if let Ok(old) = std::fs::metadata(path) {
+                file.set_permissions(old.permissions())?;
+            }
+            file.write_all(contents.as_bytes())
+        })
+        .at("write", &temporary)?;
     std::fs::rename(&temporary, path).at("write", path)
 }
