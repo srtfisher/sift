@@ -3,19 +3,26 @@ import SwiftUI
 
 @Observable
 final class LibraryModel {
-    enum Page { case notes, transcript }
+    enum Page { case notes, jottings, transcript }
+
+    /// Selects the call being recorded. No folder can have this name.
+    static let liveID = "/live"
 
     private(set) var meetings: [ArchivedMeeting] = []
     private(set) var recent: [ArchivedMeeting] = []
     private(set) var hasLoaded = false
     var waiting: [Recording] = []
     var isWriting = false
+    private(set) var live: LiveModel?
+    /// The recording whose notes should open here as soon as they are written.
+    private var awaited: String?
     var query = "" { didSet { if query != oldValue { refresh() } } }
 
     private(set) var selection: String?
     private(set) var meeting: ArchivedMeeting?
     private(set) var notes = ""
     private(set) var transcript: String?
+    private(set) var jottings: String?
     private(set) var canUndoRevision = false
     private(set) var revising: Set<String> = []
     var page = Page.notes
@@ -25,6 +32,7 @@ final class LibraryModel {
     var confirmingDelete: ArchivedMeeting?
 
     @ObservationIgnored var retry: () -> Void = {}
+    @ObservationIgnored var stopRecording: () -> Void = {}
     @ObservationIgnored private let engine: Engine
     @ObservationIgnored private var revision = ""
     @ObservationIgnored private var hasUnsavedText = false
@@ -85,12 +93,40 @@ final class LibraryModel {
         recent = []
         selection = nil
         meeting = nil
-        if let previous,
+        if previous == Self.liveID {
+            selection = previous
+        } else if let previous,
             FileManager.default.fileExists(atPath: folderURL.appending(path: previous).path)
         {
             select(previous)
         }
         refresh()
+    }
+
+    // MARK: Live
+
+    func beginLive(_ live: LiveModel) {
+        self.live = live
+    }
+
+    func endLive(discarded: Bool) {
+        live?.saveNow()
+        if selection == Self.liveID {
+            if discarded { leaveLive(for: nil) } else { awaited = live?.recording.id }
+        }
+        live = nil
+    }
+
+    /// Opens finished notes in place of the call they came from, if that is still on screen.
+    func finished(_ recording: Recording) {
+        guard awaited == recording.id else { return }
+        awaited = nil
+        if selection == Self.liveID { leaveLive(for: recording.folder) }
+    }
+
+    private func leaveLive(for folder: String?) {
+        selection = nil
+        if let folder { select(folder) } else { refresh() }
     }
 
     // MARK: Selected meeting
@@ -106,7 +142,7 @@ final class LibraryModel {
         }
         selection = folder
         meeting = meetings.first { $0.folder == folder }
-        load()
+        if folder != Self.liveID { load() }
     }
 
     private func load() {
@@ -126,12 +162,14 @@ final class LibraryModel {
         notes = text.notes
         revision = text.revision
         transcript = text.transcript
+        jottings = text.jottings
+        if page == .jottings && jottings == nil { page = .notes }
         canUndoRevision = selection.map { engine.canUndo(folder: $0) } ?? false
     }
 
     /// Picks up a change made in another app.
     private func reconcile() {
-        guard let selection, !revising.contains(selection) else { return }
+        guard let selection, selection != Self.liveID, !revising.contains(selection) else { return }
         guard let onDisk = try? engine.read(folder: selection) else {
             followRename()
             if !hasUnsavedText { load() }
@@ -287,7 +325,11 @@ final class LibraryModel {
     }
 
     func copy() {
-        let text = page == .notes ? notes : transcript ?? ""
+        let text = switch page {
+        case .notes: notes
+        case .jottings: jottings ?? ""
+        case .transcript: transcript ?? ""
+        }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }

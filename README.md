@@ -15,10 +15,11 @@ The first time it opens, Sift walks you through setup: the microphone, call audi
 ## Use
 
 - **Join a call** on Zoom, Slack, Teams, FaceTime, or a meeting page in Chrome, Safari, Arc, Edge or Brave. Choose **Start Sift**, or ignore the prompt and it shrinks out of the way. Nothing is recorded until you say yes.
+- **Take your own notes** during the call, if you like. Choose **Open Notepad** and jot down a few words. Claude builds the notes around them and fills in the rest, and your original stays under **My Notes**. A live transcript runs beside the notepad.
 - **Leave the call** and the notes appear a minute or two later.
 - **Edit the notes** by typing, or press ⌘K and tell Claude what to change.
 - **Delete a meeting** with the Trash button, or press Delete in the sidebar. Right-click for **Delete Immediately**, which skips the Trash. Both also remove the recording.
-- **Raycast:** add the `raycast` folder under Settings → Extensions → Script Commands for start, stop, toggle and open.
+- **Raycast:** add the `raycast` folder under Settings → Extensions → Script Commands for start, stop, toggle, notepad and open.
 
 Sift does not tell the other people on the call that it is recording. Some places require everyone's consent, so ask first.
 

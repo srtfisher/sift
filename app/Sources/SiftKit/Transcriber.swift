@@ -60,27 +60,33 @@ public enum Transcriber {
         }
     }
 
-    private static func makeTranscriber() async throws -> SpeechTranscriber {
+    static func makeTranscriber(
+        reporting: Set<SpeechTranscriber.ReportingOption> = []
+    ) async throws -> SpeechTranscriber {
         var locale = await SpeechTranscriber.supportedLocale(equivalentTo: .current)
         if locale == nil {
             locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US"))
         }
         guard SpeechTranscriber.isAvailable, let locale else { throw Unavailable() }
         return SpeechTranscriber(
-            locale: locale, transcriptionOptions: [], reportingOptions: [],
+            locale: locale, transcriptionOptions: [], reportingOptions: reporting,
             attributeOptions: [.audioTimeRange])
+    }
+
+    static func words(of text: AttributedString) -> [Word] {
+        text.runs.compactMap { run in
+            run.audioTimeRange.map {
+                Word(
+                    text: String(text[run.range].characters), start: $0.start.seconds,
+                    end: $0.end.seconds)
+            }
+        }
     }
 
     private static func collect(_ transcriber: SpeechTranscriber) async throws -> [Word] {
         var words: [Word] = []
         for try await result in transcriber.results {
-            for run in result.text.runs {
-                guard let range = run.audioTimeRange else { continue }
-                words.append(
-                    Word(
-                        text: String(result.text[run.range].characters),
-                        start: range.start.seconds, end: range.end.seconds))
-            }
+            words += Self.words(of: result.text)
         }
         return words
     }

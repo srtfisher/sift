@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 pub const NOTES: &str = "Notes.md";
 pub const TRANSCRIPT: &str = "Transcript.md";
+/// What the owner typed during the call, as they typed it.
+pub const JOTTINGS: &str = "My Notes.md";
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ArchivedMeeting {
@@ -28,6 +30,7 @@ pub struct MeetingText {
     /// Identifies the notes as they were on disk. Pass it back when saving.
     pub revision: String,
     pub transcript: Option<String>,
+    pub jottings: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -54,6 +57,7 @@ pub struct NewMeeting<'a> {
     pub attendees: &'a [String],
     pub notes: &'a str,
     pub transcript: &'a str,
+    pub jottings: &'a str,
 }
 
 #[derive(Clone)]
@@ -81,6 +85,9 @@ impl Archive {
         std::fs::create_dir_all(&staging).at("create", &staging)?;
         write_atomically(&staging.join(NOTES), &format!("{header}{}", meeting.notes))?;
         write_atomically(&staging.join(TRANSCRIPT), &format!("{header}{}", meeting.transcript))?;
+        if !meeting.jottings.trim().is_empty() {
+            write_atomically(&staging.join(JOTTINGS), &format!("{header}{}", meeting.jottings))?;
+        }
 
         let folder = (1..)
             .map(|n| if n == 1 { base.clone() } else { format!("{base} {n}") })
@@ -139,12 +146,18 @@ impl Archive {
         };
         if !terms.is_empty() {
             let transcript = split(transcript.as_deref().unwrap_or_default()).1;
+            let jottings = read_lossy(&dir.join(JOTTINGS)).unwrap_or_default();
+            let jottings = split(&jottings).1;
             let people = meeting.attendees.join(" ");
-            let all = [meeting.title.as_str(), &people, body, transcript].join("\n").to_lowercase();
+            let all = [meeting.title.as_str(), &people, body, jottings, transcript]
+                .join("\n")
+                .to_lowercase();
             if !terms.iter().all(|term| all.contains(term)) {
                 return None;
             }
-            meeting.snippet = snippet(body, terms).or_else(|| snippet(transcript, terms));
+            meeting.snippet = snippet(body, terms)
+                .or_else(|| snippet(jottings, terms))
+                .or_else(|| snippet(transcript, terms));
         }
         Some(meeting)
     }
@@ -157,6 +170,7 @@ impl Archive {
             revision: revision(&notes),
             notes,
             transcript: read_lossy(&dir.join(TRANSCRIPT)).map(|t| split(&t).1.to_owned()),
+            jottings: read_lossy(&dir.join(JOTTINGS)).map(|t| split(&t).1.to_owned()),
         })
     }
 
@@ -317,6 +331,7 @@ mod tests {
                 attendees: &["Priya".into(), "O'Neil, \"Al\"".into()],
                 notes,
                 transcript: "**Priya** 0:01\nThe zebra budget\n",
+                jottings: "ask about walrus",
             })
             .unwrap()
     }
@@ -404,6 +419,10 @@ mod tests {
         assert_eq!(titles("FRIDAY ship"), ["Sync"]);
         assert_eq!(titles("zebra"), ["Other", "Sync"]);
         assert_eq!(titles("priya"), ["Other", "Sync"]);
+        assert_eq!(
+            archive.search("walrus").unwrap()[0].snippet.as_deref(),
+            Some("ask about walrus")
+        );
         assert!(titles("friday giraffe").is_empty());
         assert_eq!(archive.search("friday").unwrap()[0].snippet.as_deref(), Some("Ship on Friday"));
     }

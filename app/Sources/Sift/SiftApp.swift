@@ -101,6 +101,7 @@ struct MenuContent: View {
 
     var body: some View {
         if let active = model.active {
+            Button("Open Notepad") { model.openNotepad() }
             Button("Stop and Write Notes") { model.stop() }
             Button("Stop and Discard") { model.discard() }
             Text(active.recording.app.map { "Recording \($0)" } ?? "Recording")

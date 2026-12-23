@@ -59,6 +59,14 @@ pub struct Recording {
     pub folder: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LiveLine {
+    pub speaker: String,
+    pub is_owner: bool,
+    pub start: f64,
+    pub text: String,
+}
+
 #[uniffi::export]
 impl Engine {
     #[uniffi::constructor]
@@ -201,6 +209,29 @@ impl Engine {
             .collect()
     }
 
+    /// What the owner has typed during a call that is still being recorded.
+    pub fn jottings(&self, id: String) -> Result<String> {
+        self.library.jottings(&id)
+    }
+
+    pub fn save_jottings(&self, id: String, text: String) -> Result<()> {
+        self.library.save_jottings(&id, &text)
+    }
+
+    /// A transcript of what has been said so far. Other people are not told apart until the end.
+    pub fn live_lines(&self, mic: Vec<Word>, call: Vec<Word>) -> Vec<LiveLine> {
+        let owner = self.owner();
+        transcript::build(&owner, &mic, &call, &[], true)
+            .into_iter()
+            .map(|u| LiveLine {
+                is_owner: u.speaker == owner,
+                speaker: u.speaker,
+                start: u.start,
+                text: u.text,
+            })
+            .collect()
+    }
+
     pub fn save_transcript(
         &self,
         id: String,
@@ -232,12 +263,14 @@ impl Engine {
         if meeting.folder.is_none() {
             self.look_up_event(&mut meeting)?;
             let transcript = self.library.transcript(&id)?;
+            let jottings = self.library.jottings(&id)?;
             let notes = notes::write(
                 &self.claude,
                 &self.config().notes_model,
                 &self.owner(),
                 &meeting,
                 &transcript,
+                &jottings,
             )?;
             let title = meeting.title.get_or_insert_with(|| notes.title.trim().to_owned());
             meeting.folder = Some(self.archive().create(&NewMeeting {
@@ -248,6 +281,7 @@ impl Engine {
                 attendees: &meeting.attendees,
                 notes: &notes.markdown(),
                 transcript: &notes.name_speakers(&transcript),
+                jottings: &jottings,
             })?);
         }
         meeting.stage = Stage::Noted;
@@ -450,6 +484,29 @@ mod tests {
 
         engine.write_notes(id).unwrap();
         assert_eq!(runs(dir.path()), 2);
+    }
+
+    #[test]
+    fn typed_notes_reach_claude_and_stay_with_the_meeting() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "cat notes.json");
+        let id = transcribed(&engine);
+        engine.save_jottings(id.clone(), "- pricing??".into()).unwrap();
+        let folder = engine.write_notes(id).unwrap().folder.unwrap();
+        assert!(std::fs::read_to_string(dir.path().join("input")).unwrap().contains("pricing??"));
+        assert_eq!(engine.read(folder).unwrap().jottings.as_deref(), Some("- pricing??"));
+    }
+
+    #[test]
+    fn live_lines_separate_the_owner_and_drop_echo() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "exit 1");
+        let word = |text: &str, start| Word { text: text.into(), start, end: start + 0.3 };
+        let call = vec![word("ship", 0.0), word("it", 0.4), word("friday", 0.8)];
+        let mic = [call.clone(), vec![word("agreed", 5.0)]].concat();
+        let lines = engine.live_lines(mic, call);
+        let lines: Vec<_> = lines.iter().map(|l| (l.is_owner, l.text.as_str())).collect();
+        assert_eq!(lines, [(false, "ship it friday"), (true, "agreed")]);
     }
 
     #[test]

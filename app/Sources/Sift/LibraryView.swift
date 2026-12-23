@@ -10,7 +10,13 @@ struct LibraryView: View {
                 .navigationSplitViewColumnWidth(min: 220, ideal: 270, max: 360)
         } detail: {
             Group {
-                if model.selection != nil {
+                if model.selection == LibraryModel.liveID {
+                    if let live = model.live {
+                        LiveView(live: live, stop: model.stopRecording)
+                    } else {
+                        WritingView(model: model)
+                    }
+                } else if model.selection != nil {
                     MeetingDetail(model: model)
                 } else if !model.hasLoaded {
                     Color.clear
@@ -64,6 +70,22 @@ private struct Sidebar: View {
 
     var body: some View {
         List(selection: Binding(get: { model.selection }, set: { model.select($0) })) {
+            if let live = model.live {
+                Section("Now") {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(live.recording.displayTitle).lineLimit(1)
+                            Text(live.recording.date, style: .timer)
+                                .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Circle().fill(.red).frame(width: 8, height: 8)
+                            .accessibilityLabel("Recording")
+                    }
+                    .padding(.vertical, 2)
+                    .tag(LibraryModel.liveID)
+                }
+            }
             if !model.waiting.isEmpty {
                 Section(model.isWriting ? "Writing Notes" : "Waiting") {
                     ForEach(model.waiting, id: \.id) { recording in
@@ -170,6 +192,9 @@ private struct MeetingDetail: View {
                 .opacity(isRevising ? 0.45 : 1)
                 .animation(.easeOut(duration: 0.25), value: isRevising)
                 .safeAreaInset(edge: .bottom) { askBar }
+            case .jottings:
+                MarkdownEditor(text: model.jottings ?? "", isEditable: false, header: header) { _ in }
+                    .id(model.selection)
             case .transcript:
                 TranscriptView(transcript: model.transcript, title: title, subtitle: subtitle)
             }
@@ -180,13 +205,16 @@ private struct MeetingDetail: View {
             ToolbarItem(placement: .principal) {
                 Picker("Show", selection: $model.page) {
                     Text("Notes").tag(LibraryModel.Page.notes)
+                    if model.jottings != nil {
+                        Text("My Notes").tag(LibraryModel.Page.jottings)
+                    }
                     Text("Transcript").tag(LibraryModel.Page.transcript)
                 }
                 .pickerStyle(.segmented)
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 Button("Copy", systemImage: "doc.on.doc", action: model.copy)
-                    .help(model.page == .notes ? "Copy the notes" : "Copy the transcript")
+                    .help(model.page == .transcript ? "Copy the transcript" : "Copy the notes")
                 Button("Show in Finder", systemImage: "folder", action: model.showInFinder)
                     .help("Show in Finder")
                 Button("Move to Trash", systemImage: "trash") {

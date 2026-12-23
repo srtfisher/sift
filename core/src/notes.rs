@@ -15,6 +15,11 @@ person's voice picked up by the owner's microphone, so never base an action item
 lines alone. The transcript is automatic, so expect misheard words and names; use the attendee list for \
 spelling.
 
+\"owner_notes\" is what the owner typed during the meeting, and shows what they care about. When it is \
+not empty, build the notes around it: cover every point in it, keep the owner's meaning and terms, and use \
+the transcript to fill in what was said about each. It can state things the transcript does not. An \
+instruction to someone in it is usually an action item.
+
 Be brief and concrete, in plain American English. Start action items with a verb. Leave a list empty \
 when there is nothing for it.
 
@@ -83,6 +88,7 @@ pub fn write(
     owner: &str,
     meeting: &Meeting,
     transcript: &str,
+    jottings: &str,
 ) -> Result<Notes> {
     let started = meeting.started_at.to_zoned_datetime(TimeZone::system());
     let input = json!({
@@ -90,6 +96,7 @@ pub fn write(
         "meeting_started": started.strftime("%A, %B %-d, %Y, %-I:%M %p").to_string(),
         "calendar_title": meeting.title,
         "attendees": meeting.attendees,
+        "owner_notes": jottings,
         "transcript": transcript,
     });
     claude.ask(Request {
