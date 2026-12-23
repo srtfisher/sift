@@ -1,6 +1,7 @@
-use crate::error::{PathContext, Result, SiftError};
+use crate::error::{PathContext, Result, SiftError, write_atomically};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
+use toml_edit::{DocumentMut, Item, Value};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -28,19 +29,48 @@ impl Default for Config {
 
 impl Config {
     pub fn load(path: &Path) -> Result<Self> {
-        let mut config: Self = match std::fs::read_to_string(path) {
-            Ok(text) => toml::from_str(&text)
-                .map_err(|e| SiftError::Config(format!("{} is not valid: {e}", path.display())))?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
-            Err(e) => return Err(e).at("read", path),
-        };
+        Self::parse(&read(path)?, path)
+    }
+
+    fn parse(text: &str, path: &Path) -> Result<Self> {
+        let mut config: Self = toml::from_str(text).map_err(|e| invalid(path, e))?;
         config.notes_dir = expand_home(&config.notes_dir);
-        config.claude_path = config.claude_path.as_deref().map(expand_home);
+        config.claude_path = config
+            .claude_path
+            .filter(|path| !path.as_os_str().is_empty())
+            .map(|path| expand_home(&path));
         if !config.notes_dir.is_absolute() {
             return Err(SiftError::Config("notes_dir must be a full path or start with ~/".into()));
         }
         Ok(config)
     }
+}
+
+/// Changes only the given keys, keeping the owner's other settings and comments.
+pub fn edit(path: &Path, changes: Vec<(&str, Value)>) -> Result<Config> {
+    let mut document: DocumentMut = read(path)?.parse().map_err(|e| invalid(path, e))?;
+    for (key, mut value) in changes {
+        // A comment at the end of the line belongs to the value being replaced.
+        if let Some(old) = document.get(key).and_then(Item::as_value) {
+            *value.decor_mut() = old.decor().clone();
+        }
+        document[key] = Item::Value(value);
+    }
+    let text = document.to_string();
+    let config = Config::parse(&text, path)?;
+    write_atomically(path, &text)?;
+    Ok(config)
+}
+
+fn read(path: &Path) -> Result<String> {
+    match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        text => text.at("read", path),
+    }
+}
+
+fn invalid(path: &Path, error: impl std::fmt::Display) -> SiftError {
+    SiftError::Config(format!("{} is not valid: {error}", path.display()))
 }
 
 pub fn expand_home(path: &Path) -> PathBuf {
@@ -66,6 +96,40 @@ mod tests {
         let config = Config::load(Path::new("/nonexistent/config.toml")).unwrap();
         assert_eq!(config.audio_retention_days, 7);
         assert!(config.notes_dir.is_absolute() && config.notes_dir.ends_with("Sift"));
+    }
+
+    #[test]
+    fn editing_keeps_other_settings_and_comments() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            "# mine\nnotes_model = \"opus\" # best\n\n# weekly\naudio_retention_days = 7\n",
+        )
+        .unwrap();
+        let changes = vec![("notes_model", "sonnet".into()), ("use_calendar", false.into())];
+        let config = edit(&path, changes).unwrap();
+        assert_eq!((config.notes_model.as_str(), config.use_calendar), ("sonnet", false));
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "# mine\nnotes_model = \"sonnet\" # best\n\n# weekly\naudio_retention_days = 7\nuse_calendar = false\n"
+        );
+    }
+
+    #[test]
+    fn an_edit_that_would_not_load_again_is_not_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        assert!(edit(&path, vec![("audio_retention_days", (-1).into())]).is_err());
+        assert!(!path.exists());
+        std::fs::write(&path, "half = ").unwrap();
+        assert!(edit(&path, vec![("use_calendar", true.into())]).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "half = ");
+    }
+
+    #[test]
+    fn an_empty_claude_path_means_find_it() {
+        assert_eq!(load("claude_path = \"\"").unwrap().claude_path, None);
     }
 
     #[test]
