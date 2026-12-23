@@ -98,6 +98,10 @@ The list is read from the notes folder, not a database. `Notes.md` starts with f
 
 Tags are a `tags` list in the front matter of `Notes.md`, in the form Obsidian reads: lowercase, with words joined by hyphens. Claude picks one to three with the notes, and is given the existing tags so it reuses them. The owner can add and remove tags, or ask Claude for some on a meeting that has none. Changing tags rewrites only that entry. `#tag` in the search field matches the whole tag and combines with other words.
 
+### Asking about past meetings
+
+**Ask Your Meetings** in the sidebar answers questions from the notes folder. Every meeting's notes are sent when they fit in about 60,000 tokens. Otherwise Sift sends the ones that share words with the question, then the latest, and tells Claude that some were left out. The full transcripts of up to four related meetings go along. Claude has no tools, is told to answer only from the meetings, and returns the ones it used, which Sift shows as links. A conversation is kept in memory until Sift quits.
+
 ### Deleting
 
 **Move to Trash** is the default, from the toolbar, the context menu, or the Delete key in the sidebar. It moves the meeting's notes folder, and any recording and earlier versions Sift still keeps, to the macOS Trash, and offers **Undo**. **Delete Immediately** is only in the context menu, and asks for confirmation first.

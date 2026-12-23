@@ -1,6 +1,7 @@
 uniffi::setup_scaffolding!();
 
 pub mod archive;
+pub mod ask;
 pub mod calendar;
 pub mod claude;
 pub mod config;

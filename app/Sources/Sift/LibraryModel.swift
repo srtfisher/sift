@@ -7,6 +7,7 @@ final class LibraryModel {
 
     /// Selects the call being recorded. No folder can have this name.
     static let liveID = "/live"
+    static let askID = "/ask"
 
     private(set) var meetings: [ArchivedMeeting] = []
     private(set) var recent: [ArchivedMeeting] = []
@@ -16,6 +17,9 @@ final class LibraryModel {
     var waiting: [Recording] = []
     var isWriting = false
     private(set) var live: LiveModel?
+    let ask: AskModel
+    /// Every meeting by folder, whatever the search field is showing.
+    private(set) var known: [String: ArchivedMeeting] = [:]
     /// The recording whose notes should open here as soon as they are written.
     private var awaited: String?
     var query = "" { didSet { if query != oldValue { refresh() } } }
@@ -45,6 +49,7 @@ final class LibraryModel {
 
     init(engine: Engine) {
         self.engine = engine
+        ask = AskModel { try engine.ask(question: $0, conversation: $1) }
     }
 
     var folderURL: URL { URL(filePath: engine.notesDir()) }
@@ -64,7 +69,10 @@ final class LibraryModel {
                 guard request == refreshing else { return }
                 meetings = found
                 allTags = tags
-                if query.isEmpty { recent = Array(found.prefix(5)) }
+                if query.isEmpty {
+                    recent = Array(found.prefix(5))
+                    known = Dictionary(found.map { ($0.folder, $0) }) { first, _ in first }
+                }
                 if let current = found.first(where: { $0.folder == selection }) { meeting = current }
                 if selection == nil, let first = found.first, query.isEmpty { select(first.folder) }
             } catch { message = error.localizedDescription }
@@ -98,7 +106,7 @@ final class LibraryModel {
         recent = []
         selection = nil
         meeting = nil
-        if previous == Self.liveID {
+        if previous == Self.liveID || previous == Self.askID {
             selection = previous
         } else if let previous,
             FileManager.default.fileExists(atPath: folderURL.appending(path: previous).path)
@@ -146,8 +154,10 @@ final class LibraryModel {
             return
         }
         selection = folder
-        meeting = meetings.first { $0.folder == folder }
-        if folder != Self.liveID { load() }
+        meeting = folder.flatMap { folder in
+            meetings.first { $0.folder == folder } ?? known[folder]
+        }
+        if folder?.hasPrefix("/") != true { load() }
     }
 
     private func load() {
@@ -174,7 +184,7 @@ final class LibraryModel {
 
     /// Picks up a change made in another app.
     private func reconcile() {
-        guard let selection, selection != Self.liveID, !revising.contains(selection) else { return }
+        guard let selection, !selection.hasPrefix("/"), !revising.contains(selection) else { return }
         guard let onDisk = try? engine.read(folder: selection) else {
             followRename()
             if !hasUnsavedText { load() }
