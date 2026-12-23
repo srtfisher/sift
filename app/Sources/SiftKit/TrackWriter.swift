@@ -38,10 +38,13 @@ public final class TrackWriter {
             try writeSilence(gap)
         }
         guard let converted = try convert(buffer), converted.frameLength > 0 else { return }
-        if !heardSound, let samples = converted.floatChannelData?[0] {
-            heardSound = (0..<Int(converted.frameLength)).contains { abs(samples[$0]) > 0.0001 }
-        }
+        heardSound = heardSound || Self.hasSound(converted)
         try file.write(from: converted)
+    }
+
+    static func hasSound(_ buffer: AVAudioPCMBuffer) -> Bool {
+        guard let samples = buffer.floatChannelData?[0] else { return false }
+        return (0..<Int(buffer.frameLength)).contains { abs(samples[$0]) > 0.0001 }
     }
 
     private func convert(_ buffer: AVAudioPCMBuffer) throws -> AVAudioPCMBuffer? {

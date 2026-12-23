@@ -1,0 +1,176 @@
+import AVFoundation
+import Foundation
+import SiftKit
+import Testing
+
+@testable import Sift
+
+final class FakeMac {
+    var microphone = AVAuthorizationStatus.notDetermined
+    var grantsMicrophone = true
+    var hearsCallAudio = true
+    var claude = ClaudeStatus.ready
+    var claudeError: String?
+    var installs = 0
+    var chimes = 0
+    var opened: [String] = []
+    var access = Permissions.BrowserAccess.notAsked
+
+    struct Problem: LocalizedError { let errorDescription: String? }
+
+    var services: SetupServices {
+        SetupServices(
+            microphone: { self.microphone },
+            requestMicrophone: {
+                self.microphone = self.grantsMicrophone ? .authorized : .denied
+                return self.grantsMicrophone
+            },
+            hearsCallAudio: { _ in
+                self.chimes += 1
+                return self.hearsCallAudio
+            },
+            prepareSpeech: { _ in },
+            claudeStatus: {
+                if let error = self.claudeError { throw Problem(errorDescription: error) }
+                return self.claude
+            },
+            installClaude: {
+                self.installs += 1
+                self.claude = .signedOut
+            },
+            signInToClaude: { self.claude = .ready },
+            stopClaude: {},
+            browsers: { [Browser(id: "safari", name: "Safari")] },
+            browserAccess: { _, _ in self.access },
+            openPrivacySettings: { self.opened.append($0) })
+    }
+}
+
+struct SetupModelTests {
+    let mac = FakeMac()
+    let defaults = UserDefaults(suiteName: "sift-tests-\(UUID().uuidString)")!
+
+    func model(at step: SetupModel.Step? = nil) -> SetupModel {
+        if let step { defaults.set(step.rawValue, forKey: "setupStep") }
+        return SetupModel(services: mac.services, defaults: defaults)
+    }
+
+    func wait(_ condition: () -> Bool) async throws {
+        for _ in 0..<300 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(condition())
+    }
+
+    @Test func everyStepIsReachableInOrder() {
+        let setup = model()
+        var seen = [setup.step]
+        while setup.step != .finish {
+            setup.advance()
+            seen.append(setup.step)
+        }
+        #expect(seen == SetupModel.Step.allCases)
+        setup.goBack()
+        #expect(setup.step == .login)
+    }
+
+    @Test func whatIsAlreadyAllowedIsNotAskedAgain() async throws {
+        mac.microphone = .authorized
+        defaults.set(true, forKey: "hasHeardCallAudio")
+        let setup = model()
+        setup.advance()
+        #expect(setup.step == .microphone && setup.action == .advance)
+        setup.advance()
+        #expect(setup.step == .callAudio && setup.action == .advance)
+        setup.advance()
+        setup.advance()
+        try await wait { setup.claude == .ready }
+        #expect(setup.action == .advance && mac.chimes == 0)
+    }
+
+    @Test func aDeniedMicrophoneLeadsToSettingsAndIsNoticedOnReturn() async throws {
+        mac.grantsMicrophone = false
+        let setup = model(at: .microphone)
+        setup.refresh()
+        setup.perform(setup.action)
+        try await wait { setup.microphone == .blocked }
+        setup.perform(setup.action)
+        #expect(mac.opened == ["Privacy_Microphone"])
+        mac.microphone = .authorized
+        setup.refresh()
+        #expect(setup.action == .advance)
+    }
+
+    @Test func callAudioIsTestedAgainOnlyAfterAVisitToSettings() async throws {
+        mac.hearsCallAudio = false
+        let setup = model(at: .callAudio)
+        setup.perform(setup.action)
+        try await wait { setup.callAudio == .blocked }
+        setup.refresh()
+        #expect(mac.chimes == 1)
+        setup.perform(setup.action)
+        mac.hearsCallAudio = true
+        setup.refresh()
+        try await wait { setup.callAudio == .done }
+        #expect(mac.chimes == 2)
+        #expect(model().callAudio == .done)
+    }
+
+    @Test func claudeIsInstalledThenSignedIn() async throws {
+        mac.claude = .notInstalled
+        let setup = model(at: .claude)
+        setup.refresh()
+        try await wait { setup.claude == .notInstalled }
+        #expect(mac.installs == 0 && setup.action == .installClaude)
+        setup.perform(.installClaude)
+        #expect(setup.action == .wait)
+        try await wait { setup.claude == .signedOut }
+        setup.perform(setup.action)
+        try await wait { setup.claude == .ready }
+        #expect(mac.installs == 1)
+    }
+
+    @Test func aClaudeProblemCanBeCheckedAgain() async throws {
+        mac.claudeError = "Needs an update."
+        let setup = model(at: .claude)
+        setup.refresh()
+        try await wait { setup.claude == .problem("Needs an update.") }
+        mac.claudeError = nil
+        setup.perform(setup.action)
+        try await wait { setup.claude == .ready }
+    }
+
+    @Test func theEndListsWhatIsMissingAndReturnsAfterFixingIt() async throws {
+        mac.claude = .signedOut
+        mac.microphone = .authorized
+        let setup = model(at: .speech)
+        setup.goBack()
+        setup.advance()
+        try await wait { setup.claude == .signedOut && setup.speech == .done }
+        #expect(setup.missing == [.callAudio, .claude])
+        setup.fix(.callAudio)
+        setup.perform(setup.action)
+        try await wait { setup.callAudio == .done }
+        setup.advance()
+        #expect(setup.step == .finish)
+        #expect(!setup.missing.contains(.callAudio))
+    }
+
+    @Test func setupResumesWhereItWasUntilFinished() {
+        let setup = model()
+        setup.advance()
+        setup.advance()
+        #expect(model().step == .callAudio)
+        setup.finish()
+        #expect(model().step == .welcome)
+    }
+
+    @Test func aClosedBrowserKeepsItsLastAnswer() async throws {
+        mac.access = .allowed
+        let setup = model(at: .browsers)
+        setup.refresh()
+        try await wait { setup.browsers.first?.access == .allowed }
+        mac.access = .notRunning
+        setup.refresh()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(setup.browsers.first?.access == .allowed)
+    }
+}

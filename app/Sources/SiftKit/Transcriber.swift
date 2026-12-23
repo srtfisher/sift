@@ -11,10 +11,13 @@ public enum Transcriber {
     }
 
     /// Downloads Apple's speech model and the speaker model if they are missing.
-    public static func prepare() async throws {
+    public static func prepare(
+        downloading: @Sendable (Progress) async -> Void = { _ in }
+    ) async throws {
         let transcriber = try await makeTranscriber()
         if let download = try await AssetInventory.assetInstallationRequest(supporting: [transcriber])
         {
+            await downloading(download.progress)
             try await download.downloadAndInstall()
         }
         try await OfflineDiarizerManager(config: .init()).prepareModels()

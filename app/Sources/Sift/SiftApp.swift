@@ -17,6 +17,12 @@ struct SiftApp: App {
         } label: {
             MenuBarLabel(model: delegate.model)
         }
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { delegate.model?.showSettings() }
+                    .keyboardShortcut(",")
+            }
+        }
     }
 }
 
@@ -36,22 +42,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             let engine = try Engine(dataDir: Self.dataFolder.path, ownerName: NSFullUserName())
             model = AppModel(engine: engine)
+            model?.updatePresence()
         } catch {
             launchProblem = error.localizedDescription
         }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        model?.expectActivation()
         model?.launch()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        for command in urls.compactMap(Command.init) { model?.perform(command) }
+        model?.follow(urls)
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        model?.becameActive()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows { model?.perform(.library) }
-        return true
+        // `hasVisibleWindows` also counts the floating panel.
+        guard let model, !model.hasOpenWindow else { return true }
+        model.openMainWindow()
+        return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -77,7 +91,7 @@ struct MenuBarLabel: View {
 }
 
 struct MenuContent: View {
-    @Bindable var model: AppModel
+    let model: AppModel
 
     var body: some View {
         if let active = model.active {
@@ -92,7 +106,7 @@ struct MenuContent: View {
             Button("Try Unfinished Notes Again") { model.processWaiting() }
         }
         if let browser = model.blockedBrowser {
-            Button("Let Sift Notice Calls in \(browser)…") { model.openAutomationSettings() }
+            Button("Let Sift Notice Calls in \(browser)…") { model.setup.openAutomationSettings() }
         }
         Divider()
         ForEach(model.library.recent, id: \.folder) { meeting in
@@ -102,10 +116,11 @@ struct MenuContent: View {
         Divider()
         Button("Show Notes Folder") { model.showNotesFolder() }
         Button("Change Notes Folder…") { model.changeNotesFolder() }
-            .disabled(model.isWriting || !model.library.canChangeFolder)
+            .disabled(!model.canChangeNotesFolder)
         Divider()
-        Toggle("Open at Login", isOn: $model.opensAtLogin)
-        Button("Set Up Sift…") { model.showWelcome() }
+        if !model.isSetUp { Button("Finish Setting Up Sift…") { model.showSetup() } }
+        Button("Settings…") { model.showSettings() }
+            .keyboardShortcut(",")
         Button("Quit Sift") { NSApp.terminate(nil) }
     }
 }
