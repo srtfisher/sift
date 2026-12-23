@@ -145,6 +145,13 @@ struct LibraryModelTests {
         #expect(model.saveNow())
     }
 
+    @Test func askingForAChangeShowsTheNotesFirst() {
+        model.select("A")
+        model.page = .transcript
+        model.requestChange()
+        #expect(model.page == .notes && model.wantsChange)
+    }
+
     @Test func trashingCanBeUndone() async throws {
         try await loadList()
         model.select("A")

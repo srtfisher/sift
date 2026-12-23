@@ -141,6 +141,12 @@ final class MarkdownTextView: NSTextView {
 
     /// Places a view between the header and the text.
     func setAccessory(_ view: AnyView?) {
+        let view = view.map { view in
+            AnyView(
+                view.onGeometryChange(for: CGFloat.self, of: \.size.height) { [weak self] _ in
+                    self?.needsLayout = true
+                })
+        }
         if let view, let accessory {
             accessory.rootView = view
         } else {

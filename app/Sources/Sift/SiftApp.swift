@@ -27,6 +27,7 @@ struct SiftApp: App {
                 Button("Close") { NSApp.keyWindow?.performClose(nil) }
                     .keyboardShortcut("w")
             }
+            MeetingCommands(model: delegate.model)
             CommandGroup(replacing: .help) {}
         }
     }

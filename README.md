@@ -36,6 +36,7 @@ No bot joins the call, and the audio never leaves your Mac.
 - **Find them.** Search covers notes, transcripts and people. Claude adds tags and reuses the ones you have. Click a tag, or type `#` in the search field, to filter.
 - **Use them anywhere.** Every meeting is a folder of Markdown files that opens in Obsidian or any text editor. Changes you make there show up in Sift.
 - **Delete them.** Meetings go to the Trash, with Undo. **Delete Immediately** is in the right-click menu. Both also remove the recording.
+- **Use the keyboard.** ⌘F searches, ⌘K asks Claude to change the notes, ⇧⌘A asks your meetings, and ⇧⌘R starts or stops recording. The rest are in the **Meeting** menu.
 - **Run Sift from Raycast.** Add the `raycast` folder under Settings → Extensions → Script Commands.
 
 ### Ask your meetings

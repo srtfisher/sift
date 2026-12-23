@@ -86,6 +86,7 @@ struct LibraryView: View {
 
 private struct Sidebar: View {
     @Bindable var model: LibraryModel
+    @FocusState private var isSearching: Bool
 
     var body: some View {
         List(selection: Binding(get: { model.selection }, set: { model.select($0) })) {
@@ -142,6 +143,12 @@ private struct Sidebar: View {
         }
         .onDeleteCommand { if let meeting = model.meeting { model.trash(meeting) } }
         .searchable(text: $model.query, placement: .sidebar, prompt: "Search, or # for tags")
+        .searchFocused($isSearching)
+        .onChange(of: model.wantsSearch, initial: true) {
+            guard model.wantsSearch else { return }
+            model.wantsSearch = false
+            isSearching = true
+        }
         .searchSuggestions {
             ForEach(model.tagSuggestions, id: \.self) { tag in
                 Text(tag).searchCompletion("#\(tag)")
@@ -317,9 +324,10 @@ private struct MeetingDetail: View {
         .frame(maxWidth: 620)
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
-        .background {
-            Button("Ask Claude") { isAsking = true }
-                .keyboardShortcut("k").opacity(0).accessibilityHidden(true)
+        .onChange(of: model.wantsChange, initial: true) {
+            guard model.wantsChange else { return }
+            model.wantsChange = false
+            isAsking = true
         }
     }
 
