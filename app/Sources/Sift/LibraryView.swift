@@ -10,7 +10,9 @@ struct LibraryView: View {
                 .navigationSplitViewColumnWidth(min: 220, ideal: 270, max: 360)
         } detail: {
             Group {
-                if model.selection == LibraryModel.liveID {
+                if model.selection == LibraryModel.askID {
+                    AskView(library: model)
+                } else if model.selection == LibraryModel.liveID {
                     if let live = model.live {
                         LiveView(live: live, stop: model.stopRecording)
                     } else {
@@ -76,6 +78,9 @@ private struct Sidebar: View {
 
     var body: some View {
         List(selection: Binding(get: { model.selection }, set: { model.select($0) })) {
+            if !model.known.isEmpty {
+                Label("Ask Your Meetings", systemImage: "text.bubble").tag(LibraryModel.askID)
+            }
             if let live = model.live {
                 Section("Now") {
                     HStack {
