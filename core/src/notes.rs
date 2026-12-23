@@ -23,7 +23,8 @@ came of the meeting. takeaways are the things most worth the owner remembering t
 listed as actions or decisions. due is empty unless a date or \
 time was said; make it a date the owner can act on later, using meeting_started, so \"tomorrow morning\" \
 becomes \"Wed, Dec 23, morning\". speakers maps a label such \
-as \"Speaker 1\" to a real name, only when the conversation makes it clear who that is.";
+as \"Speaker 1\" to a real name, only when the conversation makes it clear who that is. \"Them\" is \
+everyone else on the call: name it only when that is clearly one person.";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Notes {
@@ -125,7 +126,7 @@ impl Notes {
     pub fn name_speakers(&self, transcript: &str) -> String {
         let mut out = transcript.to_owned();
         for speaker in self.speakers.iter().filter(|s| {
-            s.label.starts_with("Speaker ")
+            (s.label.starts_with("Speaker ") || s.label == "Them")
                 && !s.name.trim().is_empty()
                 && !s.name.contains(['*', '\n'])
         }) {
@@ -185,6 +186,16 @@ pub mod tests {
         let mut value = sample();
         value["my_actions"] = json!([]);
         assert!(notes(value).markdown().contains("## Your action items\n\nNothing for you.\n"));
+    }
+
+    #[test]
+    fn names_the_other_person_in_a_one_on_one() {
+        let mut value = sample();
+        value["speakers"] = json!([{ "label": "Them", "name": "Priya" }]);
+        assert_eq!(
+            notes(value).name_speakers("**Them** 0:01\nThem and us\n\n**Sean** 0:04\nhi"),
+            "**Priya** 0:01\nThem and us\n\n**Sean** 0:04\nhi"
+        );
     }
 
     #[test]
