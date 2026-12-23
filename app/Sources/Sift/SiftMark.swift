@@ -46,40 +46,56 @@ nonisolated enum SiftMark {
         return bubble.subtracting(punched)
     }
 
-    /// The logo wearing headphones, for while Sift is recording.
-    static var listening: CGPath {
-        let band = CGMutablePath()
-        band.addArc(
-            center: CGPoint(x: 9, y: 8.4), radius: 7.6, startAngle: .pi, endAngle: 0,
-            clockwise: false)
-        let cups = CGMutablePath()
-        for x in [0.0, 15] {
-            cups.addRoundedRect(
-                in: CGRect(x: x, y: 7.2, width: 3, height: 5.4), cornerWidth: 1.4,
-                cornerHeight: 1.4)
+    /// The logo with its holes partway along the S toward the drop. A `phase` of 1 looks like 0.
+    static func flowing(_ phase: CGFloat) -> CGPath {
+        let count = 9
+        let bend = 2.5 * CGFloat.pi
+        let length = 7.2 + bend + 4.4 + bend + 4.2
+        let holes = CGMutablePath()
+        for i in 0..<count {
+            let distance = (CGFloat(i) + phase) * length / CGFloat(count)
+            // Holes open and close at the ends, so none of them appears out of nowhere.
+            let radius = 0.85 * min(1, min(distance, length - distance) / 1.2)
+            guard radius > 0.05 else { continue }
+            let center = pointOnSpine(distance)
+            holes.addEllipse(
+                in: CGRect(
+                    x: center.x - radius, y: center.y - radius, width: radius * 2,
+                    height: radius * 2))
         }
-        func stroked(_ path: CGPath, _ width: CGFloat) -> CGPath {
-            path.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 1)
+        return bubble(holes: false).subtracting(holes).union(drop)
+    }
+
+    /// A point this far along the line `bubble` is drawn around.
+    private static func pointOnSpine(_ distance: CGFloat) -> CGPoint {
+        let bend = 2.5 * CGFloat.pi
+        var left = distance
+        if left <= 7.2 { return CGPoint(x: 14 - left, y: 2.9) }
+        left -= 7.2
+        if left <= bend {
+            let angle = -.pi / 2 - left / 2.5
+            return CGPoint(x: 6.8 + 2.5 * cos(angle), y: 5.4 + 2.5 * sin(angle))
         }
-        let scale = 0.74
-        var toFit = CGAffineTransform(translationX: 9 * (1 - scale), y: grid * (1 - scale))
-            .scaledBy(x: scale, y: scale)
-        let mark = bubble(holes: false).union(drop).copy(using: &toFit)!
-        let gap = stroked(cups, 1.4).union(cups).union(stroked(band, 2.9))
-        return mark.subtracting(gap).union(stroked(band, 1.4)).union(cups)
+        left -= bend
+        if left <= 4.4 { return CGPoint(x: 6.8 + left, y: 7.9) }
+        left -= 4.4
+        if left <= bend {
+            let angle = -.pi / 2 + left / 2.5
+            return CGPoint(x: 11.2 + 2.5 * cos(angle), y: 10.4 + 2.5 * sin(angle))
+        }
+        return CGPoint(x: 11.2 - (left - bend), y: 12.9)
     }
 
     /// A template image, so macOS picks black or white to suit the background.
-    static func image(size: CGFloat = grid, isListening: Bool = false) -> NSImage {
+    static func image(size: CGFloat = grid) -> NSImage {
+        image(of: bubble().union(drop), size: size)
+    }
+
+    static func image(of mark: CGPath, size: CGFloat = grid) -> NSImage {
         let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.scaleBy(x: size / grid, y: size / grid)
-            if isListening {
-                context.addPath(listening)
-            } else {
-                context.addPath(bubble())
-                context.addPath(drop)
-            }
+            context.addPath(mark)
             context.fillPath()
             return true
         }
