@@ -37,14 +37,23 @@ No bot joins the call, and the audio never leaves your Mac.
 - **Delete them.** Meetings go to the Trash, with Undo. **Delete Immediately** is in the right-click menu. Both also remove the recording.
 - **Run Sift from Raycast.** Add the `raycast` folder under Settings → Extensions → Script Commands.
 
+### Ask your meetings
+
+Choose **Ask Your Meetings** and type a question, such as "What did I promise Priya?" or "When did the launch move, and why?" Claude answers from your notes and transcripts, links the meetings it used, and says so when the answer isn't there. You can ask follow-up questions.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ask-dark.png">
+  <img src="docs/images/ask-light.png" alt="A question about past meetings, with a short answer and links to the two meetings it came from.">
+</picture>
+
 ## Privacy
 
 | | Stays on your Mac | Sent to Claude |
 | --- | --- | --- |
 | **Audio** | Always. Deleted 7 days after it is transcribed, or when you choose | Never |
-| **Transcript** | Saved with your notes | Yes, to write or change the notes |
-| **Your own typed notes** | Saved with your notes | Yes, to write the notes |
-| **Finished notes** | Saved as files | When you ask Claude to change or tag them |
+| **Transcript** | Saved with your notes | Yes, to write or change the notes, and to answer your questions |
+| **Your own typed notes** | Saved with your notes | Yes, to write the notes and answer your questions |
+| **Finished notes** | Saved as files | When you ask Claude to change or tag them, or ask a question |
 
 Sift talks to Claude through your own Claude account and has no server of its own. If Google Calendar is connected to your Claude account, Sift also asks Claude for the event's title and guests. You can turn that off in Settings.
 
@@ -63,7 +72,8 @@ Sift is inspired by [Granola](https://www.granola.ai) and works in much the same
 | Written by | Claude, with your own account | Granola's service |
 | Price | Free, with a paid Claude plan | [Free with limited history, or from $14 per person a month](https://www.granola.ai/pricing) |
 | Works on | Macs with Apple silicon | [Mac, Windows, iPhone and Android](https://docs.granola.ai/help-center/taking-notes/transcription) |
-| Sharing, team folders, templates, chat across meetings | Not yet | [Yes](https://www.granola.ai/pricing) |
+| Questions across meetings | Yes | [Yes](https://www.granola.ai/pricing) |
+| Sharing, team folders, templates | Not yet | [Yes](https://www.granola.ai/pricing) |
 
 Granola's details were checked in December 2026.
 
