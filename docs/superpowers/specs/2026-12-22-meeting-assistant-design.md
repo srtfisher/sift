@@ -85,6 +85,10 @@ The same window has a sidebar of past meetings, newest first and grouped by day,
 
 The list is read from the notes folder, not a database. `Notes.md` starts with front matter (`id`, `title`, `date`, `app`, `attendees`), so a folder can be renamed or restored from a backup and still work. A meeting whose audio or state is gone can still be read, edited and revised. A folder without valid front matter is listed by its name. Deleting a folder in Finder removes it from the list. Sift never rewrites the front matter, so keys added by other apps survive. Recordings still waiting for a transcript or notes appear at the top with **Try again**.
 
+### Deleting
+
+**Move to Trash** is the default, from the toolbar, the context menu, or the Delete key in the sidebar. It moves the meeting's notes folder, and any recording and earlier versions Sift still keeps, to the macOS Trash, and offers **Undo**. **Delete Immediately** is only in the context menu, and asks for confirmation first.
+
 ### Recording
 
 Mic through `AVAudioEngine`; call audio through a global Core Audio process tap that excludes Sift. A global tap survives browsers and Slack replacing helper processes mid-call; the cost is that music played during a call is captured too. Each track is a 16 kHz mono 16-bit CAF, which stays readable after a crash. Buffers are placed by host time, with silence filling gaps, so the two tracks stay aligned across device changes. Both recorders restart when the default device changes.

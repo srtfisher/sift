@@ -34,7 +34,7 @@ impl Versions {
         Self { root: data_dir.join("versions") }
     }
 
-    fn dir(&self, folder: &str) -> Result<PathBuf> {
+    pub fn dir(&self, folder: &str) -> Result<PathBuf> {
         Ok(self.root.join(single_component(folder)?))
     }
 

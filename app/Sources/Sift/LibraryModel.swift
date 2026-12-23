@@ -19,7 +19,10 @@ final class LibraryModel {
     private(set) var canUndoRevision = false
     private(set) var revising: Set<String> = []
     var page = Page.notes
-    var message: String?
+    var message: String? { didSet { undoTrash = nil } }
+    /// Puts back the meeting named in `message`, right after it went to the Trash.
+    private(set) var undoTrash: (() -> Void)?
+    var confirmingDelete: ArchivedMeeting?
 
     @ObservationIgnored var retry: () -> Void = {}
     @ObservationIgnored private let engine: Engine
@@ -186,6 +189,72 @@ final class LibraryModel {
             revising.remove(folder)
             reconcile()
         }
+    }
+
+    // MARK: Deleting
+
+    func canDelete(_ folder: String) -> Bool { !revising.contains(folder) }
+
+    func trash(_ meeting: ArchivedMeeting) {
+        let folder = meeting.folder
+        guard canDelete(folder) else { return }
+        if folder == selection { saveNow() }
+        var moved: [(from: URL, to: URL)] = []
+        do {
+            for path in try engine.folders(folder: folder) {
+                var trashed: NSURL?
+                let url = URL(filePath: path)
+                try FileManager.default.trashItem(at: url, resultingItemURL: &trashed)
+                if let trashed { moved.append((url, trashed as URL)) }
+            }
+        } catch {
+            _ = Self.putBack(moved)
+            message = error.localizedDescription
+            return
+        }
+        removeFromList(folder)
+        message = "“\(meeting.title)” is in the Trash."
+        undoTrash = { [weak self] in
+            guard let self else { return }
+            if Self.putBack(moved) {
+                message = nil
+                query = ""
+                refresh()
+                select(folder)
+            } else {
+                message = "That meeting could not be put back. Look for it in the Trash."
+            }
+        }
+    }
+
+    func deletePermanently(_ meeting: ArchivedMeeting) {
+        guard canDelete(meeting.folder) else { return }
+        do {
+            try engine.delete(folder: meeting.folder)
+            removeFromList(meeting.folder)
+            message = nil
+        } catch { message = error.localizedDescription }
+    }
+
+    private static func putBack(_ moved: [(from: URL, to: URL)]) -> Bool {
+        moved.allSatisfy { (try? FileManager.default.moveItem(at: $0.to, to: $0.from)) != nil }
+    }
+
+    /// Moves on to the next meeting, or the one before when the last was deleted.
+    private func removeFromList(_ folder: String) {
+        let index = meetings.firstIndex { $0.folder == folder }
+        meetings.removeAll { $0.folder == folder }
+        recent.removeAll { $0.folder == folder }
+        if selection == folder {
+            saving?.cancel()
+            hasUnsavedText = false
+            selection = nil
+            meeting = nil
+            if let index, !meetings.isEmpty {
+                select(meetings[min(index, meetings.count - 1)].folder)
+            }
+        }
+        refresh()
     }
 
     // MARK: Actions

@@ -176,6 +176,34 @@ impl Engine {
         self.archive.write(&folder, &notes, &based_on)
     }
 
+    /// Every folder that holds something about a past meeting: its notes first, then any recording
+    /// and earlier versions Sift still keeps.
+    pub fn folders(&self, folder: String) -> Result<Vec<String>> {
+        let notes = self.archive.resolve(&folder)?;
+        let mut folders = vec![notes];
+        let all = self.archive.list()?;
+        let id = all.iter().find(|m| m.folder == folder).and_then(|m| m.id.clone());
+        // A folder duplicated in Finder shares its ID, and the other copy still needs the recording.
+        if let Some(id) = id
+            && all.iter().filter(|m| m.id.as_ref() == Some(&id)).count() == 1
+            && self.library.load(&id).is_ok_and(|m| m.stage == Stage::Noted)
+        {
+            folders.push(self.library.dir(&id)?);
+        }
+        folders.push(self.versions.dir(&folder)?);
+        folders.retain(|path| path.is_dir());
+        Ok(folders.into_iter().map(|path| path.to_string_lossy().into_owned()).collect())
+    }
+
+    /// Permanently deletes a past meeting and everything Sift kept about it.
+    pub fn delete(&self, folder: String) -> Result<()> {
+        // Notes last, so a failure partway leaves the meeting listed and the deletion repeatable.
+        for path in self.folders(folder)?.iter().rev().map(Path::new) {
+            std::fs::remove_dir_all(path).at("delete", path)?;
+        }
+        Ok(())
+    }
+
     pub fn revise(&self, folder: String, instruction: String) -> Result<MeetingText> {
         revise::revise(
             &self.claude,
@@ -336,6 +364,42 @@ mod tests {
         assert_eq!(engine.write_notes(id).unwrap().folder, Some(folder.clone()));
         assert_eq!(runs(dir.path()), before);
         assert_eq!(engine.read(folder).unwrap().notes, "my edits");
+    }
+
+    #[test]
+    fn deleting_removes_the_notes_recording_and_versions_of_one_meeting() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "cat notes.json");
+        let keep = engine.write_notes(transcribed(&engine)).unwrap();
+        let gone = engine.write_notes(transcribed(&engine)).unwrap();
+        let folder = gone.folder.unwrap();
+        let versions = engine.versions.dir(&folder).unwrap();
+        std::fs::create_dir_all(&versions).unwrap();
+        assert_eq!(engine.folders(folder.clone()).unwrap().len(), 3);
+
+        engine.delete(folder.clone()).unwrap();
+        assert!(!versions.exists());
+        assert!(engine.library.load(&gone.id).is_err());
+        assert!(engine.library.load(&keep.id).is_ok());
+        assert_eq!(engine.search(String::new()).unwrap().len(), 1);
+        assert!(engine.delete(folder).is_err());
+        assert!(engine.delete("../meetings".into()).is_err());
+    }
+
+    #[test]
+    fn a_duplicated_folder_keeps_the_shared_recording() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "cat notes.json");
+        let done = engine.write_notes(transcribed(&engine)).unwrap();
+        let notes = dir.path().join("Notes");
+        std::fs::create_dir(notes.join("Copy")).unwrap();
+        std::fs::copy(
+            notes.join(done.folder.unwrap()).join("Notes.md"),
+            notes.join("Copy/Notes.md"),
+        )
+        .unwrap();
+        engine.delete("Copy".into()).unwrap();
+        assert!(engine.library.load(&done.id).is_ok());
     }
 
     #[test]

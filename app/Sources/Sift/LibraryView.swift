@@ -25,6 +25,34 @@ struct LibraryView: View {
                 ContentUnavailableView("Pick a meeting", systemImage: "sidebar.left")
             }
         }
+        .safeAreaInset(edge: .top) { banner }
+        .confirmationDialog(
+            "Permanently delete “\(model.confirmingDelete?.title ?? "")”?",
+            isPresented: Binding(
+                get: { model.confirmingDelete != nil },
+                set: { if !$0 { model.confirmingDelete = nil } }),
+            presenting: model.confirmingDelete
+        ) { meeting in
+            Button("Delete", role: .destructive) { model.deletePermanently(meeting) }
+        } message: { _ in
+            Text("This deletes the notes, transcript, recording and anything else in the meeting's folder. You can't undo it.")
+        }
+    }
+
+    @ViewBuilder private var banner: some View {
+        if let message = model.message {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(message).font(.callout).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if let undo = model.undoTrash { Button("Undo", action: undo) }
+                Button("Dismiss", systemImage: "xmark") { model.message = nil }
+                    .labelStyle(.iconOnly).buttonStyle(.plain)
+            }
+            .padding(12)
+            .background(.regularMaterial, in: .rect(cornerRadius: 10))
+            .padding(.horizontal, 20)
+            .padding(.top, 6)
+        }
     }
 }
 
@@ -56,6 +84,7 @@ private struct Sidebar: View {
                 }
             }
         }
+        .onDeleteCommand { if let meeting = model.meeting { model.trash(meeting) } }
         .searchable(text: $model.query, placement: .sidebar, prompt: "Search notes and transcripts")
         .overlay {
             if model.hasLoaded && model.meetings.isEmpty && !model.query.isEmpty {
@@ -87,6 +116,11 @@ private struct Sidebar: View {
                     model.folderURL.appending(path: meeting.folder)
                 ])
             }
+            Divider()
+            Button("Move to Trash") { model.trash(meeting) }
+                .disabled(!model.canDelete(meeting.folder))
+            Button("Delete Immediately…", role: .destructive) { model.confirmingDelete = meeting }
+                .disabled(!model.canDelete(meeting.folder))
         }
     }
 
@@ -137,7 +171,6 @@ private struct MeetingDetail: View {
                 TranscriptView(transcript: model.transcript, title: title, subtitle: subtitle)
             }
         }
-        .safeAreaInset(edge: .top) { banner }
         .navigationTitle(title)
         .toolbar(removing: .title)
         .toolbar {
@@ -153,6 +186,11 @@ private struct MeetingDetail: View {
                     .help(model.page == .notes ? "Copy the notes" : "Copy the transcript")
                 Button("Show in Finder", systemImage: "folder", action: model.showInFinder)
                     .help("Show in Finder")
+                Button("Move to Trash", systemImage: "trash") {
+                    if let meeting = model.meeting { model.trash(meeting) }
+                }
+                .disabled(isRevising || model.meeting == nil)
+                .help("Move to Trash")
             }
         }
     }
@@ -167,21 +205,6 @@ private struct MeetingDetail: View {
     }
 
     private var header: MarkdownEditor.Header { .init(title: title, subtitle: subtitle) }
-
-    @ViewBuilder private var banner: some View {
-        if let message = model.message {
-            HStack(alignment: .firstTextBaseline) {
-                Text(message).font(.callout).fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Button("Dismiss", systemImage: "xmark") { model.message = nil }
-                    .labelStyle(.iconOnly).buttonStyle(.plain)
-            }
-            .padding(12)
-            .background(.quaternary, in: .rect(cornerRadius: 10))
-            .padding(.horizontal, 20)
-            .padding(.top, 6)
-        }
-    }
 
     private var askBar: some View {
         HStack(spacing: 10) {

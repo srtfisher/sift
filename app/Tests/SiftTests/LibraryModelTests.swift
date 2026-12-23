@@ -70,6 +70,28 @@ struct LibraryModelTests {
         #expect(model.selection == "B" && model.notes == "notes B")
     }
 
+    @Test func trashingCanBeUndone() async throws {
+        try await loadList()
+        model.select("A")
+        model.edit("edited", in: "A")
+        model.trash(try #require(model.meeting))
+        #expect(onDisk("A") == nil && model.selection == "B" && model.message != nil)
+        let undo = try #require(model.undoTrash)
+        undo()
+        #expect(onDisk("A")?.hasSuffix("edited") == true)
+        #expect(model.selection == "A" && model.notes == "edited" && model.message == nil)
+    }
+
+    @Test func deletingForGoodMovesToTheNextMeeting() async throws {
+        try await loadList()
+        let doomed = try #require(model.meetings.first)
+        let other = try #require(model.meetings.last)
+        model.select(doomed.folder)
+        model.deletePermanently(doomed)
+        #expect(onDisk(doomed.folder) == nil && onDisk(other.folder) != nil)
+        #expect(model.selection == other.folder && model.undoTrash == nil)
+    }
+
     @Test func theConflictMessageOutlivesSwitchingMeetings() throws {
         model.select("A")
         model.edit("mine", in: "A")
