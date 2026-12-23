@@ -21,6 +21,9 @@ final class LibraryModel {
     /// Claude hangs for minutes without a connection, so requests are refused up front.
     var isOnline = true { didSet { ask.isOnline = isOnline } }
     var deletingRecording: Recording?
+    /// Set to move the keyboard to a field, which clears it once it has.
+    var wantsSearch = false
+    var wantsChange = false
     private(set) var live: LiveModel?
     let ask: AskModel
     /// Every meeting by folder, whatever the search field is showing.
@@ -248,6 +251,11 @@ final class LibraryModel {
     }
 
     // MARK: Claude
+
+    func requestChange() {
+        page = .notes
+        wantsChange = true
+    }
 
     func revise(_ instruction: String) {
         saveNow()

@@ -21,6 +21,7 @@ final class AppModel {
     private(set) var blockedBrowser: String?
     private(set) var isSetUp = UserDefaults.standard.bool(forKey: "isSetUp")
     private(set) var settingsProblem: String?
+    private(set) var isLibraryInFront = false
     let library: LibraryModel
     let setup: SetupModel
 
@@ -355,6 +356,11 @@ final class AppModel {
 
     // MARK: Windows
 
+    func inLibrary(_ action: (LibraryModel) -> Void) {
+        openLibrary()
+        action(library)
+    }
+
     func openNotepad() {
         openLibrary(selecting: active == nil ? nil : LibraryModel.liveID)
     }
@@ -420,7 +426,7 @@ final class AppModel {
             ) { [weak self] _ in MainActor.assumeIsolated { self?.closed(id) } }
             NotificationCenter.default.addObserver(
                 forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main
-            ) { [weak self] _ in MainActor.assumeIsolated { self?.library.catchUp() } }
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.cameToFront(id) } }
             windows[id] = window
             return window
         }()
@@ -457,7 +463,13 @@ final class AppModel {
         }
     }
 
+    private func cameToFront(_ id: String) {
+        isLibraryInFront = id == "library"
+        library.catchUp()
+    }
+
     private func closed(_ id: String) {
+        if id == "library" { isLibraryInFront = false }
         if id == "library" { library.saveNow() }
         // The closing window still counts as visible here.
         let hasOther = windows.contains { $0.key != id && isOpen($0.value) }
