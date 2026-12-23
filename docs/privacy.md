@@ -1,0 +1,13 @@
+# Privacy
+
+| | Stays on your Mac | Sent to Claude or ChatGPT, whichever you choose |
+| --- | --- | --- |
+| **Audio** | Always. Deleted 7 days after it is transcribed, or when you choose | Never |
+| **Transcript** | Saved with your notes | Yes, to write or change the notes, and to answer your questions |
+| **Your own typed notes** | Saved with your notes | Yes, to write the notes and answer your questions |
+| **Finished notes** | Saved as files | When you ask for a change or tags, or ask a question |
+| **Meetings read by an app you [connect](connecting-apps.md)** | Nothing is connected until you do it | Notes and transcripts the app reads, sent to whichever service it uses |
+
+Sift uses your own Claude or ChatGPT account and has no server of its own. If Claude writes your notes and Google Calendar is connected to your Claude account, Sift also asks Claude for the event's title, location and guests, and saves the guests' names and email addresses with the notes. You can turn that off in Settings.
+
+**Ask before you record.** Sift does not tell the other people on the call that it is recording, and some places require everyone's consent.

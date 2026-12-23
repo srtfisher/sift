@@ -6,10 +6,14 @@ Sift needs a Mac with Apple silicon, macOS 26 or later, and either a paid Claude
 
 ## Install
 
-If you are helping someone install it, read the current steps in the README first, because they may have changed since this file was written. As of now, there are two ways:
+If you are helping someone install Sift, read the current steps in the README first, because they may have changed since this file was written. As of now, there are two ways:
 
-- Download https://github.com/srtfisher/sift/releases/latest/download/Sift.dmg, open it, and drag Sift to Applications
-- With Homebrew, run `brew install --cask srtfisher/sift/sift`
+- Download https://github.com/srtfisher/sift/releases/latest/download/Sift.dmg, open it, and drag Sift to Applications. To update, download it again and replace the old copy.
+- With Homebrew, run `brew install --cask srtfisher/sift/sift`. To update, run `brew upgrade --cask srtfisher/sift/sift`.
+
+Both install the latest release, which is signed and notarized by Apple. Sift does not run on Intel Macs.
+
+To try changes before they are released, download "Latest from main" from https://github.com/srtfisher/sift/releases when there is one. Suggest it only if the person asks for the newest changes. Settings > General shows which version they have.
 
 The first time it opens, Sift walks through the rest: the microphone, call audio, the speech model, and Claude or ChatGPT. Any step can be skipped and finished later in Settings.
 
@@ -17,7 +21,10 @@ Sift does not tell the other people on a call that it is recording. Remind the p
 
 ## Read more
 
-- [README](https://raw.githubusercontent.com/srtfisher/sift/main/README.md): how it works, privacy, settings, troubleshooting, and how it compares with Granola
+- [README](https://raw.githubusercontent.com/srtfisher/sift/main/README.md): what Sift does and how to install it
 - [Install steps](https://github.com/srtfisher/sift#install): the source of truth for installing
-- [Use your meetings in other apps](https://github.com/srtfisher/sift#use-your-meetings-in-other-apps): connecting Claude, ChatGPT and Codex to your meetings
+- [Use your meetings in other apps](https://raw.githubusercontent.com/srtfisher/sift/main/docs/connecting-apps.md): connecting Claude, ChatGPT and Codex to your meetings
+- [Using Sift](https://raw.githubusercontent.com/srtfisher/sift/main/docs/using-sift.md): notes, shortcuts and settings
+- [Privacy](https://raw.githubusercontent.com/srtfisher/sift/main/docs/privacy.md): what stays on the Mac and what is sent
+- [Troubleshooting](https://raw.githubusercontent.com/srtfisher/sift/main/docs/troubleshooting.md): fixes for common problems
 - [Website](https://siftnotes.xyz/): the marketing page
