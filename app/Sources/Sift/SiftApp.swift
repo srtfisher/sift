@@ -90,7 +90,7 @@ struct MenuBarLabel: View {
             }
             .accessibilityLabel("Sift, recording for \(minutes) minutes")
         } else {
-            Image(systemName: "line.3.horizontal.decrease")
+            Image(nsImage: SiftMark.image())
                 .accessibilityLabel(model?.isWriting == true ? "Sift, writing notes" : "Sift")
         }
     }
