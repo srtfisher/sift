@@ -2,6 +2,7 @@
 
 use crate::error::{PathContext, Result, SiftError, write_atomically};
 use crate::library::single_component;
+use crate::people::Person;
 use crate::tags;
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use serde::Deserialize;
@@ -21,7 +22,11 @@ pub struct ArchivedMeeting {
     /// Milliseconds since 1970.
     pub started_at: Option<i64>,
     pub app: Option<String>,
+    /// As stored, which may include email addresses.
     pub attendees: Vec<String>,
+    pub people: Vec<Person>,
+    pub location: Option<String>,
+    pub event_link: Option<String>,
     pub tags: Vec<String>,
     pub snippet: Option<String>,
 }
@@ -49,6 +54,8 @@ struct Header {
     date: Option<serde_yaml_ng::Value>,
     app: Option<serde_yaml_ng::Value>,
     attendees: Option<serde_yaml_ng::Value>,
+    location: Option<serde_yaml_ng::Value>,
+    event: Option<serde_yaml_ng::Value>,
     tags: Option<serde_yaml_ng::Value>,
 }
 
@@ -58,6 +65,8 @@ pub struct NewMeeting<'a> {
     pub started_at: Timestamp,
     pub app: Option<&'a str>,
     pub attendees: &'a [String],
+    pub location: Option<&'a str>,
+    pub event_link: Option<&'a str>,
     pub tags: &'a [String],
     pub notes: &'a str,
     pub transcript: &'a str,
@@ -151,12 +160,16 @@ impl Archive {
                 .unwrap_or_else(|| folder.to_owned()),
             started_at: header.date.and_then(text).and_then(|d| parse_date(&d)),
             app: header.app.and_then(text),
+            people: Vec::new(),
             attendees: header.attendees.map(texts).unwrap_or_default(),
+            location: header.location.and_then(text),
+            event_link: header.event.and_then(text).filter(|link| link.starts_with("https://")),
             tags: tags::normalize_all(
                 header.tags.map(texts).unwrap_or_default().iter().map(String::as_str),
             ),
             snippet: None,
         };
+        meeting.people = meeting.attendees.iter().filter_map(|a| Person::parse(a)).collect();
         if !terms.is_empty() {
             let transcript = split(transcript.as_deref().unwrap_or_default()).1;
             let jottings = read_lossy(&dir.join(JOTTINGS)).unwrap_or_default();
@@ -284,6 +297,11 @@ fn header(meeting: &NewMeeting, start: &ZonedDateTime) -> String {
     if !attendees.is_empty() {
         out.push_str(&format!("attendees: [{}]\n", attendees.join(", ")));
     }
+    for (key, value) in [("location", meeting.location), ("event", meeting.event_link)] {
+        if let Some(value) = value {
+            out.push_str(&format!("{key}: {}\n", quote(value)));
+        }
+    }
     tags::set(&(out + "---\n\n"), meeting.tags)
 }
 
@@ -365,6 +383,8 @@ mod tests {
                 started_at: format!("2026-12-{day:02}T14:00:00Z").parse().unwrap(),
                 app: Some("Zoom"),
                 attendees: &["Priya".into(), "O'Neil, \"Al\"".into()],
+                location: Some("Room 4: \"North\""),
+                event_link: Some("https://calendar.google.com/x"),
                 tags: &["launch".into()],
                 notes,
                 transcript: "**Priya** 0:01\nThe zebra budget\n",
@@ -393,6 +413,9 @@ mod tests {
         assert_eq!([&list[0].title, &list[1].title], [title, "Old"]);
         assert_eq!(list[0].attendees, ["Priya", "O'Neil, \"Al\""]);
         assert_eq!(list[0].id.as_deref(), Some("b"));
+        assert_eq!(list[0].people.len(), 2);
+        assert_eq!(list[0].location.as_deref(), Some("Room 4: \"North\""));
+        assert!(list[0].event_link.is_some());
         assert_eq!(list[1].started_at, Some(1_796_133_600_000));
         assert!(list[0].folder.ends_with("Q1 plan #3 日本 🎉"));
     }

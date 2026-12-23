@@ -317,6 +317,20 @@ final class LibraryModel {
         loadTemplates()
     }
 
+    // MARK: People
+
+    /// Newest first.
+    func meetings(with person: Person) -> [ArchivedMeeting] {
+        known.values
+            .filter { $0.people.contains { $0.isSame(as: person) } }
+            .sorted { ($0.startedAt ?? 0) > ($1.startedAt ?? 0) }
+    }
+
+    func askAbout(_ person: Person) {
+        select(Self.askID)
+        ask.ask("What have I discussed with \(person.name), and is anything still open between us?")
+    }
+
     // MARK: Tags
 
     /// Tags to offer while the owner types one into the search field.

@@ -12,6 +12,7 @@ struct TagBar: View {
 
     var body: some View {
         FlowLayout(spacing: 6) {
+            PeopleButton(model: model)
             ForEach(tags, id: \.self) { tag in
                 TagChip(
                     tag: tag, show: { model.query = "#\(tag)" }, remove: { model.removeTag(tag) })
@@ -85,7 +86,7 @@ struct TagBar: View {
     }
 }
 
-private struct QuietChipStyle: ButtonStyle {
+struct QuietChipStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .labelStyle(TightLabelStyle())

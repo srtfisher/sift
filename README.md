@@ -34,6 +34,7 @@ No bot joins the call, and the audio never leaves your Mac.
 - **Edit them** by typing, or press ⌘K and tell Claude what to change, such as "shorter, and move the budget item to Priya". You can undo what Claude did.
 - **Shape them.** Claude follows the template that fits the call, such as a one-on-one, a client call or an interview. Change the templates or add your own in Settings, or use the **Rewrite Notes** button to try another one.
 - **Find them.** Search covers notes, transcripts and people. Claude adds tags and reuses the ones you have. Click a tag, or type `#` in the search field, to filter.
+- **See who was there.** Click the people under a meeting's title to see everyone, grouped by organization. Choose someone for their email, the other meetings you've had with them, and a shortcut to ask Claude what you've discussed.
 - **Use them anywhere.** Every meeting is a folder of Markdown files that opens in Obsidian or any text editor. Changes you make there show up in Sift.
 - **Ask about them in Claude.** Claude Code and Claude Desktop can search and read your meetings while you work on something else. See [Use your meetings in Claude](#use-your-meetings-in-claude).
 - **Delete them.** Meetings go to the Trash, with Undo. **Delete Immediately** is in the right-click menu. Both also remove the recording.
@@ -59,7 +60,7 @@ Choose **Ask Your Meetings** and type a question, such as "What did I promise Pr
 | **Finished notes** | Saved as files | When you ask Claude to change or tag them, or ask a question |
 | **Meetings read by an app you [connect](#use-your-meetings-in-claude)** | Nothing is connected until you do it | Notes and transcripts the app reads, sent to Claude or whichever service it uses |
 
-Sift talks to Claude through your own Claude account and has no server of its own. If Google Calendar is connected to your Claude account, Sift also asks Claude for the event's title and guests. You can turn that off in Settings.
+Sift talks to Claude through your own Claude account and has no server of its own. If Google Calendar is connected to your Claude account, Sift also asks Claude for the event's title, location and guests, and saves the guests' names and email addresses with the notes. You can turn that off in Settings.
 
 **Ask before you record.** Sift does not tell the other people on the call that it is recording, and some places require everyone's consent.
 
@@ -150,6 +151,7 @@ claude_path = ""   # empty to find it automatically
 | `app/` | Swift: recording, speech and the windows |
 | `mcp/` | Rust: the read-only MCP server |
 | `raycast/` | Raycast commands, which open `sift://` links |
+| `site/` | The website: plain HTML, CSS and JavaScript, with no build step |
 | `docs/` | The design and the reasons behind it |
 
 Speech is recognized by Apple's on-device model, and speakers are told apart by [FluidAudio](https://github.com/FluidInference/FluidAudio). Claude runs through [Claude Code](https://claude.com/claude-code). When Sift has it read a transcript it has no tools, so nothing said on a call can make it do anything but write.

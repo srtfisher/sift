@@ -297,6 +297,8 @@ impl Engine {
                 started_at: meeting.started_at,
                 app: meeting.app.as_deref(),
                 attendees: &meeting.attendees,
+                location: meeting.location.as_deref(),
+                event_link: meeting.event_link.as_deref(),
                 tags: &notes.tags(),
                 notes: &notes.markdown(),
                 transcript: &notes.name_speakers(&transcript),
@@ -529,7 +531,9 @@ impl Engine {
         }
         if let Ok(Some(event)) = calendar::find_event(&self.claude, meeting.started_at) {
             meeting.title = Some(event.title.trim().to_owned());
-            meeting.attendees = event.attendees;
+            meeting.attendees = event.attendees();
+            meeting.location = event.location();
+            meeting.event_link = event.link();
             self.library.save(meeting)?;
         }
         Ok(())
@@ -593,7 +597,7 @@ mod tests {
     #[test]
     fn a_recording_becomes_notes_in_the_folder() {
         let dir = tempfile::tempdir().unwrap();
-        let event = r#"echo '{"structured_output":{"found":true,"title":"Weekly sync","attendees":["Priya"]}}'"#;
+        let event = r#"echo '{"structured_output":{"found":true,"title":"Weekly sync","location":"","link":"","attendees":[{"name":"Priya","email":"priya@acme.com"}]}}'"#;
         let engine = engine(dir.path(), event, "cat notes.json");
         let id = transcribed(&engine);
         let done = engine.write_notes(id.clone()).unwrap();
