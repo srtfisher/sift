@@ -1,0 +1,117 @@
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/build-*.sh
+      - app/Resources/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    outputs:
+      signed: ${{ steps.certificate.outputs.signed || 'false' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup update stable && rustup default stable && rustup target add aarch64-apple-darwin
+
+      - name: Load the signing certificate
+        id: certificate
+        if: github.event_name != 'pull_request'
+        env:
+          CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
+          PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$CERTIFICATE" ]; then
+            echo "::warning::No Developer ID certificate, so macOS will block this build until it is allowed in System Settings."
+            exit 0
+          fi
+          keychain=$RUNNER_TEMP/signing.keychain-db
+          keychain_password=$(uuidgen)
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          base64 -D <<< "$CERTIFICATE" > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          # Without this, codesign waits forever on a keychain prompt.
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application/ { print $2; exit }')
+          if [ -z "$identity" ]; then
+            echo "::error::DEVELOPER_ID_CERTIFICATE does not hold a valid Developer ID Application certificate and its key."
+            exit 1
+          fi
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        env:
+          SIFT_SIGNING_IDENTITY: ${{ steps.certificate.outputs.identity || '-' }}
+          SIFT_BUILD: ${{ github.run_number }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then export SIFT_VERSION=${GITHUB_REF_NAME#v}; fi
+          scripts/build-app.sh
+          codesign --verify --strict --verbose=2 dist/Sift.app
+          scripts/build-dmg.sh
+
+      - name: Notarize
+        if: steps.certificate.outputs.signed == 'true'
+        env:
+          IDENTITY: ${{ steps.certificate.outputs.identity }}
+          API_KEY: ${{ secrets.NOTARY_API_KEY }}
+          KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          codesign --sign "$IDENTITY" --timestamp dist/Sift.dmg
+          key=$RUNNER_TEMP/notary.p8
+          echo "$API_KEY" > "$key"
+          credentials=(--key "$key" --key-id "$KEY_ID" --issuer "$ISSUER_ID")
+          xcrun notarytool submit dist/Sift.dmg "${credentials[@]}" --wait --timeout 30m \
+            --output-format json | tee result.json
+          # notarytool can exit 0 even when Apple rejects the build.
+          if [ "$(jq -r .status result.json)" != Accepted ]; then
+            xcrun notarytool log "$(jq -r .id result.json)" "${credentials[@]}"
+            exit 1
+          fi
+          xcrun stapler staple dist/Sift.dmg
+          spctl --assess --type open --context context:primary-signature --verbose dist/Sift.dmg
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Sift
+          path: dist/Sift.dmg
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh run download "$GITHUB_RUN_ID" --name Sift
+      - env:
+          SIGNED: ${{ needs.build.outputs.signed }}
+        run: |
+          options=(--verify-tag --generate-notes)
+          if [ "$SIGNED" != true ]; then
+            options+=(--prerelease --notes "This build isn't notarized by Apple, so macOS blocks it the first time. Try to open Sift, then go to System Settings → Privacy & Security and choose **Open Anyway**.")
+          fi
+          gh release create "$GITHUB_REF_NAME" Sift.dmg --title "Sift ${GITHUB_REF_NAME#v}" "${options[@]}"

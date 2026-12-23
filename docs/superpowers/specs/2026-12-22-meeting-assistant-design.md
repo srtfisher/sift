@@ -107,6 +107,15 @@ Tags are a `tags` list in the front matter of `Notes.md`, in the form Obsidian r
 Attendees are stored in the front matter as `Name <email>`, or one of the two when that is all the calendar gives, with the event's `location` and an `event` link. Rooms and people who declined are left out. A link is kept only if it really goes to Google Calendar. When there is only an address, the name shown is made from it.
 
 The people button under the title opens a card with the event and everyone in it, by organization. Choosing someone shows their address, the meetings they share with the owner, and a question to ask Claude about them. People are matched across meetings by email, or by name when either meeting has no address.
+||||||| 295dcf5
+
+### Past meetings in other apps
+
+`sift-mcp`, a separate program inside the app bundle, serves past meetings over MCP on stdin and stdout: `search_meetings`, `read_notes`, `read_transcript` and `list_tags`. It uses the core's archive and reads `config.toml` on every call, so it works while Sift is closed and follows the notes folder when it moves.
+
+It is read-only. A transcript is untrusted text, and an app that reads one should not get tools from Sift that can act on it. Edits would also compete with the open editor. Long transcripts are returned in parts, because clients limit the size of a result.
+
+Nothing is connected by default. Settings copies the setup for Claude Code or Claude Desktop, and Sift does not edit other apps' settings. The program is a separate crate so that the SDK's async runtime stays out of the app.
 
 ### Templates
 
