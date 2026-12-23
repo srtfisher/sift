@@ -1,6 +1,7 @@
 //! Everything the app calls.
 
 use crate::archive::{Archive, ArchivedMeeting, MeetingText, NewMeeting, Saved};
+use crate::ask::{self, Exchange};
 use crate::calendar;
 use crate::claude::{Claude, ClaudeStatus};
 use crate::config::{self, Config};
@@ -330,6 +331,18 @@ impl Engine {
             std::fs::remove_dir_all(path).at("delete", path)?;
         }
         Ok(())
+    }
+
+    /// Answers a question from past meetings, given what was already asked and answered.
+    pub fn ask(&self, question: String, conversation: Vec<Exchange>) -> Result<Exchange> {
+        ask::ask(
+            &self.claude,
+            &self.config().notes_model,
+            &self.owner(),
+            &self.archive(),
+            &question,
+            &conversation,
+        )
     }
 
     /// Every tag in use, most used first.
