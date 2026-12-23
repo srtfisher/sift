@@ -32,6 +32,7 @@ No bot joins the call, and the audio never leaves your Mac.
 ## What you can do with your notes
 
 - **Edit them** by typing, or press ⌘K and tell Claude what to change, such as "shorter, and move the budget item to Priya". You can undo what Claude did.
+- **Shape them.** Claude follows the template that fits the call, such as a one-on-one, a client call or an interview. Change the templates or add your own in Settings, or use the **Rewrite Notes** button to try another one.
 - **Find them.** Search covers notes, transcripts and people. Claude adds tags and reuses the ones you have. Click a tag, or type `#` in the search field, to filter.
 - **Use them anywhere.** Every meeting is a folder of Markdown files that opens in Obsidian or any text editor. Changes you make there show up in Sift.
 - **Ask about them in Claude.** Claude Code and Claude Desktop can search and read your meetings while you work on something else. See [Use your meetings in Claude](#use-your-meetings-in-claude).
@@ -75,7 +76,8 @@ Sift is inspired by [Granola](https://www.granola.ai) and works in much the same
 | Price | Free, with a paid Claude plan | [Free with limited history, or from $14 per person a month](https://www.granola.ai/pricing) |
 | Works on | Macs with Apple silicon | [Mac, Windows, iPhone and Android](https://docs.granola.ai/help-center/taking-notes/transcription) |
 | Questions across meetings | Yes | [Yes](https://www.granola.ai/pricing) |
-| Sharing, team folders, templates | Not yet | [Yes](https://www.granola.ai/pricing) |
+| Note templates | Yes | [Yes](https://www.granola.ai/pricing) |
+| Sharing, team folders | Not yet | [Yes](https://www.granola.ai/pricing) |
 
 Granola's details were checked in December 2026.
 

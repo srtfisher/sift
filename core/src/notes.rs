@@ -1,7 +1,8 @@
 use crate::claude::{Access, Claude, Request};
 use crate::error::Result;
-use crate::library::Meeting;
 use crate::tags;
+use crate::templates::Template;
+use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -28,7 +29,11 @@ Fields: title is 2 to 6 words naming the subject, without a date. summary is 1 t
 came of the meeting. takeaways are the things most worth the owner remembering that are not already \
 listed as actions or decisions. due is empty unless a date or \
 time was said; make it a date the owner can act on later, using meeting_started, so \"tomorrow morning\" \
-becomes \"Wed, Dec 23, morning\". tags are 1 to 3 short topics the owner \
+becomes \"Wed, Dec 23, morning\". sections holds extra parts that suit this kind of meeting. \
+\"templates\" describes kinds of meetings the owner has, each with the sections to add. Follow the one \
+that clearly fits, or the one named in \"use_template\" when that is set, and leave sections empty when \
+none fits. Its instructions come from the owner. Skip a section when nothing was said for it, and do not \
+repeat there what another field already says. tags are 1 to 3 short topics the owner \
 would file this meeting under, such as a project, client, team or recurring subject. Reuse a tag from \
 \"known_tags\" whenever one fits, even loosely, and add a new one only when none does. Never use a tag \
 that would fit any meeting, such as \"meeting\", \"notes\" or \"follow-up\", or a person's name. \
@@ -48,6 +53,31 @@ pub struct Notes {
     pub speakers: Vec<Speaker>,
     #[serde(default)]
     pub tags: Vec<String>,
+    #[serde(default)]
+    pub sections: Vec<Section>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Section {
+    pub heading: String,
+    pub points: Vec<String>,
+}
+
+/// Everything known about a meeting before its notes are written.
+pub struct Source<'a> {
+    pub title: Option<&'a str>,
+    pub started_at: Option<Timestamp>,
+    pub attendees: &'a [String],
+    pub transcript: &'a str,
+    pub jottings: &'a str,
+}
+
+/// What the owner already uses, for Claude to reuse.
+pub struct Habits {
+    pub tags: Vec<String>,
+    pub templates: Vec<Template>,
+    /// The template to follow, when the owner picked one.
+    pub template: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -86,6 +116,7 @@ fn schema() -> Value {
         "takeaways": list(text.clone()),
         "open_questions": list(text.clone()),
         "tags": list(text.clone()),
+        "sections": list(object(json!({ "heading": text, "points": list(text.clone()) }))),
         "speakers": list(object(json!({ "label": text, "name": text }))),
     }))
 }
@@ -94,20 +125,23 @@ pub fn write(
     claude: &Claude,
     model: &str,
     owner: &str,
-    meeting: &Meeting,
-    transcript: &str,
-    jottings: &str,
-    known_tags: &[String],
+    source: &Source,
+    habits: &Habits,
 ) -> Result<Notes> {
-    let started = meeting.started_at.to_zoned_datetime(TimeZone::system());
+    let started = source.started_at.map(|t| {
+        let local = t.to_zoned_datetime(TimeZone::system());
+        local.strftime("%A, %B %-d, %Y, %-I:%M %p").to_string()
+    });
     let input = json!({
         "owner": owner,
-        "meeting_started": started.strftime("%A, %B %-d, %Y, %-I:%M %p").to_string(),
-        "calendar_title": meeting.title,
-        "attendees": meeting.attendees,
-        "owner_notes": jottings,
-        "known_tags": known_tags,
-        "transcript": transcript,
+        "meeting_started": started,
+        "calendar_title": source.title,
+        "attendees": source.attendees,
+        "owner_notes": source.jottings,
+        "known_tags": habits.tags,
+        "templates": habits.templates,
+        "use_template": habits.template,
+        "transcript": source.transcript,
     });
     claude.ask(Request {
         system: SYSTEM,
@@ -157,12 +191,13 @@ impl Notes {
 
         let bullets =
             |items: &[String]| items.iter().map(|i| format!("- {}\n", i.trim())).collect();
-        let sections: [(&str, String); 4] = [
-            ("Decisions", bullets(&self.decisions)),
+        let mut sections: Vec<(&str, String)> = vec![("Decisions", bullets(&self.decisions))];
+        sections.extend(self.sections.iter().map(|s| (s.heading.trim(), bullets(&s.points))));
+        sections.extend([
             ("Takeaways", bullets(&self.takeaways)),
             ("Everyone else", self.other_actions.iter().map(|a| task(a, true)).collect()),
             ("Open questions", bullets(&self.open_questions)),
-        ];
+        ]);
         for (heading, body) in sections.iter().filter(|(_, body)| !body.is_empty()) {
             out.push_str(&format!("\n## {heading}\n\n{body}"));
         }
@@ -226,6 +261,21 @@ pub mod tests {
              \n## Decisions\n\n- Launch on Friday\n\n## Everyone else\n\n- [ ] **Priya:** Book the room\n\
              \n## Open questions\n\n- Who is on call?\n"
         );
+    }
+
+    #[test]
+    fn template_sections_follow_the_decisions() {
+        let mut value = sample();
+        value["sections"] = json!([
+            { "heading": "Feedback", "points": ["Demos went well"] },
+            { "heading": "Growth", "points": [] },
+        ]);
+        let markdown = notes(value).markdown();
+        assert!(
+            markdown
+                .contains("- Launch on Friday\n\n## Feedback\n\n- Demos went well\n\n## Everyone")
+        );
+        assert!(!markdown.contains("Growth"));
     }
 
     #[test]

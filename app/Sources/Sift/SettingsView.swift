@@ -34,6 +34,7 @@ struct SettingsView: View {
                     Text("Adds the meeting's title and who was invited, if Google Calendar is connected to your Claude account.")
                 }
             }
+            TemplatesSection(library: model.library)
             Section("Recordings") {
                 Picker(selection: $model.preferences.audioRetentionDays) {
                     ForEach(AudioRetention.choices(including: model.preferences.audioRetentionDays), id: \.self) {

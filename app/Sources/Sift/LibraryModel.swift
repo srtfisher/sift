@@ -12,6 +12,7 @@ final class LibraryModel {
     private(set) var meetings: [ArchivedMeeting] = []
     private(set) var recent: [ArchivedMeeting] = []
     private(set) var allTags: [String] = []
+    private(set) var templates: [Template] = []
     private(set) var isSuggestingTags = false
     private(set) var hasLoaded = false
     var waiting: [Recording] = []
@@ -244,6 +245,14 @@ final class LibraryModel {
         change(folder) { try $0.revise(folder: folder, instruction: instruction) }
     }
 
+    /// Writes the notes again from the transcript, following a template.
+    func rewrite(with template: String) {
+        saveNow()
+        guard let folder = selection, !hasUnsavedText, !revising.contains(folder) else { return }
+        message = nil
+        change(folder) { try $0.rewrite(folder: folder, template: template) }
+    }
+
     func undoRevision() {
         saveNow()
         guard let folder = selection else { return }
@@ -264,6 +273,22 @@ final class LibraryModel {
             revising.remove(folder)
             reconcile()
         }
+    }
+
+    // MARK: Templates
+
+    func loadTemplates() {
+        do { templates = try engine.templates() } catch { message = error.localizedDescription }
+    }
+
+    func saveTemplate(_ template: Template, replacing: String?) throws {
+        try engine.saveTemplate(replacing: replacing, template: template)
+        loadTemplates()
+    }
+
+    func deleteTemplate(_ name: String) throws {
+        try engine.deleteTemplate(name: name)
+        loadTemplates()
     }
 
     // MARK: Tags

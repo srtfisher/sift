@@ -110,6 +110,10 @@ It is read-only. A transcript is untrusted text, and an app that reads one shoul
 
 Nothing is connected by default. Settings copies the setup for Claude Code or Claude Desktop, and Sift does not edit other apps' settings. The program is a separate crate so that the SDK's async runtime stays out of the app.
 
+### Templates
+
+A template says when to use it and which sections to add to the usual notes. Each is a Markdown file in `~/Library/Application Support/Sift/templates/`, edited in Settings. Sift starts with five and does not bring back ones the owner deletes. Claude gets all of them with each call and follows the one that clearly fits, or none. **Rewrite Notes** writes a meeting's notes again from its transcript with a chosen template. It replaces hand edits, and can be undone like any other change Claude makes.
+
 ### Deleting
 
 **Move to Trash** is the default, from the toolbar, the context menu, or the Delete key in the sidebar. It moves the meeting's notes folder, and any recording and earlier versions Sift still keeps, to the macOS Trash, and offers **Undo**. **Delete Immediately** is only in the context menu, and asks for confirmation first.
