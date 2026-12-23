@@ -85,7 +85,24 @@ Granola's details were checked in December 2026.
 
 ## Install
 
-You need a Mac with Apple silicon, macOS 26 or later, and either a paid Claude plan or a ChatGPT account (paid plans allow more). There is no ready-made download yet, so for now you build Sift on your Mac. You only do this once, plus once for each update.
+You need a Mac with Apple silicon, macOS 26 or later, and either a paid Claude plan or a ChatGPT account (paid plans allow more).
+
+**[Download Sift](https://github.com/srtfisher/sift/releases/latest/download/Sift.dmg)**, open the file, and drag Sift to Applications. To update, download it again and replace the old copy.
+
+Or install it with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask srtfisher/sift/sift
+```
+
+To update, run `brew upgrade --cask srtfisher/sift/sift`.
+
+To try changes before they are released, download **Latest from main** from the [releases page](https://github.com/srtfisher/sift/releases) when there is one. **Settings… → General** shows which version you have.
+
+When you open Sift, it walks you through the rest: the microphone, call audio, the speech model, and Claude or ChatGPT, which it can install and help you sign in to. You can skip any step and come back to it in Settings.
+
+<details>
+<summary>Build it yourself</summary>
 
 1. Install [Xcode](https://apps.apple.com/app/xcode/id497799835) from the App Store, open it once, and accept its terms.
 2. Install Rust by following the one step on [rustup.rs](https://rustup.rs).
@@ -95,7 +112,7 @@ You need a Mac with Apple silicon, macOS 26 or later, and either a paid Claude p
    scripts/build-app.sh --install
    ```
 
-Sift then opens and walks you through the rest: the microphone, call audio, the speech model, and Claude or ChatGPT, which it can install and help you sign in to. You can skip any step and come back to it in Settings.
+</details>
 
 ## Use your meetings in other apps
 
@@ -127,7 +144,7 @@ The server only reads. It can search meetings, read notes and transcripts, and l
 - **Music is in the transcript.** Sift hears everything your Mac plays during a call.
 - **I was muted, but Sift heard me.** Muting in Zoom or Meet doesn't mute your microphone for other apps.
 - **The notes didn't arrive.** The recording is safe. If you were offline, Sift writes them when you're back. Otherwise it keeps trying every few minutes, and you can open Sift to see what went wrong or choose **Try Again**.
-- **macOS asks for permissions after every update.** The app was built without a signing certificate. In Xcode, add your Apple Account under Settings → Accounts and create an Apple Development certificate, then install again.
+- **macOS asks for permissions after every update.** This happens when you build Sift yourself without a signing certificate. In Xcode, add your Apple Account under Settings → Accounts and create an Apple Development certificate, then install again.
 
 ## Settings
 

@@ -6,13 +6,12 @@ Sift needs a Mac with Apple silicon, macOS 26 or later, and either a paid Claude
 
 ## Install
 
-There is no ready-made download yet, so Sift is built on the person's own Mac. If you are helping someone install it, read the current steps in the README first, because they may have changed since this file was written. As of now:
+If you are helping someone install it, read the current steps in the README first, because they may have changed since this file was written. As of now, there are two ways:
 
-1. Install Xcode from the App Store, open it once, and accept its terms.
-2. Install Rust by following the one step on https://rustup.rs
-3. Download the project from https://github.com/srtfisher/sift, open Terminal in its folder, and run `scripts/build-app.sh --install`
+- Download https://github.com/srtfisher/sift/releases/latest/download/Sift.dmg, open it, and drag Sift to Applications
+- With Homebrew, run `brew install --cask srtfisher/sift/sift`
 
-Sift then opens and walks through the rest: the microphone, call audio, the speech model, and Claude or ChatGPT. Any step can be skipped and finished later in Settings.
+The first time it opens, Sift walks through the rest: the microphone, call audio, the speech model, and Claude or ChatGPT. Any step can be skipped and finished later in Settings.
 
 Sift does not tell the other people on a call that it is recording. Remind the person to ask first, because some places require everyone's consent.
 
