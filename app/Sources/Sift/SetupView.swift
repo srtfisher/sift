@@ -60,10 +60,10 @@ struct SetupView: View {
         case .microphone: microphone
         case .callAudio: callAudio
         case .speech: speech
-        case .claude: claude
+        case .assistant: assistant
         case .browsers: browsers
         case .notesFolder: notesFolder
-        case .askClaude: askClaude
+        case .connect: connect
         case .raycast: raycast
         case .login: login
         case .finish: finish
@@ -121,33 +121,49 @@ struct SetupView: View {
         }
     }
 
-    @ViewBuilder private var claude: some View {
-        switch setup.claude {
-        case .ready: done("Claude is ready")
-        case .checking: waiting("Checking for Claude…")
+    private var assistant: some View {
+        @Bindable var model = model
+        return VStack(spacing: 20) {
+            Picker("Notes are written by", selection: $model.preferences.provider) {
+                ForEach(Provider.all, id: \.self) { Text($0.name).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.large)
+            .fixedSize()
+            .disabled(setup.isSettingUpAssistant)
+            assistantStatus
+        }
+    }
+
+    @ViewBuilder private var assistantStatus: some View {
+        let provider = setup.provider
+        switch setup.assistant {
+        case .ready: done("\(provider.name) is ready")
+        case .checking: waiting("Checking for \(provider.name)…")
         case .notInstalled:
             VStack(spacing: 14) {
-                Text("Sift can install Claude Code for you. It is made by Anthropic, downloads from claude.ai (about 340 MB) and goes in your home folder. Using it takes a paid Claude plan.")
+                Text(provider.installing)
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                Link("See Claude Plans", destination: URL(string: "https://claude.com/pricing")!)
+                Link("See \(provider.name) Plans", destination: provider.plans)
             }
         case .installing:
             VStack(spacing: 14) {
-                waiting("Installing Claude Code. This can take a few minutes, and you can carry on.")
-                Button("Stop") { setup.stopClaude() }
+                waiting("Installing \(provider.tool). This can take a few minutes, and you can carry on.")
+                Button("Stop") { setup.stopAssistant() }
             }
         case .signedOut:
-            Text("Sign in on Anthropic's page in your browser. Sift never sees your password.")
+            Text(provider.signingIn)
                 .font(.callout)
                 .foregroundStyle(.secondary)
         case .signingIn:
             VStack(spacing: 14) {
                 waiting("Finish signing in with your browser, then come back here.")
                 HStack {
-                    Button("Start Over") { setup.stopClaude() }
-                    Button("My Browser Shows a Code") { model.signInWithTerminal() }
-                        .help("Opens Terminal, where you can paste the code")
+                    Button("Start Over") { setup.stopAssistant() }
+                    Button(provider.codeSignIn) { model.signInWithTerminal() }
+                        .help("Opens Terminal to sign in with a code")
                 }
             }
         case .problem(let reason): note(reason)
@@ -194,10 +210,10 @@ struct SetupView: View {
         }
     }
 
-    private var askClaude: some View {
+    private var connect: some View {
         VStack(spacing: 16) {
             if setup.apps.isEmpty {
-                Text("This needs Claude Desktop or Claude Code. You can connect them later in Settings.")
+                Text("This needs Claude Desktop, Claude Code, ChatGPT or Codex. You can connect them later in Settings.")
             } else {
                 VStack(spacing: 0) {
                     ForEach(setup.apps, id: \.self) { app in
@@ -207,17 +223,17 @@ struct SetupView: View {
                 }
                 .padding(.horizontal, 14)
                 .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
-                if setup.connections[.desktop] == .done {
-                    Text("If Claude Desktop is open, quit it and open it again to finish.")
+                if setup.connections[.claudeDesktop] == .done || setup.connections[.chatGpt] == .done {
+                    Text("If Claude Desktop or ChatGPT is open, quit it and open it again to finish.")
                 }
-                Text("They can read your notes and transcripts, but not change them. Those include other people's words, so check what Claude wants to do before you approve it.")
+                Text("They can read your notes and transcripts, but not change them. Those include other people's words, so check what an app wants to do before you approve it.")
             }
         }
         .font(.callout)
         .foregroundStyle(.secondary)
     }
 
-    private func connection(_ app: ClaudeApp) -> some View {
+    private func connection(_ app: ConnectedApp) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(app.name)
@@ -270,10 +286,10 @@ struct SetupView: View {
                     ForEach(setup.missing, id: \.self) { step in
                         if step != setup.missing.first { Divider() }
                         HStack {
-                            Text(step.reminder).multilineTextAlignment(.leading)
+                            Text(setup.reminder(step)).multilineTextAlignment(.leading)
                             Spacer()
                             Button("Set Up") { setup.fix(step) }
-                                .accessibilityLabel("Set up: \(step.reminder)")
+                                .accessibilityLabel("Set up: \(setup.reminder(step))")
                         }
                         .frame(minHeight: 40)
                     }
@@ -390,10 +406,10 @@ extension SetupModel {
         case .microphone: "mic"
         case .callAudio: "speaker.wave.2"
         case .speech: "waveform"
-        case .claude: "text.append"
+        case .assistant: "text.append"
         case .browsers: "macwindow"
         case .notesFolder: "folder"
-        case .askClaude: "bubble.left.and.text.bubble.right"
+        case .connect: "bubble.left.and.text.bubble.right"
         case .raycast: "command"
         case .login: "power"
         }
@@ -405,10 +421,10 @@ extension SetupModel {
         case .microphone: "Let Sift hear you"
         case .callAudio: "Let Sift hear everyone else"
         case .speech: "Transcribed on your Mac"
-        case .claude: "Claude writes your notes"
+        case .assistant: "Who writes your notes?"
         case .browsers: "Calls in your browser"
         case .notesFolder: "Where your notes live"
-        case .askClaude: "Your meetings in Claude"
+        case .connect: "Your meetings in other apps"
         case .raycast: "Sift in Raycast"
         case .login: "Ready when you are"
         case .finish: missing.isEmpty ? "You're all set" : "Almost there"
@@ -425,14 +441,14 @@ extension SetupModel {
             "Sift listens to the sound your Mac plays during a call, so your notes cover what everyone said."
         case .speech:
             "Sift turns speech into text right here, so audio never leaves this Mac. It needs a speech model, downloaded once."
-        case .claude:
-            "After a call, Sift sends the transcript to Claude, using your own Claude account, and gets your notes back."
+        case .assistant:
+            "After a call, Sift sends the transcript to \(provider.name), using your own account, and gets your notes back."
         case .browsers:
             "This one is optional. If you join calls in a browser, Sift can check whether a tab is a call page. It looks only while the browser is using your microphone."
         case .notesFolder:
             "Each call gets its own folder of plain text files. They're yours to read, move or back up."
-        case .askClaude:
-            "This one is optional. Ask Claude about past calls while you work, like \"what did we decide about the launch?\""
+        case .connect:
+            "This one is optional. Ask Claude or ChatGPT about past calls while you work, like \"what did we decide about the launch?\""
         case .raycast:
             "This one is optional. Start or stop Sift, and open your notes, from Raycast."
         case .login:
@@ -456,24 +472,28 @@ extension SetupModel {
         case .openMicrophoneSettings, .openCallAudioSettings: "Open System Settings"
         case .testCallAudio: "Test Call Audio"
         case .downloadSpeech: "Try Again"
-        case .installClaude: "Install Claude Code"
+        case .install: "Install \(provider.tool)"
         case .signIn: "Sign In"
-        case .checkClaude: "Check Again"
+        case .checkAssistant: "Check Again"
         case .addToRaycast: "Add to Raycast"
         case .connectApps:
-            apps.count { connections[$0] != .done } > 1 ? "Connect Both" : "Connect"
+            switch apps.count(where: { connections[$0] != .done }) {
+            case ...1: "Connect"
+            case 2: "Connect Both"
+            default: "Connect All"
+            }
         case .wait: "Continue"
         }
     }
 }
 
-extension SetupModel.Step {
-    fileprivate var reminder: String {
-        switch self {
+extension SetupModel {
+    fileprivate func reminder(_ step: Step) -> String {
+        switch step {
         case .microphone: "Sift can't hear you yet"
         case .callAudio: "Sift can't hear other people yet"
         case .speech: "The speech model isn't downloaded"
-        case .claude: "Claude isn't ready to write notes"
+        case .assistant: "\(provider.name) isn't ready to write notes"
         default: ""
         }
     }

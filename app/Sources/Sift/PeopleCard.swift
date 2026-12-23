@@ -157,7 +157,7 @@ private struct PersonDetail: View {
                     }
                 }
                 Button(action: ask) { Text("Ask About Them").frame(maxWidth: .infinity) }
-                    .help("Ask Claude what you have discussed")
+                    .help("Ask what you have discussed")
             }
             .buttonStyle(CardButtonStyle())
             VStack(alignment: .leading, spacing: 2) {

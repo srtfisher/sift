@@ -29,11 +29,11 @@ struct TagBar: View {
                     .buttonStyle(QuietChipStyle())
                 if model.isSuggestingTags {
                     ProgressView().controlSize(.mini).padding(.vertical, 4)
-                        .accessibilityLabel("Claude is choosing tags")
+                        .accessibilityLabel("\(model.provider.name) is choosing tags")
                 } else if tags.isEmpty {
-                    Button("Ask Claude", action: model.suggestTags)
+                    Button("Ask \(model.provider.name)", action: model.suggestTags)
                         .buttonStyle(QuietChipStyle())
-                        .help("Let Claude choose tags for this meeting")
+                        .help("Let \(model.provider.name) choose tags for this meeting")
                 }
             }
         }

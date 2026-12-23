@@ -45,8 +45,10 @@ final class AppModel {
     init(engine: Engine) {
         self.engine = engine
         library = LibraryModel(engine: engine)
-        setup = SetupModel(services: .live(engine))
-        preferences = engine.preferences()
+        let preferences = engine.preferences()
+        self.preferences = preferences
+        setup = SetupModel(services: .live(engine), provider: preferences.provider)
+        library.provider = preferences.provider
         library.retry = { [weak self] in self?.tryAgain() }
         library.deleteRecording = { [weak self] in self?.deleteWaiting($0) }
         library.startRecording = { [weak self] in self?.start(app: nil) }
@@ -486,7 +488,14 @@ final class AppModel {
             do {
                 try engine.changePreferences(new: preferences)
                 settingsProblem = nil
-                if preferences.claudePath != oldValue.claudePath { setup.checkClaude() }
+                library.provider = preferences.provider
+                if preferences.provider != oldValue.provider {
+                    setup.use(preferences.provider)
+                } else if preferences.claudePath != oldValue.claudePath
+                    || preferences.codexPath != oldValue.codexPath
+                {
+                    setup.refresh()
+                }
             } catch {
                 preferences = oldValue
                 settingsProblem = error.localizedDescription
@@ -503,21 +512,25 @@ final class AppModel {
 
     var canChangeNotesFolder: Bool { !isWriting && library.canChangeFolder }
 
-    func chooseClaude() {
+    func chooseTool(for provider: Provider) {
         let chooser = NSOpenPanel()
-        chooser.message = "Choose the claude command."
+        chooser.message = "Choose the \(provider == .claude ? "claude" : "codex") command."
         chooser.prompt = "Choose"
         chooser.showsHiddenFiles = true
-        if chooser.runModal() == .OK, let file = chooser.url { preferences.claudePath = file.path }
+        guard chooser.runModal() == .OK, let file = chooser.url else { return }
+        switch provider {
+        case .claude: preferences.claudePath = file.path
+        case .openAi: preferences.codexPath = file.path
+        }
     }
 
-    /// For the rare sign-in that shows a code instead of returning to Sift.
+    /// For a sign-in that needs a code instead of returning to Sift.
     func signInWithTerminal() {
-        setup.stopClaude()
+        setup.stopAssistant()
         do {
-            let command = try engine.claudeCommand().replacing("'", with: #"'\''"#)
-            let script = FileManager.default.temporaryDirectory.appending(path: "Sign in to Claude.command")
-            try "#!/bin/sh\nexec '\(command)' auth login\n".write(
+            let command = try engine.signInCommand(provider: preferences.provider)
+            let script = FileManager.default.temporaryDirectory.appending(path: "Sign in to \(preferences.provider.name).command")
+            try "#!/bin/sh\n\(command)\n".write(
                 to: script, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes(
                 [.posixPermissions: 0o700], ofItemAtPath: script.path)

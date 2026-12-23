@@ -1,4 +1,4 @@
-use crate::claude::{Access, Claude, Request};
+use crate::assistant::{Access, Assistant, Request};
 use crate::error::Result;
 use crate::tags;
 use crate::templates::Template;
@@ -72,7 +72,7 @@ pub struct Source<'a> {
     pub jottings: &'a str,
 }
 
-/// What the owner already uses, for Claude to reuse.
+/// What the owner already uses, to be reused.
 pub struct Habits {
     pub tags: Vec<String>,
     pub templates: Vec<Template>,
@@ -122,7 +122,7 @@ fn schema() -> Value {
 }
 
 pub fn write(
-    claude: &Claude,
+    assistant: &dyn Assistant,
     model: &str,
     owner: &str,
     source: &Source,
@@ -143,7 +143,7 @@ pub fn write(
         "use_template": habits.template,
         "transcript": source.transcript,
     });
-    claude.ask(Request {
+    assistant.ask(Request {
         system: SYSTEM,
         prompt: "Write the notes for the meeting in the JSON on stdin.",
         input: &input.to_string(),
@@ -160,14 +160,14 @@ struct Tags {
 
 /// Picks tags for a meeting that already has notes.
 pub fn suggest_tags(
-    claude: &Claude,
+    assistant: &dyn Assistant,
     model: &str,
     title: &str,
     notes: &str,
     known_tags: &[String],
 ) -> Result<Vec<String>> {
     let input = json!({ "title": title, "notes": notes, "known_tags": known_tags });
-    let answer: Tags = claude.ask(Request {
+    let answer: Tags = assistant.ask(Request {
         system: SYSTEM,
         prompt: "Only choose the tags field, for the finished notes in the JSON on stdin.",
         input: &input.to_string(),

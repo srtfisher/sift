@@ -8,7 +8,7 @@ final class LibraryModel {
     /// Selects the call being recorded. No folder can have this name.
     static let liveID = "/live"
     static let askID = "/ask"
-    static let offlineMessage = "You're offline. Claude needs the internet, so try again when you're connected."
+    static let offlineMessage = "You're offline. Try again when you're connected."
 
     private(set) var meetings: [ArchivedMeeting] = []
     private(set) var recent: [ArchivedMeeting] = []
@@ -18,7 +18,9 @@ final class LibraryModel {
     private(set) var hasLoaded = false
     var waiting: [Recording] = []
     var isWriting = false
-    /// Claude hangs for minutes without a connection, so requests are refused up front.
+    /// Who writes the notes.
+    var provider = Provider.claude
+    /// Requests hang for minutes without a connection, so requests are refused up front.
     var isOnline = true { didSet { ask.isOnline = isOnline } }
     var deletingRecording: Recording?
     /// Set to move the keyboard to a field, which clears it once it has.
@@ -260,7 +262,7 @@ final class LibraryModel {
         meeting = moved
     }
 
-    // MARK: Claude
+    // MARK: Changing notes
 
     func requestChange() {
         page = .notes

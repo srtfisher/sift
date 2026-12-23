@@ -304,15 +304,15 @@ private struct MeetingDetail: View {
         HStack(spacing: 10) {
             if isRevising {
                 ProgressView().controlSize(.small)
-                Text("Claude is writing…").foregroundStyle(.secondary)
+                Text("\(model.provider.name) is writing…").foregroundStyle(.secondary)
                 Spacer()
             } else {
-                TextField("Ask Claude to change these notes", text: $instruction)
+                TextField("Ask \(model.provider.name) to change these notes", text: $instruction)
                     .textFieldStyle(.plain)
                     .focused($isAsking)
                     .onSubmit(ask)
                 if model.canUndoRevision && instruction.isEmpty {
-                    Button("Undo Claude's Edit", action: model.undoRevision)
+                    Button("Undo \(model.provider.name)'s Edit", action: model.undoRevision)
                         .buttonStyle(.borderless)
                 }
                 if !instruction.isEmpty {

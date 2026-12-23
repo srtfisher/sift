@@ -32,9 +32,9 @@ struct MeetingCommands: Commands {
                         .keyboardShortcut("3")
                         .disabled(library.jottings == nil)
                     Divider()
-                    Button("Ask Claude to Change Notes") { library.requestChange() }
+                    Button("Ask \(library.provider.name) to Change Notes") { library.requestChange() }
                         .keyboardShortcut("k")
-                    Button("Undo Claude's Edit") { library.undoRevision() }
+                    Button("Undo \(library.provider.name)'s Edit") { library.undoRevision() }
                         .disabled(!library.canUndoRevision)
                     Button("Copy Notes or Transcript") { library.copy() }
                         .keyboardShortcut("c", modifiers: [.command, .shift])
