@@ -65,6 +65,10 @@ struct SettingsView: View {
                         model.showSetup()
                     }
                 }
+                LabeledContent("Version") {
+                    Text(AppVersion.label(Bundle.main.infoDictionary ?? [:]))
+                        .textSelection(.enabled)
+                }
             }
             if model.setup.hasRaycast {
                 Section("Raycast") {
@@ -238,6 +242,17 @@ enum NotesModel {
         case "gpt-6-luna": "GPT-6 Luna, quickest"
         default: model
         }
+    }
+}
+
+enum AppVersion {
+    /// Builds from main carry their commit, because their version number is not a release's.
+    static func label(_ info: [String: Any]) -> String {
+        let build = info["CFBundleVersion"] as? String ?? "?"
+        if let commit = info["SiftCommit"] as? String {
+            return "Unreleased build \(build) (\(commit))"
+        }
+        return "\(info["CFBundleShortVersionString"] as? String ?? "?") (\(build))"
     }
 }
 
