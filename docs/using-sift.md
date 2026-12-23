@@ -1,0 +1,15 @@
+# Using Sift
+
+- **Edit them** by typing, or press ⌘K and say what to change, such as "shorter, and move the budget item to Priya". You can undo each change.
+- **Shape them.** Sift follows the template that fits the call, such as a one-on-one, a client call or an interview. Change the templates or add your own in Settings, or use the **Rewrite Notes** button to try another one.
+- **Find them.** Search covers notes, transcripts and people. Sift adds tags and reuses the ones you have. Click a tag, or type `#` in the search field, to filter.
+- **See who was there.** Click the people under a meeting's title to see everyone, grouped by organization. Choose someone for their email, the other meetings you've had with them, and a shortcut to ask what you've discussed.
+- **Use them anywhere.** Every meeting is a folder of Markdown files that opens in Obsidian or any text editor. Changes you make there show up in Sift.
+- **Ask about them in Claude or ChatGPT.** Their apps can search and read your meetings while you work on something else. See [Use your meetings in other apps](connecting-apps.md).
+- **Delete them.** Meetings go to the Trash, with Undo. **Delete Immediately** is in the right-click menu. Both also remove the recording.
+- **Use the keyboard.** ⌘F searches, ⌘K asks for a change to the notes, ⇧⌘A asks your meetings, and ⇧⌘R starts or stops recording. The rest are in the **Meeting** menu.
+- **Run Sift from Raycast.** Start and stop Sift, or open your notes, without leaving the keyboard. Setup offers to add the commands if you have Raycast 2, and so does Settings.
+
+## Settings
+
+Choose **Settings…** in Sift's menu, or press ⌘, in any Sift window, to change where notes are kept, whether Claude or ChatGPT writes them and with which model, how long audio is kept, and whether Sift opens at login or shows in the Dock. Prefer to edit a file? See [the configuration file](configuration.md).
