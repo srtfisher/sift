@@ -113,8 +113,8 @@ impl Library {
             return Ok(meeting);
         }
         write_atomically(&self.dir(id)?.join("transcript.md"), transcript)?;
-        meeting.stage =
-            if transcript.trim().is_empty() { Stage::Empty } else { Stage::Transcribed };
+        let has_text = !transcript.trim().is_empty() || !self.jottings(id)?.trim().is_empty();
+        meeting.stage = if has_text { Stage::Transcribed } else { Stage::Empty };
         meeting.transcribed_at = Some(now);
         self.save(&meeting)?;
         Ok(meeting)
@@ -123,6 +123,19 @@ impl Library {
     pub fn transcript(&self, id: &str) -> Result<String> {
         let path = self.dir(id)?.join("transcript.md");
         std::fs::read_to_string(&path).at("read", &path)
+    }
+
+    /// What the owner typed during the call.
+    pub fn jottings(&self, id: &str) -> Result<String> {
+        let path = self.dir(id)?.join("jottings.md");
+        match std::fs::read_to_string(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+            text => text.at("read", &path),
+        }
+    }
+
+    pub fn save_jottings(&self, id: &str, text: &str) -> Result<()> {
+        write_atomically(&self.dir(id)?.join("jottings.md"), text)
     }
 
     /// Oldest first. Folders that cannot be read are skipped.
@@ -240,6 +253,16 @@ mod tests {
         assert_eq!(library.save_transcript(&id, " \n", start()).unwrap().stage, Stage::Empty);
         assert_eq!(library.save_transcript(&id, "hi", start()).unwrap().stage, Stage::Transcribed);
         assert_eq!(library.transcript(&id).unwrap(), "hi");
+    }
+
+    #[test]
+    fn typed_notes_are_kept_even_when_nobody_spoke() {
+        let (_dir, library) = library();
+        let id = library.begin(None, start()).unwrap().id;
+        assert_eq!(library.jottings(&id).unwrap(), "");
+        library.save_jottings(&id, "call the bank").unwrap();
+        assert_eq!(library.save_transcript(&id, "", start()).unwrap().stage, Stage::Transcribed);
+        assert_eq!(library.jottings(&id).unwrap(), "call the bank");
     }
 
     #[test]
