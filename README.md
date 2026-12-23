@@ -1,4 +1,9 @@
-# Sift
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/sift-dark.svg">
+    <img src="docs/images/sift-light.svg" alt="Sift" height="80">
+  </picture>
+</h1>
 
 A self-hosted meeting assistant for the Mac. Sift lives in the menu bar, notices when you join a call, and asks whether to take notes. After the call it transcribes the audio on your Mac, has Claude write the notes, and saves them as Markdown files you can browse, search and edit.
 

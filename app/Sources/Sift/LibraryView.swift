@@ -85,7 +85,7 @@ private struct Sidebar: View {
                                 .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Circle().fill(.red).frame(width: 8, height: 8)
+                        Image(systemName: "record.circle.fill")
                             .accessibilityLabel("Recording")
                     }
                     .padding(.vertical, 2)
