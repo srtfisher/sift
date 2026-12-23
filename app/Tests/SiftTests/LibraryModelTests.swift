@@ -1,0 +1,125 @@
+import Foundation
+import SiftKit
+import Testing
+
+@testable import Sift
+
+struct LibraryModelTests {
+    let notes: URL
+    let model: LibraryModel
+    let engine: Engine
+
+    init() throws {
+        let data = FileManager.default.temporaryDirectory.appending(path: "sift-\(UUID().uuidString)")
+        notes = data.appending(path: "Notes")
+        for name in ["A", "B"] {
+            let folder = notes.appending(path: name)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try "---\nid: \"\(name)\"\ntitle: \"\(name)\"\n---\n\nnotes \(name)"
+                .write(to: folder.appending(path: "Notes.md"), atomically: true, encoding: .utf8)
+        }
+        try "notes_dir = \"\(notes.path)\""
+            .write(to: data.appending(path: "config.toml"), atomically: true, encoding: .utf8)
+        engine = try Engine(dataDir: data.path, ownerName: "Sean")
+        model = LibraryModel(engine: engine)
+    }
+
+    func onDisk(_ folder: String) -> String? {
+        try? String(contentsOf: notes.appending(path: "\(folder)/Notes.md"), encoding: .utf8)
+    }
+
+    func loadList() async throws {
+        model.refresh()
+        for _ in 0..<200 where model.meetings.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.meetings.count == 2)
+    }
+
+    @Test func aLateEditFromAnotherMeetingIsIgnored() {
+        model.select("A")
+        model.select("B")
+        model.edit("notes A changed", in: "A")
+        model.saveNow()
+        #expect(model.notes == "notes B")
+        #expect(onDisk("B")?.hasSuffix("notes B") == true)
+    }
+
+    @Test func switchingMeetingsSavesFirst() {
+        model.select("A")
+        model.edit("edited", in: "A")
+        model.select("B")
+        #expect(onDisk("A")?.hasSuffix("---\n\nedited") == true)
+        #expect(model.notes == "notes B")
+    }
+
+    @Test func typingSurvivesARenameInFinder() async throws {
+        try await loadList()
+        model.select("A")
+        model.edit("edited", in: "A")
+        try FileManager.default.moveItem(
+            at: notes.appending(path: "A"), to: notes.appending(path: "Renamed"))
+        model.saveNow()
+        #expect(model.selection == "Renamed")
+        #expect(onDisk("Renamed")?.hasSuffix("edited") == true)
+    }
+
+    @Test func textThatCannotBeSavedIsNotDroppedSilently() throws {
+        model.select("A")
+        model.edit("edited", in: "A")
+        try FileManager.default.removeItem(at: notes.appending(path: "A"))
+        model.select("B")
+        #expect(model.selection == "A" && model.notes == "edited" && model.message != nil)
+        model.select("B")
+        #expect(model.selection == "B" && model.notes == "notes B")
+    }
+
+    @Test func theOpenMeetingFollowsAMovedFolder() throws {
+        model.select("A")
+        model.edit("edited", in: "A")
+        #expect(model.saveNow())
+        let new = notes.deletingLastPathComponent().appending(path: "Moved")
+        try engine.changeNotesDir(path: new.path, moveMeetings: true)
+        model.folderChanged()
+        #expect(model.selection == "A" && model.notes == "edited")
+        #expect(FileManager.default.fileExists(atPath: new.appending(path: "B/Notes.md").path))
+    }
+
+    @Test func leavingMeetingsBehindClearsTheSelection() throws {
+        model.select("A")
+        let new = notes.deletingLastPathComponent().appending(path: "Empty")
+        try engine.changeNotesDir(path: new.path, moveMeetings: false)
+        model.folderChanged()
+        #expect(model.selection == nil && onDisk("A") != nil)
+    }
+
+    @Test func trashingCanBeUndone() async throws {
+        try await loadList()
+        model.select("A")
+        model.edit("edited", in: "A")
+        model.trash(try #require(model.meeting))
+        #expect(onDisk("A") == nil && model.selection == "B" && model.message != nil)
+        let undo = try #require(model.undoTrash)
+        undo()
+        #expect(onDisk("A")?.hasSuffix("edited") == true)
+        #expect(model.selection == "A" && model.notes == "edited" && model.message == nil)
+    }
+
+    @Test func deletingForGoodMovesToTheNextMeeting() async throws {
+        try await loadList()
+        let doomed = try #require(model.meetings.first)
+        let other = try #require(model.meetings.last)
+        model.select(doomed.folder)
+        model.deletePermanently(doomed)
+        #expect(onDisk(doomed.folder) == nil && onDisk(other.folder) != nil)
+        #expect(model.selection == other.folder && model.undoTrash == nil)
+    }
+
+    @Test func theConflictMessageOutlivesSwitchingMeetings() throws {
+        model.select("A")
+        model.edit("mine", in: "A")
+        try "theirs".write(
+            to: notes.appending(path: "A/Notes.md"), atomically: true, encoding: .utf8)
+        model.select("B")
+        #expect(model.selection == "B" && model.message?.contains("Sift copy") == true)
+        #expect(onDisk("A") == "theirs")
+    }
+}

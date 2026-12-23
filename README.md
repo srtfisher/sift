@@ -1,3 +1,61 @@
 # Sift
 
-A self-hosted macOS meeting assistant: it records calls, transcribes them on the Mac, and has Claude write the notes.
+A self-hosted meeting assistant for the Mac. Sift lives in the menu bar, notices when you join a call, and asks whether to take notes. After the call it transcribes the audio on your Mac, has Claude write the notes, and saves them as Markdown files you can browse, search and edit.
+
+## Install
+
+You need a Mac with Apple silicon, macOS 26 or later, Xcode, [Rust](https://rustup.rs), and [Claude Code](https://claude.com/claude-code) signed in.
+
+```sh
+scripts/build-app.sh --install
+```
+
+Sift opens a short setup window the first time. It asks for the microphone and system audio, and downloads the speech models.
+
+## Use
+
+- **Join a call** on Zoom, Slack, Teams, FaceTime, or a meeting page in Chrome, Safari, Arc, Edge or Brave. Choose **Start Sift**, or ignore the prompt and it shrinks out of the way. Nothing is recorded until you say yes.
+- **Leave the call** and the notes appear a minute or two later.
+- **Edit the notes** by typing, or press ⌘K and tell Claude what to change.
+- **Delete a meeting** with the Trash button, or press Delete in the sidebar. Right-click for **Delete Immediately**, which skips the Trash. Both also remove the recording.
+- **Raycast:** add the `raycast` folder under Settings → Extensions → Script Commands for start, stop, toggle and open.
+
+Sift does not tell the other people on the call that it is recording. Some places require everyone's consent, so ask first.
+
+Good to know:
+
+- Sift hears everything your Mac plays during a call, including music.
+- It keeps hearing your microphone while you are muted in the call app.
+- With headphones, the transcript is more accurate. On speakers your microphone also hears everyone else, and Sift marks lines it is unsure about.
+
+## Where things are kept
+
+| What | Where |
+| --- | --- |
+| Notes and transcripts | `~/Sift/`, one folder per meeting. Pick another with **Change Notes Folder…** in the menu, which can move your meetings too |
+| Recordings and unfinished work | `~/Library/Application Support/Sift/`, with audio deleted after 7 days |
+
+Audio never leaves your Mac. The transcript is sent to Claude through your own Claude Code login, and Sift asks your Google Calendar connector in Claude for the meeting's title and attendees.
+
+To change the defaults, create `~/Library/Application Support/Sift/config.toml`:
+
+```toml
+notes_dir = "~/Sift"
+owner_name = "Your Name"
+notes_model = "opus"
+use_calendar = true
+audio_retention_days = 7
+```
+
+## Develop
+
+`core/` is the Rust core: call detection, transcripts, notes and files. `app/` is the Swift app: audio, speech and windows.
+
+```sh
+cargo test
+scripts/build-core.sh                         # after changing core/
+swift test --package-path app --disable-keychain
+SIFT_E2E=1 swift test --package-path app --disable-keychain   # real speech models and Claude
+```
+
+Set `SIFT_DATA_DIR` to run the app against a different data folder.

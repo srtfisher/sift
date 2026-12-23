@@ -1,0 +1,484 @@
+//! Past meetings, read straight from the Markdown files in the notes folder.
+
+use crate::error::{PathContext, Result, SiftError, write_atomically};
+use crate::library::single_component;
+use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
+use serde::Deserialize;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+
+pub const NOTES: &str = "Notes.md";
+pub const TRANSCRIPT: &str = "Transcript.md";
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ArchivedMeeting {
+    pub folder: String,
+    pub id: Option<String>,
+    pub title: String,
+    /// Milliseconds since 1970.
+    pub started_at: Option<i64>,
+    pub app: Option<String>,
+    pub attendees: Vec<String>,
+    pub snippet: Option<String>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MeetingText {
+    pub notes: String,
+    /// Identifies the notes as they were on disk. Pass it back when saving.
+    pub revision: String,
+    pub transcript: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum Saved {
+    Written { revision: String },
+    KeptCopy { file: String },
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Header {
+    id: Option<serde_yaml_ng::Value>,
+    title: Option<serde_yaml_ng::Value>,
+    date: Option<serde_yaml_ng::Value>,
+    app: Option<serde_yaml_ng::Value>,
+    attendees: Option<serde_yaml_ng::Value>,
+}
+
+pub struct NewMeeting<'a> {
+    pub id: &'a str,
+    pub title: &'a str,
+    pub started_at: Timestamp,
+    pub app: Option<&'a str>,
+    pub attendees: &'a [String],
+    pub notes: &'a str,
+    pub transcript: &'a str,
+}
+
+#[derive(Clone)]
+pub struct Archive {
+    root: PathBuf,
+}
+
+impl Archive {
+    pub fn new(root: &Path) -> Self {
+        Self { root: root.to_owned() }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn create(&self, meeting: &NewMeeting) -> Result<String> {
+        std::fs::create_dir_all(&self.root).at("create", &self.root)?;
+        let start = meeting.started_at.to_zoned_datetime(TimeZone::system());
+        let base = format!("{} {}", start.strftime("%Y-%m-%d %H%M"), file_name(meeting.title));
+        let header = header(meeting, &start);
+
+        // Built under a hidden name first, so a crash never leaves a meeting with half its files.
+        let staging = self.root.join(format!(".{}", meeting.id));
+        std::fs::create_dir_all(&staging).at("create", &staging)?;
+        write_atomically(&staging.join(NOTES), &format!("{header}{}", meeting.notes))?;
+        write_atomically(&staging.join(TRANSCRIPT), &format!("{header}{}", meeting.transcript))?;
+
+        let folder = (1..)
+            .map(|n| if n == 1 { base.clone() } else { format!("{base} {n}") })
+            .find(|name| !self.root.join(name).exists())
+            .expect("some number is free");
+        let path = self.root.join(&folder);
+        std::fs::rename(&staging, &path).at("create", &path)?;
+        Ok(folder)
+    }
+
+    pub fn find(&self, id: &str) -> Result<Option<String>> {
+        Ok(self.list()?.into_iter().find(|m| m.id.as_deref() == Some(id)).map(|m| m.folder))
+    }
+
+    pub fn list(&self) -> Result<Vec<ArchivedMeeting>> {
+        self.search("")
+    }
+
+    /// Newest first. Matches meetings that contain every word of the query.
+    pub fn search(&self, query: &str) -> Result<Vec<ArchivedMeeting>> {
+        let entries = match std::fs::read_dir(&self.root) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            entries => entries.at("read", &self.root)?,
+        };
+        let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        let mut found: Vec<ArchivedMeeting> = entries
+            .flatten()
+            .filter_map(|entry| self.entry(entry.file_name().to_str()?, &terms))
+            .collect();
+        found.sort_by(|a, b| b.started_at.cmp(&a.started_at).then_with(|| b.folder.cmp(&a.folder)));
+        Ok(found)
+    }
+
+    fn entry(&self, folder: &str, terms: &[String]) -> Option<ArchivedMeeting> {
+        let dir = self.resolve(folder).ok()?;
+        let notes = read_lossy(&dir.join(NOTES));
+        let transcript = if notes.is_none() || !terms.is_empty() {
+            read_lossy(&dir.join(TRANSCRIPT))
+        } else {
+            None
+        };
+        let (front, body) = split(notes.as_deref().or(transcript.as_deref())?);
+        let header: Header = serde_yaml_ng::from_str(yaml(front)).unwrap_or_default();
+        let mut meeting = ArchivedMeeting {
+            folder: folder.to_owned(),
+            id: header.id.and_then(text),
+            title: header
+                .title
+                .and_then(text)
+                .or_else(|| heading(body))
+                .unwrap_or_else(|| folder.to_owned()),
+            started_at: header.date.and_then(text).and_then(|d| parse_date(&d)),
+            app: header.app.and_then(text),
+            attendees: header.attendees.map(texts).unwrap_or_default(),
+            snippet: None,
+        };
+        if !terms.is_empty() {
+            let transcript = split(transcript.as_deref().unwrap_or_default()).1;
+            let people = meeting.attendees.join(" ");
+            let all = [meeting.title.as_str(), &people, body, transcript].join("\n").to_lowercase();
+            if !terms.iter().all(|term| all.contains(term)) {
+                return None;
+            }
+            meeting.snippet = snippet(body, terms).or_else(|| snippet(transcript, terms));
+        }
+        Some(meeting)
+    }
+
+    pub fn read(&self, folder: &str) -> Result<MeetingText> {
+        let dir = self.resolve(folder)?;
+        let raw = read_or_empty(&dir.join(NOTES))?;
+        let notes = split(&raw).1.to_owned();
+        Ok(MeetingText {
+            revision: revision(&notes),
+            notes,
+            transcript: read_lossy(&dir.join(TRANSCRIPT)).map(|t| split(&t).1.to_owned()),
+        })
+    }
+
+    /// Saves the notes, unless they changed on disk since `based_on`; then the text goes to a copy.
+    pub fn write(&self, folder: &str, text: &str, based_on: &str) -> Result<Saved> {
+        let dir = self.resolve(folder)?;
+        let path = dir.join(NOTES);
+        let raw = read_or_empty(&path)?;
+        let (front, on_disk) = split(&raw);
+        if on_disk == text {
+            return Ok(Saved::Written { revision: revision(text) });
+        }
+        if revision(on_disk) != based_on {
+            let stamp = ZonedDateTime::now().strftime("%Y-%m-%d %H%M%S%3f").to_string();
+            let file = format!("Notes (Sift copy {stamp}).md");
+            write_atomically(&dir.join(&file), text)?;
+            return Ok(Saved::KeptCopy { file });
+        }
+        write_atomically(&path, &format!("{front}{text}"))?;
+        Ok(Saved::Written { revision: revision(text) })
+    }
+
+    pub fn resolve(&self, folder: &str) -> Result<PathBuf> {
+        let path = self.root.join(single_component(folder)?);
+        let gone = || SiftError::Meeting(format!("\"{folder}\" is no longer in the notes folder."));
+        let real = path.canonicalize().map_err(|_| gone())?;
+        let root = self.root.canonicalize().map_err(|_| gone())?;
+        if real.parent() == Some(&root) && real.is_dir() { Ok(path) } else { Err(gone()) }
+    }
+}
+
+pub fn revision(text: &str) -> String {
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    format!("{:016x}-{}", hasher.finish(), text.len())
+}
+
+/// Splits a file into its front matter, delimiters included, and everything after it, both verbatim.
+fn split(raw: &str) -> (&str, &str) {
+    let mut lines = raw.split_inclusive('\n');
+    let is_fence = |line: &str| line.trim_end() == "---";
+    let Some(first) = lines.next().filter(|line| is_fence(line)) else { return ("", raw) };
+    let mut end = first.len();
+    let mut closed = false;
+    for line in lines {
+        if closed {
+            if line.trim().is_empty() {
+                end += line.len();
+            }
+            break;
+        }
+        end += line.len();
+        closed = is_fence(line);
+    }
+    if closed { raw.split_at(end) } else { ("", raw) }
+}
+
+fn yaml(front: &str) -> &str {
+    front.trim().trim_start_matches("---").trim_end_matches("---")
+}
+
+fn header(meeting: &NewMeeting, start: &ZonedDateTime) -> String {
+    // A JSON string is also a valid quoted YAML string, whatever the title contains.
+    let quote = |s: &str| serde_json::Value::from(s).to_string();
+    let attendees: Vec<String> = meeting.attendees.iter().map(|a| quote(a)).collect();
+    let mut out = format!(
+        "---\nsift: 1\nid: {}\ntitle: {}\ndate: {}\n",
+        quote(meeting.id),
+        quote(meeting.title),
+        start.strftime("%Y-%m-%dT%H:%M:%S%:z"),
+    );
+    if let Some(app) = meeting.app {
+        out.push_str(&format!("app: {}\n", quote(app)));
+    }
+    if !attendees.is_empty() {
+        out.push_str(&format!("attendees: [{}]\n", attendees.join(", ")));
+    }
+    out + "---\n\n"
+}
+
+fn text(value: serde_yaml_ng::Value) -> Option<String> {
+    let text = match value {
+        serde_yaml_ng::Value::String(s) => s,
+        serde_yaml_ng::Value::Number(n) => n.to_string(),
+        _ => return None,
+    };
+    Some(text.trim().to_owned()).filter(|t| !t.is_empty())
+}
+
+fn texts(value: serde_yaml_ng::Value) -> Vec<String> {
+    match value {
+        serde_yaml_ng::Value::Sequence(items) => items.into_iter().filter_map(text).collect(),
+        other => text(other).into_iter().collect(),
+    }
+}
+
+fn parse_date(date: &str) -> Option<i64> {
+    let timestamp = date.parse::<Timestamp>().ok().or_else(|| {
+        let local = date.parse::<jiff::civil::DateTime>().ok()?;
+        Some(local.to_zoned_datetime(TimeZone::system()).ok()?.timestamp())
+    })?;
+    Some(timestamp.as_millisecond())
+}
+
+fn heading(body: &str) -> Option<String> {
+    let title = body.lines().find_map(|line| line.strip_prefix("# "))?.trim();
+    (!title.is_empty()).then(|| title.to_owned())
+}
+
+fn snippet(body: &str, terms: &[String]) -> Option<String> {
+    let line = body.lines().find(|line| {
+        let line = line.to_lowercase();
+        terms.iter().any(|term| line.contains(term))
+    })?;
+    let line = line.trim_start_matches(['#', '-', ' ', '[', ']']).replace("**", "");
+    Some(line.chars().take(160).collect())
+}
+
+fn file_name(title: &str) -> String {
+    let safe: String = title
+        .chars()
+        .map(|c| if c.is_control() || "/:\\*?\"<>|".contains(c) { ' ' } else { c })
+        .take(80)
+        .collect();
+    let safe = safe.split_whitespace().collect::<Vec<_>>().join(" ");
+    let safe = safe.trim_matches(['.', ' ']);
+    if safe.is_empty() { "Meeting".into() } else { safe.into() }
+}
+
+fn read_lossy(path: &Path) -> Option<String> {
+    std::fs::read(path).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn read_or_empty(path: &Path) -> Result<String> {
+    match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        text => text.at("read", path),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn archive() -> (tempfile::TempDir, Archive) {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = Archive::new(&dir.path().join("Sift"));
+        (dir, archive)
+    }
+
+    fn add(archive: &Archive, id: &str, title: &str, day: u32, notes: &str) -> String {
+        archive
+            .create(&NewMeeting {
+                id,
+                title,
+                started_at: format!("2026-12-{day:02}T14:00:00Z").parse().unwrap(),
+                app: Some("Zoom"),
+                attendees: &["Priya".into(), "O'Neil, \"Al\"".into()],
+                notes,
+                transcript: "**Priya** 0:01\nThe zebra budget\n",
+            })
+            .unwrap()
+    }
+
+    fn raw(archive: &Archive, folder: &str) -> String {
+        std::fs::read_to_string(archive.root.join(folder).join(NOTES)).unwrap()
+    }
+
+    fn put(archive: &Archive, folder: &str, contents: &[u8]) {
+        std::fs::create_dir_all(archive.root.join(folder)).unwrap();
+        std::fs::write(archive.root.join(folder).join(NOTES), contents).unwrap();
+    }
+
+    #[test]
+    fn lists_newest_first_and_round_trips_awkward_titles() {
+        let (_dir, archive) = archive();
+        assert!(archive.list().unwrap().is_empty());
+        let title = "Q1: \"plan\" #3 / 日本 🎉";
+        add(&archive, "a", "Old", 1, "x");
+        add(&archive, "b", title, 5, "y");
+        let list = archive.list().unwrap();
+        assert_eq!([&list[0].title, &list[1].title], [title, "Old"]);
+        assert_eq!(list[0].attendees, ["Priya", "O'Neil, \"Al\""]);
+        assert_eq!(list[0].id.as_deref(), Some("b"));
+        assert_eq!(list[1].started_at, Some(1_796_133_600_000));
+        assert!(list[0].folder.ends_with("Q1 plan #3 日本 🎉"));
+    }
+
+    #[test]
+    fn unsafe_or_repeated_titles_get_their_own_folders() {
+        let (_dir, archive) = archive();
+        let names: Vec<String> = ["../../etc", "", "Sync", "Sync"]
+            .iter()
+            .map(|t| add(&archive, "a", t, 1, ""))
+            .collect();
+        assert!(names[0].ends_with(" etc") && names[1].ends_with(" Meeting"));
+        assert!(names[3].ends_with("Sync 2"));
+        assert_eq!(archive.list().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn a_renamed_folder_is_still_found_by_id() {
+        let (_dir, archive) = archive();
+        let folder = add(&archive, "a", "Sync", 1, "x");
+        std::fs::rename(archive.root.join(folder), archive.root.join("Renamed")).unwrap();
+        assert_eq!(archive.find("a").unwrap().as_deref(), Some("Renamed"));
+        assert_eq!(archive.read("Renamed").unwrap().notes, "x");
+    }
+
+    #[test]
+    fn copes_with_whatever_is_in_the_folder() {
+        let (_dir, archive) = archive();
+        put(&archive, "No header", b"# From heading\ntext");
+        put(&archive, "Broken header", b"---\ntitle: [oops\n---\nbody");
+        put(&archive, "Unclosed", b"---\ntitle: x\nbody");
+        put(&archive, "Not UTF-8", b"caf\xe9");
+        put(&archive, "Odd types", b"---\ntitle: 2026\nattendees:\n  - Al\n  - 7\n---\n");
+        std::fs::create_dir(archive.root.join("Empty folder")).unwrap();
+        std::fs::write(archive.root.join("loose.txt"), "hi").unwrap();
+        let list = archive.list().unwrap();
+        let mut titles: Vec<&str> = list.iter().map(|m| m.title.as_str()).collect();
+        titles.sort();
+        assert_eq!(titles, ["2026", "Broken header", "From heading", "Not UTF-8", "Unclosed"]);
+        let odd = list.iter().find(|m| m.title == "2026").unwrap();
+        assert_eq!(odd.attendees, ["Al", "7"]);
+    }
+
+    #[test]
+    fn a_transcript_without_notes_is_still_listed() {
+        let (_dir, archive) = archive();
+        let folder = add(&archive, "a", "Sync", 1, "x");
+        std::fs::remove_file(archive.root.join(&folder).join(NOTES)).unwrap();
+        assert_eq!(archive.list().unwrap()[0].title, "Sync");
+        assert_eq!(archive.read(&folder).unwrap().notes, "");
+    }
+
+    #[test]
+    fn search_covers_notes_transcripts_and_people() {
+        let (_dir, archive) = archive();
+        add(&archive, "a", "Sync", 1, "## Decisions\n\n- **Ship** on Friday");
+        add(&archive, "b", "Other", 2, "nothing");
+        let titles = |q: &str| -> Vec<String> {
+            archive.search(q).unwrap().into_iter().map(|m| m.title).collect()
+        };
+        assert_eq!(titles("FRIDAY ship"), ["Sync"]);
+        assert_eq!(titles("zebra"), ["Other", "Sync"]);
+        assert_eq!(titles("priya"), ["Other", "Sync"]);
+        assert!(titles("friday giraffe").is_empty());
+        assert_eq!(archive.search("friday").unwrap()[0].snippet.as_deref(), Some("Ship on Friday"));
+    }
+
+    #[test]
+    fn editing_leaves_the_header_exactly_as_it_was() {
+        let (_dir, archive) = archive();
+        let front = "---\r\ntags: [x]\r\ntitle:   'Mine'\r\ncustom: 1 # note\r\n---\r\n\r\n";
+        put(&archive, "A", format!("{front}old\r\n").as_bytes());
+        let text = archive.read("A").unwrap();
+        assert_eq!(text.notes, "old\r\n");
+        archive.write("A", "new", &text.revision).unwrap();
+        assert_eq!(raw(&archive, "A"), format!("{front}new"));
+    }
+
+    #[test]
+    fn saving_unchanged_text_does_not_touch_the_file() {
+        let (_dir, archive) = archive();
+        let folder = add(&archive, "a", "Sync", 1, "same");
+        let modified = || {
+            let path = archive.root.join(&folder).join(NOTES);
+            std::fs::metadata(path).unwrap().modified().unwrap()
+        };
+        let before = modified();
+        let revision = archive.read(&folder).unwrap().revision;
+        archive.write(&folder, "same", &revision).unwrap();
+        assert_eq!(before, modified());
+    }
+
+    #[test]
+    fn changes_from_another_app_are_never_overwritten() {
+        let (_dir, archive) = archive();
+        put(&archive, "A", b"first");
+        let revision = archive.read("A").unwrap().revision;
+        put(&archive, "A", b"theirs");
+        let mut copies = Vec::new();
+        for text in ["mine 1", "mine 2"] {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            match archive.write("A", text, &revision).unwrap() {
+                Saved::KeptCopy { file } => copies.push(file),
+                other => panic!("{other:?}"),
+            }
+        }
+        assert_eq!(raw(&archive, "A"), "theirs");
+        let copy = |i: usize| std::fs::read_to_string(archive.root.join("A").join(&copies[i]));
+        assert_eq!([copy(0).unwrap(), copy(1).unwrap()], ["mine 1", "mine 2"]);
+    }
+
+    #[test]
+    fn cannot_reach_outside_the_notes_folder() {
+        let (dir, archive) = archive();
+        put(&archive, "A", b"x");
+        let secret = dir.path().join("secret");
+        std::fs::create_dir(&secret).unwrap();
+        std::fs::write(secret.join(NOTES), "private").unwrap();
+        std::os::unix::fs::symlink(&secret, archive.root.join("link")).unwrap();
+        for folder in ["../secret", "link", "..", "", "gone"] {
+            assert!(archive.read(folder).is_err(), "{folder}");
+        }
+        assert_eq!(archive.list().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_thousand_meetings_search_quickly() {
+        let (_dir, archive) = archive();
+        let long = "word ".repeat(2_000);
+        for i in 0..1_000 {
+            put(
+                &archive,
+                &format!("Meeting {i}"),
+                format!("---\ntitle: M{i}\n---\n{long}").as_bytes(),
+            );
+        }
+        let started = std::time::Instant::now();
+        assert_eq!(archive.search("word m99").unwrap().len(), 11);
+        assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+    }
+}

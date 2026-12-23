@@ -1,0 +1,123 @@
+# Sift: design
+
+## Intent
+
+A personal, Granola-like meeting assistant that runs on the owner's Mac. It notices a call, offers to record it, transcribes on-device, has Claude write the notes, and saves them as Markdown files. It should feel delightful: one friendly panel at the right moment, and finished notes waiting afterward.
+
+**Goals:** invisible until it is useful, then well designed and a pleasure to use; never miss the offer to record; notes that put the owner's action items first, then decisions; low idle cost; nothing lost if a step fails.
+
+**Non-goals:** live transcript, rich-text editing, meeting bots, publishing to Claude Docs or anywhere else (dropped by the owner for now), sync, multiple users, Intel Macs, App Store distribution.
+
+**Anti-goals:** capturing any audio before the owner agrees; inventing action items, owners or decisions; losing a recording because Claude was offline; overwriting the owner's edits, made in Sift or in another editor.
+
+## Decisions made by the owner
+
+- Rust core with a Swift shell.
+- On joining a call, a floating panel asks whether to start. Nothing is captured before a click. (This replaced an earlier choice to record immediately.)
+- The owner's words are labeled separately, and the other side is split into speakers.
+- Claude writes the notes. They are stored as Markdown files on disk. Publishing to a Claude doc was the original destination and has been dropped for now; the files are what any later destination would read.
+- Notes can be edited directly and by giving Claude an instruction. Inspired by [Anarlog](https://github.com/fastrepl/anarlog) (MIT, Rust), a local-first Granola alternative.
+- Manual control is through Raycast.
+- Private GitHub repo.
+
+## Constraints
+
+macOS 26 or later, Apple silicon only. No API key: Claude is reached through the installed `claude` CLI and its login. Audio never leaves the Mac; transcript text goes to Claude.
+
+## Approaches
+
+1. **All Swift.** Simplest, since every system API involved is Swift or Objective-C. Recommended, not chosen.
+2. **Rust core, Swift shell (chosen).** Rust owns every decision and all state; Swift owns devices, speech and UI. Costs a binding layer (UniFFI).
+3. **Blood.** v0.0.19 pre-alpha with no speech or menu bar support. Rejected.
+
+## Architecture
+
+Rust `sift-core`, exposed through UniFFI as an xcframework:
+
+- **detector**: a pure state machine over snapshots of which processes use the mic and speaker.
+- **library**: one folder per meeting, a `meeting.json` with its stage, config, retention.
+- **transcript**: assigns words to speakers, removes speaker echo from the mic track, groups utterances, renders Markdown.
+- **claude**: runs the CLI with a timeout and parses its output.
+- **notes**: prompt, JSON schema, Markdown rendering.
+- **calendar**: finds the matching event for title and attendees. Best effort.
+- **archive**: lists, reads and searches past meetings in the notes folder.
+- **revise**: applies the owner's instruction to the current notes.
+
+Swift `SiftKit`: `ProcessMonitor`, `MicRecorder`, `SystemRecorder`, `TrackWriter`, `Transcriber`, `Diarizer`. Swift `Sift`: menu bar item, floating panel, notes window, URL handling, coordinator.
+
+### Detecting a call
+
+Core Audio reports, per process, whether it is using input and output. Polled every 2 seconds.
+
+- **Apps:** Zoom (`us.zoom.`), Slack (`com.tinyspeck.slackmacgap`), Teams (`com.microsoft.teams`), FaceTime (`com.apple.FaceTime`), matched by bundle ID prefix.
+- **Browsers:** Chrome, Safari, Arc, Edge, Brave count only when a tab is on a known meeting URL, so voice search does not trigger it. Tabs are read by AppleScript, only while that browser is using the mic. If the owner denies that permission, the browser is not treated as a meeting and the menu says why.
+- **Start:** mic in use for 3 seconds.
+- **End:** the app has used neither mic nor speaker for 15 seconds, or, for a browser, the meeting tab has been closed that long. A browser call also ends when its mic has been idle for 10 minutes, so a call tab left open with music playing does not record forever.
+- Joining a browser call with the mic off does not prompt until the mic is turned on.
+- Declining or stopping suppresses that call until it ends.
+- A manual recording ends only when stopped by hand.
+
+### The panel
+
+A non-activating floating panel at the top right that never takes keyboard focus. States:
+
+- **Ask:** "Looks like you're in a Zoom call" with **Start Sift** and **Not now**. After 20 seconds it shrinks to a small pill that stays until the call ends, so a missed prompt is recoverable.
+- **Recording:** shown for 3 seconds, then the menu bar item carries the elapsed time.
+- **Ready:** the notes title and **Open notes**.
+- **Problem:** plain words and **Try again**.
+
+It respects Reduce Motion.
+
+### The notes window
+
+**Open notes** opens the notes in Sift, with **Show in Finder**. One window, two ways to change the text:
+
+- **Type in it.** The notes are plain Markdown, saved to disk as the owner types.
+- **Ask Claude.** A field at the bottom takes an instruction, such as "shorter, and move the budget item to Priya". Claude gets the transcript, the current text including hand edits, and the instruction, and is told to change only what was asked. The editor is read-only while Claude works. The result replaces the text, and Undo restores the version before it, as long as nothing was typed since.
+
+After the first version, `Notes.md` is the source of truth and is never regenerated. Each Claude revision first saves the previous text in the meeting's data folder.
+
+The file may also be edited in another app. Sift reloads it when it changes on disk, and never saves over a version it has not read: if both sides changed, Sift's text is saved beside it as a dated `Notes (Sift copy …).md`, and Sift says so.
+
+### Past meetings
+
+The same window has a sidebar of past meetings, newest first and grouped by day, with a search field that matches titles, notes and transcripts. Selecting one shows its notes, editable as above, and its transcript, read-only. It also opens from the menu bar and `sift://library`.
+
+The list is read from the notes folder, not a database. `Notes.md` starts with front matter (`id`, `title`, `date`, `app`, `attendees`), so a folder can be renamed or restored from a backup and still work. A meeting whose audio or state is gone can still be read, edited and revised. A folder without valid front matter is listed by its name. Deleting a folder in Finder removes it from the list. Sift never rewrites the front matter, so keys added by other apps survive. Recordings still waiting for a transcript or notes appear at the top with **Try again**.
+
+### Deleting
+
+**Move to Trash** is the default, from the toolbar, the context menu, or the Delete key in the sidebar. It moves the meeting's notes folder, and any recording and earlier versions Sift still keeps, to the macOS Trash, and offers **Undo**. **Delete Immediately** is only in the context menu, and asks for confirmation first.
+
+### Recording
+
+Mic through `AVAudioEngine`; call audio through a global Core Audio process tap that excludes Sift. A global tap survives browsers and Slack replacing helper processes mid-call; the cost is that music played during a call is captured too. Each track is a 16 kHz mono 16-bit CAF, which stays readable after a crash. Buffers are placed by host time, with silence filling gaps, so the two tracks stay aligned across device changes. Both recorders restart when the default device changes.
+
+### After the call
+
+`recorded → transcribed → noted`. Each stage writes its files before advancing, so a failure resumes where it stopped, on **Try again** or at next launch. An interrupted recording is recovered as `recorded` at launch. Under 15 seconds of speech-free or tiny audio produces no notes: a meeting with an empty transcript stops at `empty`.
+
+1. Transcribe both tracks with `SpeechAnalyzer`, with word times.
+2. Split the call track into speakers with FluidAudio. If that fails, use one speaker, "Them".
+3. If the call was ever played through speakers, drop mic utterances that repeat what the call track said at the same time. Mark the rest that overlap call speech as "may be echo"; Claude is told not to base the owner's action items on those alone. Audio echo cancellation can be added later, since the audio is kept for 7 days.
+4. Look up the calendar event overlapping the start. Failure falls back to a title like "Zoom call".
+5. Claude writes the notes as schema-checked JSON. No tools, no owner settings loaded.
+6. Write `Notes.md` and `Transcript.md`.
+
+**Notes:** title, summary, your action items, other action items (with owner), decisions, takeaways, open questions. Empty sections are omitted, except that the owner's action items say "Nothing for you."
+
+**Files:** each meeting gets a folder in `~/Sift/`, named like `2026-12-22 1400 Weekly sync`, holding `Notes.md` and `Transcript.md`. The location is changed from the menu, which offers to move the existing meetings. Either all of them move or none do, and other files in the old folder are left alone. Audio and state live in `~/Library/Application Support/Sift/meetings/<id>/`, so audio is not synced if the owner points the notes at iCloud or Obsidian. Audio is deleted 7 days after transcription; transcripts and notes are kept.
+
+**Security:** a transcript is untrusted text, so writing and revising notes run with no tools. The calendar lookup is given one read-only tool and never sees the transcript.
+
+## Permissions and first run
+
+Signed with the owner's Apple Development certificate, so macOS remembers permissions across rebuilds. First run asks for the microphone, system audio and launch at login, each with its reason, and downloads the speech and speaker models so the first meeting is not delayed. Browser access is asked for by macOS the first time a browser uses the mic. Without the system audio permission macOS delivers silence and no error, so Sift warns when the call track stays silent while an app is playing sound.
+
+## Raycast
+
+Script commands open `sift://start`, `sift://stop`, `sift://toggle`, `sift://library`. Any other URL is ignored.
+
+## Left to the builder
+
+Visual details of the panel, module internals, thresholds for echo removal.

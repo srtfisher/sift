@@ -1,0 +1,466 @@
+//! Everything the app calls.
+
+use crate::archive::{Archive, ArchivedMeeting, MeetingText, NewMeeting, Saved};
+use crate::calendar;
+use crate::claude::Claude;
+use crate::config::Config;
+use crate::detector::{AudioProcess, BrowserTabs, Detector, DetectorEvent};
+use crate::error::{PathContext, Result, SiftError};
+use crate::library::{Library, Meeting, Stage};
+use crate::notes;
+use crate::relocate;
+use crate::revise::{self, Versions};
+use crate::transcript::{self, Turn, Word};
+use jiff::Timestamp;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
+
+const CLAUDE_TIMEOUT: Duration = Duration::from_secs(600);
+
+#[derive(uniffi::Object)]
+pub struct Engine {
+    config: Config,
+    owner: String,
+    clock: Instant,
+    detector: Mutex<Detector>,
+    processing: Mutex<()>,
+    library: Library,
+    config_path: PathBuf,
+    archive: RwLock<Archive>,
+    versions: Versions,
+    claude: Claude,
+}
+
+/// A recording and how far it has come on its way to being notes.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Recording {
+    pub id: String,
+    pub app: Option<String>,
+    pub title: Option<String>,
+    pub started_at: i64,
+    pub stage: Stage,
+    pub mic_path: String,
+    pub call_path: String,
+    pub folder: Option<String>,
+}
+
+#[uniffi::export]
+impl Engine {
+    #[uniffi::constructor]
+    pub fn new(data_dir: String, owner_name: String) -> Result<Arc<Self>> {
+        let data_dir = Path::new(&data_dir);
+        std::fs::create_dir_all(data_dir).at("create", data_dir)?;
+        let config_path = data_dir.join("config.toml");
+        let config = Config::load(&config_path)?;
+        Ok(Arc::new(Self {
+            owner: config.owner_name.clone().unwrap_or(owner_name),
+            clock: Instant::now(),
+            detector: Mutex::default(),
+            processing: Mutex::default(),
+            library: Library::open(data_dir)?,
+            archive: RwLock::new(Archive::new(&config.notes_dir)),
+            versions: Versions::new(data_dir),
+            claude: Claude::new(config.claude_path.clone(), data_dir, CLAUDE_TIMEOUT),
+            config,
+            config_path,
+        }))
+    }
+
+    pub fn notes_dir(&self) -> String {
+        self.archive().root().to_string_lossy().into_owned()
+    }
+
+    /// Keeps notes in another folder from now on, bringing the existing meetings along if asked.
+    pub fn change_notes_dir(&self, path: String, move_meetings: bool) -> Result<()> {
+        let Ok(_not_writing) = self.processing.try_lock() else {
+            return Err(SiftError::Meeting(
+                "Sift is writing notes. Change the folder when it's done.".into(),
+            ));
+        };
+        let new = Path::new(&path);
+        let mut archive = self.archive.write().unwrap();
+        relocate::check(archive.root(), new)?;
+        let save = || relocate::save_setting(&self.config_path, new);
+        if move_meetings {
+            relocate::move_meetings(archive.root(), new, save)?;
+        } else {
+            save()?;
+        }
+        *archive = Archive::new(new);
+        Ok(())
+    }
+
+    pub fn browsers_to_check(&self, processes: Vec<AudioProcess>) -> Vec<String> {
+        self.detector.lock().unwrap().browsers_to_check(&processes)
+    }
+
+    pub fn observe(
+        &self,
+        processes: Vec<AudioProcess>,
+        tabs: Vec<BrowserTabs>,
+    ) -> Vec<DetectorEvent> {
+        let now = self.clock.elapsed().as_millis() as u64;
+        self.detector.lock().unwrap().observe(&processes, &tabs, now)
+    }
+
+    /// Closes recordings that were cut short. Call once, at launch, before recording anything.
+    pub fn recover(&self) -> Result<()> {
+        self.library.recover()
+    }
+
+    pub fn delete_old_audio(&self) -> Result<()> {
+        self.library.purge_audio(self.config.audio_retention_days, Timestamp::now())
+    }
+
+    pub fn begin(&self, app: Option<String>) -> Result<Recording> {
+        self.recording(self.library.begin(app, Timestamp::now())?)
+    }
+
+    pub fn finish(&self, id: String, on_speakers: bool) -> Result<Recording> {
+        self.recording(self.library.finish(&id, on_speakers, Timestamp::now())?)
+    }
+
+    pub fn discard(&self, id: String) -> Result<()> {
+        self.library.discard(&id)
+    }
+
+    /// Recordings that do not have notes yet, oldest first.
+    pub fn unfinished(&self) -> Result<Vec<Recording>> {
+        let meetings = self.library.list()?.into_iter();
+        meetings
+            .filter(|m| matches!(m.stage, Stage::Recorded | Stage::Transcribed))
+            .map(|m| self.recording(m))
+            .collect()
+    }
+
+    pub fn save_transcript(
+        &self,
+        id: String,
+        mic: Vec<Word>,
+        call: Vec<Word>,
+        turns: Vec<Turn>,
+    ) -> Result<Recording> {
+        let on_speakers = self.library.load(&id)?.on_speakers;
+        let utterances = transcript::build(&self.owner, &mic, &call, &turns, on_speakers);
+        self.recording(self.library.save_transcript(
+            &id,
+            &transcript::render(&utterances),
+            Timestamp::now(),
+        )?)
+    }
+
+    /// Has Claude write the notes for a transcribed recording. Safe to repeat after a failure.
+    pub fn write_notes(&self, id: String) -> Result<Recording> {
+        let _one_at_a_time = self.processing.lock().unwrap();
+        let mut meeting = self.library.load(&id)?;
+        match meeting.stage {
+            Stage::Transcribed => {}
+            Stage::Noted | Stage::Empty => return self.recording(meeting),
+            Stage::Recording | Stage::Recorded => {
+                return Err(SiftError::Meeting("This recording has no transcript yet.".into()));
+            }
+        }
+        meeting.folder = self.archive().find(&id)?;
+        if meeting.folder.is_none() {
+            self.look_up_event(&mut meeting)?;
+            let transcript = self.library.transcript(&id)?;
+            let notes = notes::write(
+                &self.claude,
+                &self.config.notes_model,
+                &self.owner,
+                &meeting,
+                &transcript,
+            )?;
+            let title = meeting.title.get_or_insert_with(|| notes.title.trim().to_owned());
+            meeting.folder = Some(self.archive().create(&NewMeeting {
+                id: &id,
+                title,
+                started_at: meeting.started_at,
+                app: meeting.app.as_deref(),
+                attendees: &meeting.attendees,
+                notes: &notes.markdown(),
+                transcript: &notes.name_speakers(&transcript),
+            })?);
+        }
+        meeting.stage = Stage::Noted;
+        self.library.save(&meeting)?;
+        self.recording(meeting)
+    }
+
+    pub fn search(&self, query: String) -> Result<Vec<ArchivedMeeting>> {
+        self.archive().search(&query)
+    }
+
+    pub fn read(&self, folder: String) -> Result<MeetingText> {
+        self.archive().read(&folder)
+    }
+
+    pub fn save(&self, folder: String, notes: String, based_on: String) -> Result<Saved> {
+        self.archive().write(&folder, &notes, &based_on)
+    }
+
+    /// Every folder that holds something about a past meeting: its notes first, then any recording
+    /// and earlier versions Sift still keeps.
+    pub fn folders(&self, folder: String) -> Result<Vec<String>> {
+        let notes = self.archive().resolve(&folder)?;
+        let mut folders = vec![notes];
+        let all = self.archive().list()?;
+        let id = all.iter().find(|m| m.folder == folder).and_then(|m| m.id.clone());
+        // A folder duplicated in Finder shares its ID, and the other copy still needs the recording.
+        if let Some(id) = id
+            && all.iter().filter(|m| m.id.as_ref() == Some(&id)).count() == 1
+            && self.library.load(&id).is_ok_and(|m| m.stage == Stage::Noted)
+        {
+            folders.push(self.library.dir(&id)?);
+        }
+        folders.push(self.versions.dir(&folder)?);
+        folders.retain(|path| path.is_dir());
+        Ok(folders.into_iter().map(|path| path.to_string_lossy().into_owned()).collect())
+    }
+
+    /// Permanently deletes a past meeting and everything Sift kept about it.
+    pub fn delete(&self, folder: String) -> Result<()> {
+        // Notes last, so a failure partway leaves the meeting listed and the deletion repeatable.
+        for path in self.folders(folder)?.iter().rev().map(Path::new) {
+            std::fs::remove_dir_all(path).at("delete", path)?;
+        }
+        Ok(())
+    }
+
+    pub fn revise(&self, folder: String, instruction: String) -> Result<MeetingText> {
+        revise::revise(
+            &self.claude,
+            &self.config.notes_model,
+            &self.archive(),
+            &self.versions,
+            &folder,
+            &instruction,
+        )?;
+        self.archive().read(&folder)
+    }
+
+    pub fn can_undo(&self, folder: String) -> bool {
+        revise::can_undo(&self.archive(), &self.versions, &folder).unwrap_or(false)
+    }
+
+    pub fn undo(&self, folder: String) -> Result<MeetingText> {
+        revise::undo(&self.archive(), &self.versions, &folder)?;
+        self.archive().read(&folder)
+    }
+
+    /// Fails with an explanation when the `claude` command is not installed.
+    pub fn check_claude(&self) -> Result<()> {
+        self.claude.locate().map(|_| ())
+    }
+
+    /// Stops any request to Claude that is still running.
+    pub fn cancel(&self) {
+        self.claude.cancel();
+    }
+}
+
+impl Engine {
+    fn archive(&self) -> Archive {
+        self.archive.read().unwrap().clone()
+    }
+
+    /// A title and attendees are welcome extras, so failing to find them is not an error.
+    fn look_up_event(&self, meeting: &mut Meeting) -> Result<()> {
+        if !self.config.use_calendar || meeting.title.is_some() {
+            return Ok(());
+        }
+        if let Ok(Some(event)) = calendar::find_event(&self.claude, meeting.started_at) {
+            meeting.title = Some(event.title.trim().to_owned());
+            meeting.attendees = event.attendees;
+            self.library.save(meeting)?;
+        }
+        Ok(())
+    }
+
+    fn recording(&self, meeting: Meeting) -> Result<Recording> {
+        let dir = self.library.dir(&meeting.id)?;
+        let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        Ok(Recording {
+            mic_path: path("mic.caf"),
+            call_path: path("call.caf"),
+            id: meeting.id,
+            app: meeting.app,
+            title: meeting.title,
+            started_at: meeting.started_at.as_millisecond(),
+            stage: meeting.stage,
+            folder: meeting.folder,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::claude::tests::{fake, runs};
+    use crate::notes::tests::sample;
+    use serde_json::json;
+
+    /// `calendar` and `notes` are shell commands run in place of Claude's two answers.
+    fn engine(dir: &Path, calendar: &str, notes: &str) -> Arc<Engine> {
+        let reply = json!({ "structured_output": sample() });
+        std::fs::write(dir.join("notes.json"), reply.to_string()).unwrap();
+        fake(dir, &format!("if grep -q list_events args; then {calendar}; else {notes}; fi"));
+        let config = format!(
+            "notes_dir = \"{0}/Notes\"\nclaude_path = \"{0}/claude\"\nowner_name = \"Sean\"",
+            dir.display()
+        );
+        std::fs::write(dir.join("config.toml"), config).unwrap();
+        Engine::new(dir.to_string_lossy().into_owned(), "Someone".into()).unwrap()
+    }
+
+    fn transcribed(engine: &Engine) -> String {
+        let id = engine.begin(Some("Zoom".into())).unwrap().id;
+        engine.finish(id.clone(), false).unwrap();
+        let word = |text: &str, start| Word { text: text.into(), start, end: start + 0.5 };
+        let turns = [("a", 0.0), ("b", 5.0)].map(|(s, start)| Turn {
+            speaker: s.into(),
+            start,
+            end: start + 1.0,
+        });
+        let saved = engine.save_transcript(
+            id.clone(),
+            vec![word("hello", 2.0)],
+            vec![word("hi", 0.0), word("hey", 5.0)],
+            turns.to_vec(),
+        );
+        assert_eq!(saved.unwrap().stage, Stage::Transcribed);
+        id
+    }
+
+    #[test]
+    fn a_recording_becomes_notes_in_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let event = r#"echo '{"structured_output":{"found":true,"title":"Weekly sync","attendees":["Priya"]}}'"#;
+        let engine = engine(dir.path(), event, "cat notes.json");
+        let id = transcribed(&engine);
+        let done = engine.write_notes(id.clone()).unwrap();
+        assert_eq!(done.stage, Stage::Noted);
+        assert!(engine.unfinished().unwrap().is_empty());
+
+        let found = engine.search(String::new()).unwrap();
+        assert_eq!((found[0].title.as_str(), found[0].attendees.len()), ("Weekly sync", 1));
+        assert_eq!(done.folder.as_deref(), Some(found[0].folder.as_str()));
+        let text = engine.read(found[0].folder.clone()).unwrap();
+        assert!(text.notes.starts_with("The launch moves to Friday."));
+        let transcript = text.transcript.unwrap();
+        assert!(transcript.contains("**Priya** 0:00\nhi") && transcript.contains("**Sean** 0:02"));
+
+        engine.write_notes(id).unwrap();
+        assert_eq!(runs(dir.path()), 2);
+    }
+
+    #[test]
+    fn a_calendar_failure_does_not_stop_the_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "cat notes.json");
+        engine.write_notes(transcribed(&engine)).unwrap();
+        assert_eq!(engine.search(String::new()).unwrap()[0].title, "Website launch");
+    }
+
+    #[test]
+    fn a_failed_meeting_waits_and_can_be_retried() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "test -e online && cat notes.json");
+        let id = transcribed(&engine);
+        assert!(engine.write_notes(id.clone()).is_err());
+        assert_eq!(engine.unfinished().unwrap().len(), 1);
+        assert!(engine.search(String::new()).unwrap().is_empty());
+        std::fs::write(dir.path().join("online"), "").unwrap();
+        assert_eq!(engine.write_notes(id).unwrap().stage, Stage::Noted);
+    }
+
+    #[test]
+    fn a_crash_after_writing_files_does_not_repeat_or_overwrite_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "cat notes.json");
+        let id = transcribed(&engine);
+        let folder = engine.write_notes(id.clone()).unwrap().folder.unwrap();
+        let text = engine.read(folder.clone()).unwrap();
+        engine.save(folder.clone(), "my edits".into(), text.revision).unwrap();
+
+        let mut meeting = engine.library.load(&id).unwrap();
+        meeting.stage = Stage::Transcribed;
+        meeting.folder = None;
+        engine.library.save(&meeting).unwrap();
+        let before = runs(dir.path());
+        assert_eq!(engine.write_notes(id).unwrap().folder, Some(folder.clone()));
+        assert_eq!(runs(dir.path()), before);
+        assert_eq!(engine.read(folder).unwrap().notes, "my edits");
+    }
+
+    #[test]
+    fn deleting_removes_the_notes_recording_and_versions_of_one_meeting() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "cat notes.json");
+        let keep = engine.write_notes(transcribed(&engine)).unwrap();
+        let gone = engine.write_notes(transcribed(&engine)).unwrap();
+        let folder = gone.folder.unwrap();
+        let versions = engine.versions.dir(&folder).unwrap();
+        std::fs::create_dir_all(&versions).unwrap();
+        assert_eq!(engine.folders(folder.clone()).unwrap().len(), 3);
+
+        engine.delete(folder.clone()).unwrap();
+        assert!(!versions.exists());
+        assert!(engine.library.load(&gone.id).is_err());
+        assert!(engine.library.load(&keep.id).is_ok());
+        assert_eq!(engine.search(String::new()).unwrap().len(), 1);
+        assert!(engine.delete(folder).is_err());
+        assert!(engine.delete("../meetings".into()).is_err());
+    }
+
+    #[test]
+    fn a_duplicated_folder_keeps_the_shared_recording() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "cat notes.json");
+        let done = engine.write_notes(transcribed(&engine)).unwrap();
+        let notes = dir.path().join("Notes");
+        std::fs::create_dir(notes.join("Copy")).unwrap();
+        std::fs::copy(
+            notes.join(done.folder.unwrap()).join("Notes.md"),
+            notes.join("Copy/Notes.md"),
+        )
+        .unwrap();
+        engine.delete("Copy".into()).unwrap();
+        assert!(engine.library.load(&done.id).is_ok());
+    }
+
+    #[test]
+    fn the_notes_folder_can_change_with_or_without_the_meetings() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "cat notes.json");
+        engine.write_notes(transcribed(&engine)).unwrap();
+        let count = || engine.search(String::new()).unwrap().len();
+        let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+
+        engine.change_notes_dir(path("Second"), true).unwrap();
+        assert_eq!((count(), engine.notes_dir()), (1, path("Second")));
+        assert!(!dir.path().join("Notes").exists());
+
+        engine.change_notes_dir(path("Third"), false).unwrap();
+        assert_eq!(count(), 0);
+        engine.write_notes(transcribed(&engine)).unwrap();
+        assert_eq!(count(), 1);
+
+        let data = dir.path().to_string_lossy().into_owned();
+        let reopened = Engine::new(data, "Someone".into()).unwrap();
+        assert_eq!((reopened.notes_dir(), reopened.owner.as_str()), (path("Third"), "Sean"));
+    }
+
+    #[test]
+    fn a_recording_without_a_transcript_cannot_have_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "exit 1");
+        let id = engine.begin(None).unwrap().id;
+        assert!(engine.write_notes(id.clone()).is_err());
+        let empty = engine.save_transcript(id.clone(), vec![], vec![], vec![]).unwrap();
+        assert_eq!(empty.stage, Stage::Empty);
+        assert_eq!(engine.write_notes(id).unwrap().stage, Stage::Empty);
+        assert_eq!(runs(dir.path()), 0);
+    }
+}
