@@ -5,50 +5,100 @@
   </picture>
 </h1>
 
-A self-hosted meeting assistant for the Mac. Sift lives in the menu bar, notices when you join a call, and asks whether to take notes. After the call it transcribes the audio on your Mac, has Claude write the notes, and saves them as Markdown files you can browse, search and edit.
+**Notes from every call, kept on your Mac.** Sift notices when you join a call and asks whether to take notes. When you hang up, it transcribes the call on your Mac, has Claude write the notes, and saves them as plain files that belong to you.
+
+No bot joins the call, and the audio never leaves your Mac.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/library-dark.png">
+  <img src="docs/images/library-light.png" alt="Sift's library: past meetings on the left, and one meeting's notes with action items, decisions and tags.">
+</picture>
+
+## How it works
+
+**1. Join a call.** Sift lives in the menu bar and stays out of the way until you join a call on Zoom, Slack, Teams or FaceTime, or on a meeting page in Chrome, Safari, Arc, Edge or Brave. Nothing is recorded until you choose **Start Sift**. Ignore the question and it shrinks into the corner.
+
+<img src="docs/images/panel.png" width="345" alt="A small panel that says: You're in a call on Zoom. Want Sift to take notes? The buttons are Start Sift and Not Now.">
+
+**2. Jot down what matters, or don't.** Open the notepad during the call and type a few words. Claude builds the notes around them and fills in the rest from what was said. A live transcript runs alongside.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/live-dark.png">
+  <img src="docs/images/live-light.png" alt="A call in progress: a notepad with three short notes, beside a live transcript.">
+</picture>
+
+**3. Hang up.** The notes are ready a minute or two later: your action items first, then decisions, takeaways, what everyone else agreed to do, and open questions.
+
+## What you can do with your notes
+
+- **Edit them** by typing, or press ⌘K and tell Claude what to change, such as "shorter, and move the budget item to Priya". You can undo what Claude did.
+- **Find them.** Search covers notes, transcripts and people. Claude adds tags and reuses the ones you have. Click a tag, or type `#` in the search field, to filter.
+- **Use them anywhere.** Every meeting is a folder of Markdown files that opens in Obsidian or any text editor. Changes you make there show up in Sift.
+- **Delete them.** Meetings go to the Trash, with Undo. **Delete Immediately** is in the right-click menu. Both also remove the recording.
+- **Run Sift from Raycast.** Add the `raycast` folder under Settings → Extensions → Script Commands.
+
+## Privacy
+
+| | Stays on your Mac | Sent to Claude |
+| --- | --- | --- |
+| **Audio** | Always. Deleted 7 days after it is transcribed, or when you choose | Never |
+| **Transcript** | Saved with your notes | Yes, to write or change the notes |
+| **Your own typed notes** | Saved with your notes | Yes, to write the notes |
+| **Finished notes** | Saved as files | When you ask Claude to change or tag them |
+
+Sift talks to Claude through your own Claude account and has no server of its own. If Google Calendar is connected to your Claude account, Sift also asks Claude for the event's title and guests. You can turn that off in Settings.
+
+**Ask before you record.** Sift does not tell the other people on the call that it is recording, and some places require everyone's consent.
+
+## Compared with Granola
+
+Sift is inspired by [Granola](https://www.granola.ai) and works in much the same way, but runs on your own Mac.
+
+| | Sift | Granola |
+| --- | --- | --- |
+| Bot in the call | No | No |
+| Transcription | On your Mac | [In the cloud](https://www.granola.ai/security) |
+| Audio | Kept on your Mac for 7 days by default | [Not stored on macOS and Windows](https://www.granola.ai/security) |
+| Notes and transcripts | Files on your Mac | [Their cloud, in the US](https://www.granola.ai/security) |
+| Written by | Claude, with your own account | Granola's service |
+| Price | Free, with a paid Claude plan | [Free with limited history, or from $14 per person a month](https://www.granola.ai/pricing) |
+| Works on | Macs with Apple silicon | [Mac, Windows, iPhone and Android](https://docs.granola.ai/help-center/taking-notes/transcription) |
+| Sharing, team folders, templates, chat across meetings | Not yet | [Yes](https://www.granola.ai/pricing) |
+
+Granola's details were checked in December 2026.
 
 ## Install
 
-You need a Mac with Apple silicon, macOS 26 or later, Xcode and [Rust](https://rustup.rs) to build Sift, and a paid Claude plan.
+You need a Mac with Apple silicon, macOS 26 or later, and a paid Claude plan. There is no ready-made download yet, so for now you build Sift on your Mac. You only do this once, plus once for each update.
 
-```sh
-scripts/build-app.sh --install
-```
+1. Install [Xcode](https://apps.apple.com/app/xcode/id497799835) from the App Store, open it once, and accept its terms.
+2. Install Rust by following the one step on [rustup.rs](https://rustup.rs).
+3. Download this project, open Terminal in its folder, and run:
 
-The first time it opens, Sift walks you through setup: the microphone, call audio, the speech model, and Claude, which it can install and help you sign in to. You can skip a step and finish it later.
+   ```sh
+   scripts/build-app.sh --install
+   ```
 
-## Use
+Sift then opens and walks you through the rest: the microphone, call audio, the speech model and Claude, which it can install and help you sign in to. You can skip any step and come back to it in Settings.
 
-- **Join a call** on Zoom, Slack, Teams, FaceTime, or a meeting page in Chrome, Safari, Arc, Edge or Brave. Choose **Start Sift**, or ignore the prompt and it shrinks out of the way. Nothing is recorded until you say yes.
-- **Take your own notes** during the call, if you like. Choose **Open Notepad** and jot down a few words. Claude builds the notes around them and fills in the rest, and your original stays under **My Notes**. A live transcript runs beside the notepad.
-- **Leave the call** and the notes appear a minute or two later.
-- **Edit the notes** by typing, or press ⌘K and tell Claude what to change.
-- **Tags** are added by Claude, which reuses the ones you already have. Add or remove your own under the title, click one to see every meeting with it, or type `#` in the search field. They work in Obsidian too.
-- **Delete a meeting** with the Trash button, or press Delete in the sidebar. Right-click for **Delete Immediately**, which skips the Trash. Both also remove the recording.
-- **Raycast:** add the `raycast` folder under Settings → Extensions → Script Commands for start, stop, toggle, notepad and open.
+## If something isn't right
 
-Sift does not tell the other people on the call that it is recording. Some places require everyone's consent, so ask first.
-
-Good to know:
-
-- Sift hears everything your Mac plays during a call, including music.
-- It keeps hearing your microphone while you are muted in the call app.
-- With headphones, the transcript is more accurate. On speakers your microphone also hears everyone else, and Sift marks lines it is unsure about.
-
-## Where things are kept
-
-| What | Where |
-| --- | --- |
-| Notes and transcripts | `~/Sift/`, one folder per meeting. Pick another in Settings, which can move your meetings too |
-| Recordings and unfinished work | `~/Library/Application Support/Sift/`, with audio deleted after 7 days unless you choose otherwise |
-
-Audio never leaves your Mac. The transcript is sent to Claude through your own Claude Code login, and Sift asks your Google Calendar connector in Claude for the meeting's title and attendees.
+- **Sift didn't notice a call in my browser.** Turn your microphone on in the call, since that is what Sift looks for. Then check that Sift may read that browser: System Settings → Privacy & Security → Automation.
+- **Only my side is in the transcript.** Choose **Settings… → Run Setup Again…** and repeat the call audio test. macOS gives apps silence, not an error, when that permission is off.
+- **Other people's words appear as mine.** On speakers, your microphone hears them too. Sift drops lines that repeat what they said and marks the ones it is unsure about. Headphones avoid the problem.
+- **Music is in the transcript.** Sift hears everything your Mac plays during a call.
+- **I was muted, but Sift heard me.** Muting in Zoom or Meet doesn't mute your microphone for other apps.
+- **The notes didn't arrive.** The recording is safe. Open Sift to see what went wrong, then choose **Try Again**.
+- **macOS asks for permissions after every update.** The app was built without a signing certificate. In Xcode, add your Apple Account under Settings → Accounts and create an Apple Development certificate, then install again.
 
 ## Settings
 
-Choose **Settings…** in Sift's menu, or press ⌘, in any Sift window. You can change the notes folder, your name, which Claude model writes the notes, the calendar lookup, how long audio is kept, and whether Sift opens at login or shows in the Dock and app switcher. **Run Setup Again…** is there too. Changes apply right away.
+Choose **Settings…** in Sift's menu, or press ⌘, in any Sift window, to change where notes are kept, which Claude model writes them, how long audio is kept, and whether Sift opens at login or shows in the Dock.
 
-If you prefer a file, most of these are also in `~/Library/Application Support/Sift/config.toml`. Sift keeps your comments when it changes a setting, and reads your own edits the next time it opens:
+<details>
+<summary>Prefer a file?</summary>
+
+Most settings are also in `~/Library/Application Support/Sift/config.toml`. Sift keeps your comments when it changes a setting, and reads your own edits the next time it opens.
 
 ```toml
 notes_dir = "~/Sift"
@@ -59,9 +109,18 @@ audio_retention_days = 7
 claude_path = ""   # empty to find it automatically
 ```
 
-## Develop
+</details>
 
-`core/` is the Rust core: call detection, transcripts, notes and files. `app/` is the Swift app: audio, speech and windows.
+## Under the hood
+
+| | |
+| --- | --- |
+| `core/` | Rust: noticing calls, transcripts, notes, search and files |
+| `app/` | Swift: recording, speech and the windows |
+| `raycast/` | Raycast commands, which open `sift://` links |
+| `docs/` | The design and the reasons behind it |
+
+Speech is recognized by Apple's on-device model, and speakers are told apart by [FluidAudio](https://github.com/FluidInference/FluidAudio). Claude runs through [Claude Code](https://claude.com/claude-code). When it reads a transcript it has no tools, so nothing said on a call can make it do anything but write.
 
 ```sh
 cargo test
@@ -70,4 +129,4 @@ swift test --package-path app --disable-keychain
 SIFT_E2E=1 swift test --package-path app --disable-keychain   # real speech models and Claude
 ```
 
-Set `SIFT_DATA_DIR` to run the app against a different data folder.
+Set `SIFT_DATA_DIR` to run the app with a separate data folder. Read the [design](docs/superpowers/specs/2026-12-22-meeting-assistant-design.md) before making larger changes.
