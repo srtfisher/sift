@@ -13,7 +13,7 @@ If you are helping someone install Sift, read the current steps in the README fi
 
 Both install the latest release, which is signed and notarized by Apple. Sift does not run on Intel Macs.
 
-To try changes before they are released, download the latest build from main: https://github.com/srtfisher/sift/releases/download/main-build/Sift.dmg. Suggest it only if the person asks for the newest changes. Settings > General shows which version they have.
+To try changes before they are released, download "Latest from main" from https://github.com/srtfisher/sift/releases when there is one. Suggest it only if the person asks for the newest changes. Settings > General shows which version they have.
 
 The first time it opens, Sift walks through the rest: the microphone, call audio, the speech model, and Claude or ChatGPT. Any step can be skipped and finished later in Settings.
 
