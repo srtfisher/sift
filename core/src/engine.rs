@@ -10,6 +10,7 @@ use crate::library::{Library, Meeting, Stage};
 use crate::notes;
 use crate::relocate;
 use crate::revise::{self, Versions};
+use crate::tags;
 use crate::transcript::{self, Turn, Word};
 use jiff::Timestamp;
 use std::path::{Path, PathBuf};
@@ -271,6 +272,7 @@ impl Engine {
                 &meeting,
                 &transcript,
                 &jottings,
+                &self.archive().tags()?,
             )?;
             let title = meeting.title.get_or_insert_with(|| notes.title.trim().to_owned());
             meeting.folder = Some(self.archive().create(&NewMeeting {
@@ -279,6 +281,7 @@ impl Engine {
                 started_at: meeting.started_at,
                 app: meeting.app.as_deref(),
                 attendees: &meeting.attendees,
+                tags: &notes.tags(),
                 notes: &notes.markdown(),
                 transcript: &notes.name_speakers(&transcript),
                 jottings: &jottings,
@@ -327,6 +330,33 @@ impl Engine {
             std::fs::remove_dir_all(path).at("delete", path)?;
         }
         Ok(())
+    }
+
+    /// Every tag in use, most used first.
+    pub fn tags(&self) -> Result<Vec<String>> {
+        self.archive().tags()
+    }
+
+    /// Replaces a meeting's tags, and returns them as they were saved.
+    pub fn set_tags(&self, folder: String, tags: Vec<String>) -> Result<Vec<String>> {
+        let tags = tags::normalize_all(tags.iter().map(String::as_str));
+        self.archive().set_tags(&folder, &tags)?;
+        Ok(tags)
+    }
+
+    /// Asks Claude for tags that suit a meeting. Does not save them.
+    pub fn suggest_tags(&self, folder: String) -> Result<Vec<String>> {
+        let archive = self.archive();
+        let notes = archive.read(&folder)?.notes;
+        let all = archive.list()?;
+        let title = all.iter().find(|m| m.folder == folder).map_or("", |m| m.title.as_str());
+        notes::suggest_tags(
+            &self.claude,
+            &self.config().notes_model,
+            title,
+            &notes,
+            &archive.tags()?,
+        )
     }
 
     pub fn revise(&self, folder: String, instruction: String) -> Result<MeetingText> {
@@ -477,6 +507,7 @@ mod tests {
         let found = engine.search(String::new()).unwrap();
         assert_eq!((found[0].title.as_str(), found[0].attendees.len()), ("Weekly sync", 1));
         assert_eq!(done.folder.as_deref(), Some(found[0].folder.as_str()));
+        assert_eq!(found[0].tags, ["website-launch"]);
         let text = engine.read(found[0].folder.clone()).unwrap();
         assert!(text.notes.starts_with("The launch moves to Friday."));
         let transcript = text.transcript.unwrap();

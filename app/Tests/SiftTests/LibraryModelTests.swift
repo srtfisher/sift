@@ -91,6 +91,30 @@ struct LibraryModelTests {
         #expect(model.selection == nil && onDisk("A") != nil)
     }
 
+    @Test func tagsAreSavedWithoutDisturbingUnsavedTyping() async throws {
+        try await loadList()
+        model.select("A")
+        model.edit("edited", in: "A")
+        model.addTag("#Q1 Hiring")
+        model.addTag("q1-hiring")
+        #expect(model.meeting?.tags == ["q1-hiring"])
+        #expect(model.saveNow() && model.message == nil)
+        #expect(onDisk("A") == "---\nid: \"A\"\ntitle: \"A\"\ntags: [q1-hiring]\n---\n\nedited")
+        model.removeTag("q1-hiring")
+        #expect(onDisk("A")?.contains("tags") == false)
+    }
+
+    @Test func typingAHashOffersTags() async throws {
+        try await loadList()
+        model.select("A")
+        model.addTag("hiring")
+        for _ in 0..<200 where model.allTags.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        model.query = "budget #hi"
+        #expect(model.tagSuggestions == ["hiring"])
+        model.query = "#hiring"
+        #expect(model.tagSuggestions.isEmpty)
+    }
+
     @Test func trashingCanBeUndone() async throws {
         try await loadList()
         model.select("A")

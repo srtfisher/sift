@@ -2,6 +2,7 @@
 
 use crate::error::{PathContext, Result, SiftError, write_atomically};
 use crate::library::single_component;
+use crate::tags;
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use serde::Deserialize;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -21,6 +22,7 @@ pub struct ArchivedMeeting {
     pub started_at: Option<i64>,
     pub app: Option<String>,
     pub attendees: Vec<String>,
+    pub tags: Vec<String>,
     pub snippet: Option<String>,
 }
 
@@ -47,6 +49,7 @@ struct Header {
     date: Option<serde_yaml_ng::Value>,
     app: Option<serde_yaml_ng::Value>,
     attendees: Option<serde_yaml_ng::Value>,
+    tags: Option<serde_yaml_ng::Value>,
 }
 
 pub struct NewMeeting<'a> {
@@ -55,6 +58,7 @@ pub struct NewMeeting<'a> {
     pub started_at: Timestamp,
     pub app: Option<&'a str>,
     pub attendees: &'a [String],
+    pub tags: &'a [String],
     pub notes: &'a str,
     pub transcript: &'a str,
     pub jottings: &'a str,
@@ -106,16 +110,22 @@ impl Archive {
         self.search("")
     }
 
-    /// Newest first. Matches meetings that contain every word of the query.
+    /// Newest first. Matches meetings that contain every word of the query, and have every `#tag`.
     pub fn search(&self, query: &str) -> Result<Vec<ArchivedMeeting>> {
         let entries = match std::fs::read_dir(&self.root) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             entries => entries.at("read", &self.root)?,
         };
-        let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        let (wanted, terms): (Vec<String>, Vec<String>) = query
+            .split_whitespace()
+            .map(str::to_lowercase)
+            .filter(|word| word != "#")
+            .partition(|word| word.starts_with('#'));
+        let wanted = tags::normalize_all(wanted.iter().map(String::as_str));
         let mut found: Vec<ArchivedMeeting> = entries
             .flatten()
             .filter_map(|entry| self.entry(entry.file_name().to_str()?, &terms))
+            .filter(|meeting| wanted.iter().all(|tag| meeting.tags.contains(tag)))
             .collect();
         found.sort_by(|a, b| b.started_at.cmp(&a.started_at).then_with(|| b.folder.cmp(&a.folder)));
         Ok(found)
@@ -142,13 +152,16 @@ impl Archive {
             started_at: header.date.and_then(text).and_then(|d| parse_date(&d)),
             app: header.app.and_then(text),
             attendees: header.attendees.map(texts).unwrap_or_default(),
+            tags: tags::normalize_all(
+                header.tags.map(texts).unwrap_or_default().iter().map(String::as_str),
+            ),
             snippet: None,
         };
         if !terms.is_empty() {
             let transcript = split(transcript.as_deref().unwrap_or_default()).1;
             let jottings = read_lossy(&dir.join(JOTTINGS)).unwrap_or_default();
             let jottings = split(&jottings).1;
-            let people = meeting.attendees.join(" ");
+            let people = [meeting.attendees.join(" "), meeting.tags.join(" ")].join("\n");
             let all = [meeting.title.as_str(), &people, body, jottings, transcript]
                 .join("\n")
                 .to_lowercase();
@@ -191,6 +204,29 @@ impl Archive {
         }
         write_atomically(&path, &format!("{front}{text}"))?;
         Ok(Saved::Written { revision: revision(text) })
+    }
+
+    pub fn set_tags(&self, folder: &str, tags: &[String]) -> Result<()> {
+        let path = self.resolve(folder)?.join(NOTES);
+        let raw = read_or_empty(&path)?;
+        let (front, body) = split(&raw);
+        if serde_yaml_ng::from_str::<Header>(yaml(front)).is_err() {
+            return Err(SiftError::Meeting(
+                "The details at the top of these notes have a typo, so tags can't be saved.".into(),
+            ));
+        }
+        write_atomically(&path, &format!("{}{body}", tags::set(front, tags)))
+    }
+
+    /// Every tag in use, most used first.
+    pub fn tags(&self) -> Result<Vec<String>> {
+        let mut counts: std::collections::BTreeMap<String, usize> = Default::default();
+        for tag in self.list()?.into_iter().flat_map(|meeting| meeting.tags) {
+            *counts.entry(tag).or_default() += 1;
+        }
+        let mut tags: Vec<(String, usize)> = counts.into_iter().collect();
+        tags.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        Ok(tags.into_iter().map(|(tag, _)| tag).collect())
     }
 
     pub fn resolve(&self, folder: &str) -> Result<PathBuf> {
@@ -248,7 +284,7 @@ fn header(meeting: &NewMeeting, start: &ZonedDateTime) -> String {
     if !attendees.is_empty() {
         out.push_str(&format!("attendees: [{}]\n", attendees.join(", ")));
     }
-    out + "---\n\n"
+    tags::set(&(out + "---\n\n"), meeting.tags)
 }
 
 fn text(value: serde_yaml_ng::Value) -> Option<String> {
@@ -329,6 +365,7 @@ mod tests {
                 started_at: format!("2026-12-{day:02}T14:00:00Z").parse().unwrap(),
                 app: Some("Zoom"),
                 attendees: &["Priya".into(), "O'Neil, \"Al\"".into()],
+                tags: &["launch".into()],
                 notes,
                 transcript: "**Priya** 0:01\nThe zebra budget\n",
                 jottings: "ask about walrus",
@@ -425,6 +462,31 @@ mod tests {
         );
         assert!(titles("friday giraffe").is_empty());
         assert_eq!(archive.search("friday").unwrap()[0].snippet.as_deref(), Some("Ship on Friday"));
+    }
+
+    #[test]
+    fn tags_can_be_changed_searched_and_counted() {
+        let (_dir, archive) = archive();
+        let a = add(&archive, "a", "Sync", 1, "body\n");
+        add(&archive, "b", "Other", 2, "launch party");
+        let before = archive.read(&a).unwrap();
+        archive.set_tags(&a, &["hiring".into(), "launch".into()]).unwrap();
+        assert_eq!(archive.read(&a).unwrap().revision, before.revision);
+
+        let titles = |q: &str| -> Vec<String> {
+            archive.search(q).unwrap().into_iter().map(|m| m.title).collect()
+        };
+        assert_eq!(titles("#hiring"), ["Sync"]);
+        assert_eq!(titles("#launch"), ["Other", "Sync"]);
+        assert_eq!(titles("#launch party"), ["Other"]);
+        assert!(titles("#hir").is_empty() && titles("#").len() == 2);
+        assert_eq!(archive.tags().unwrap(), ["launch", "hiring"]);
+
+        archive.set_tags(&a, &[]).unwrap();
+        assert!(!raw(&archive, &a).contains("tags"));
+        put(&archive, "Broken", b"---\ntitle: [oops\n---\nbody");
+        assert!(archive.set_tags("Broken", &["x".into()]).is_err());
+        assert_eq!(raw(&archive, "Broken"), "---\ntitle: [oops\n---\nbody");
     }
 
     #[test]

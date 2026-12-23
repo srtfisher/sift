@@ -110,7 +110,12 @@ private struct Sidebar: View {
             }
         }
         .onDeleteCommand { if let meeting = model.meeting { model.trash(meeting) } }
-        .searchable(text: $model.query, placement: .sidebar, prompt: "Search notes and transcripts")
+        .searchable(text: $model.query, placement: .sidebar, prompt: "Search, or # for tags")
+        .searchSuggestions {
+            ForEach(model.tagSuggestions, id: \.self) { tag in
+                Text(tag).searchCompletion("#\(tag)")
+            }
+        }
         .overlay {
             if model.hasLoaded && model.meetings.isEmpty && !model.query.isEmpty {
                 ContentUnavailableView.search(text: model.query)
@@ -184,7 +189,10 @@ private struct MeetingDetail: View {
         Group {
             switch model.page {
             case .notes:
-                MarkdownEditor(text: model.notes, isEditable: !isRevising, header: header) {
+                MarkdownEditor(
+                    text: model.notes, isEditable: !isRevising, header: header,
+                    accessory: AnyView(TagBar(model: model).tint(.sift))
+                ) {
                     [folder = model.selection] in
                     if let folder { model.edit($0, in: folder) }
                 }

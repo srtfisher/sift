@@ -10,6 +10,8 @@ final class LibraryModel {
 
     private(set) var meetings: [ArchivedMeeting] = []
     private(set) var recent: [ArchivedMeeting] = []
+    private(set) var allTags: [String] = []
+    private(set) var isSuggestingTags = false
     private(set) var hasLoaded = false
     var waiting: [Recording] = []
     var isWriting = false
@@ -56,9 +58,12 @@ final class LibraryModel {
         let query = query
         Task { [engine] in
             do {
-                let found = try await offMain { try engine.search(query: query) }
+                let (found, tags) = try await offMain {
+                    (try engine.search(query: query), try engine.tags())
+                }
                 guard request == refreshing else { return }
                 meetings = found
+                allTags = tags
                 if query.isEmpty { recent = Array(found.prefix(5)) }
                 if let current = found.first(where: { $0.folder == selection }) { meeting = current }
                 if selection == nil, let first = found.first, query.isEmpty { select(first.folder) }
@@ -249,6 +254,49 @@ final class LibraryModel {
             revising.remove(folder)
             reconcile()
         }
+    }
+
+    // MARK: Tags
+
+    /// Tags to offer while the owner types one into the search field.
+    var tagSuggestions: [String] {
+        guard let word = query.split(separator: " ").last, word.hasPrefix("#") else { return [] }
+        let typed = word.dropFirst().lowercased()
+        return Array(allTags.filter { $0.hasPrefix(typed) && $0 != typed }.prefix(8))
+    }
+
+    func addTag(_ tag: String) {
+        guard let meeting else { return }
+        setTags(meeting.tags + [tag], of: meeting.folder)
+    }
+
+    func removeTag(_ tag: String) {
+        guard let meeting else { return }
+        setTags(meeting.tags.filter { $0 != tag }, of: meeting.folder)
+    }
+
+    func suggestTags() {
+        guard let folder = selection, !isSuggestingTags else { return }
+        isSuggestingTags = true
+        Task { [engine] in
+            do {
+                let tags = try await offMain { try engine.suggestTags(folder: folder) }
+                let current = meetings.first { $0.folder == folder }?.tags ?? []
+                setTags(current + tags, of: folder)
+            } catch { message = error.localizedDescription }
+            isSuggestingTags = false
+        }
+    }
+
+    private func setTags(_ tags: [String], of folder: String) {
+        do {
+            let saved = try engine.setTags(folder: folder, tags: tags)
+            if meeting?.folder == folder { meeting?.tags = saved }
+            if let index = meetings.firstIndex(where: { $0.folder == folder }) {
+                meetings[index].tags = saved
+            }
+            refresh()
+        } catch { message = error.localizedDescription }
     }
 
     // MARK: Deleting
