@@ -1,0 +1,13 @@
+uniffi::setup_scaffolding!();
+
+pub mod archive;
+pub mod calendar;
+pub mod claude;
+pub mod config;
+pub mod detector;
+pub mod error;
+pub mod library;
+pub mod notes;
+pub mod revise;
+pub mod sift;
+pub mod transcript;

@@ -1,0 +1,302 @@
+//! Working state for each recording: its stage, audio and transcript, in Application Support.
+
+use crate::error::{Error, PathContext, Result, write_atomically};
+use jiff::{SignedDuration, Timestamp};
+use serde::{Deserialize, Serialize};
+use std::path::{Component, Path, PathBuf};
+
+const AUDIO: [&str; 2] = ["mic.caf", "call.caf"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+#[serde(rename_all = "lowercase")]
+pub enum Stage {
+    Recording,
+    Recorded,
+    Empty,
+    Transcribed,
+    Noted,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Meeting {
+    pub id: String,
+    pub app: Option<String>,
+    pub stage: Stage,
+    pub started_at: Timestamp,
+    pub ended_at: Option<Timestamp>,
+    pub on_speakers: bool,
+    pub title: Option<String>,
+    #[serde(default)]
+    pub attendees: Vec<String>,
+    /// The meeting's folder name inside the notes folder, once its notes are written.
+    pub folder: Option<String>,
+}
+
+pub struct Library {
+    root: PathBuf,
+}
+
+impl Library {
+    pub fn open(data_dir: &Path) -> Result<Self> {
+        let root = data_dir.join("meetings");
+        std::fs::create_dir_all(&root).at("create", &root)?;
+        Ok(Self { root })
+    }
+
+    pub fn begin(&self, app: Option<String>, now: Timestamp) -> Result<Meeting> {
+        let base = now.strftime("%Y%m%dT%H%M%S").to_string();
+        for n in 1.. {
+            let id = if n == 1 { base.clone() } else { format!("{base}-{n}") };
+            let dir = self.root.join(&id);
+            match std::fs::create_dir(&dir) {
+                Ok(()) => {
+                    let meeting = Meeting {
+                        id,
+                        app,
+                        stage: Stage::Recording,
+                        started_at: now,
+                        ended_at: None,
+                        on_speakers: false,
+                        title: None,
+                        attendees: Vec::new(),
+                        folder: None,
+                    };
+                    self.save(&meeting)?;
+                    return Ok(meeting);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e).at("create", &dir),
+            }
+        }
+        unreachable!()
+    }
+
+    pub fn dir(&self, id: &str) -> Result<PathBuf> {
+        single_component(id).map(|id| self.root.join(id))
+    }
+
+    pub fn load(&self, id: &str) -> Result<Meeting> {
+        let path = self.dir(id)?.join("meeting.json");
+        let text = std::fs::read_to_string(&path).at("read", &path)?;
+        serde_json::from_str(&text)
+            .map_err(|e| Error::Files(format!("{} is damaged: {e}", path.display())))
+    }
+
+    pub fn save(&self, meeting: &Meeting) -> Result<()> {
+        let json = serde_json::to_string_pretty(meeting).expect("a meeting is always valid JSON");
+        write_atomically(&self.dir(&meeting.id)?.join("meeting.json"), &json)
+    }
+
+    pub fn finish(&self, id: &str, on_speakers: bool, now: Timestamp) -> Result<Meeting> {
+        let mut meeting = self.load(id)?;
+        meeting.stage = Stage::Recorded;
+        meeting.ended_at = Some(now);
+        meeting.on_speakers = on_speakers;
+        self.save(&meeting)?;
+        Ok(meeting)
+    }
+
+    pub fn discard(&self, id: &str) -> Result<()> {
+        if self.load(id)?.stage == Stage::Noted {
+            return Err(Error::Meeting("This meeting already has notes.".into()));
+        }
+        let dir = self.dir(id)?;
+        std::fs::remove_dir_all(&dir).at("delete", &dir)
+    }
+
+    pub fn save_transcript(&self, id: &str, transcript: &str) -> Result<Meeting> {
+        let mut meeting = self.load(id)?;
+        if matches!(meeting.stage, Stage::Noted) {
+            return Ok(meeting);
+        }
+        write_atomically(&self.dir(id)?.join("transcript.md"), transcript)?;
+        meeting.stage =
+            if transcript.trim().is_empty() { Stage::Empty } else { Stage::Transcribed };
+        self.save(&meeting)?;
+        Ok(meeting)
+    }
+
+    pub fn transcript(&self, id: &str) -> Result<String> {
+        let path = self.dir(id)?.join("transcript.md");
+        std::fs::read_to_string(&path).at("read", &path)
+    }
+
+    /// Oldest first. Folders that cannot be read are skipped.
+    pub fn list(&self) -> Result<Vec<Meeting>> {
+        let mut meetings: Vec<Meeting> = std::fs::read_dir(&self.root)
+            .at("read", &self.root)?
+            .flatten()
+            .filter_map(|entry| self.load(entry.file_name().to_str()?).ok())
+            .collect();
+        meetings.sort_by_key(|m| m.started_at);
+        Ok(meetings)
+    }
+
+    /// Closes recordings that a crash or restart cut short. Call only at launch.
+    pub fn recover(&self) -> Result<()> {
+        for mut meeting in self.list()? {
+            if meeting.stage != Stage::Recording {
+                continue;
+            }
+            let dir = self.dir(&meeting.id)?;
+            let last_written = AUDIO
+                .iter()
+                .filter_map(|name| std::fs::metadata(dir.join(name)).ok()?.modified().ok())
+                .max()
+                .and_then(|t| Timestamp::try_from(t).ok());
+            meeting.stage = if last_written.is_some() { Stage::Recorded } else { Stage::Empty };
+            meeting.ended_at = last_written.or(Some(meeting.started_at));
+            // Unknown after a crash; assuming speakers keeps the echo checks on.
+            meeting.on_speakers = true;
+            self.save(&meeting)?;
+        }
+        Ok(())
+    }
+
+    pub fn purge_audio(&self, days: u32, now: Timestamp) -> Result<()> {
+        let age = SignedDuration::from_hours(24 * i64::from(days));
+        for meeting in self.list()? {
+            let done = matches!(meeting.stage, Stage::Empty | Stage::Transcribed | Stage::Noted);
+            let ended = meeting.ended_at.unwrap_or(meeting.started_at);
+            if !done || now.duration_since(ended) < age {
+                continue;
+            }
+            // Finished meetings live entirely in the notes folder, so nothing here is needed.
+            if meeting.stage == Stage::Noted {
+                let dir = self.dir(&meeting.id)?;
+                std::fs::remove_dir_all(&dir).at("delete", &dir)?;
+                continue;
+            }
+            for name in AUDIO {
+                let path = self.dir(&meeting.id)?.join(name);
+                if path.exists() {
+                    std::fs::remove_file(&path).at("delete", &path)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn single_component(name: &str) -> Result<&str> {
+    let mut parts = Path::new(name).components();
+    match (parts.next(), parts.next()) {
+        (Some(Component::Normal(only)), None) if only == name && !name.starts_with('.') => Ok(name),
+        _ => Err(Error::Meeting(format!("\"{name}\" is not a meeting."))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn library() -> (tempfile::TempDir, Library) {
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library::open(dir.path()).unwrap();
+        (dir, library)
+    }
+
+    fn at(text: &str) -> Timestamp {
+        text.parse().unwrap()
+    }
+
+    fn start() -> Timestamp {
+        at("2026-12-22T14:00:00Z")
+    }
+
+    fn add_audio(library: &Library, id: &str) {
+        std::fs::write(library.dir(id).unwrap().join("mic.caf"), "audio").unwrap();
+    }
+
+    #[test]
+    fn meetings_starting_together_are_kept_apart() {
+        let (_dir, library) = library();
+        let a = library.begin(Some("Zoom".into()), start()).unwrap();
+        let b = library.begin(None, start()).unwrap();
+        assert_ne!(a.id, b.id);
+        assert_eq!(library.list().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn an_interrupted_recording_is_recovered() {
+        let (_dir, library) = library();
+        let kept = library.begin(None, start()).unwrap().id;
+        add_audio(&library, &kept);
+        let silent = library.begin(None, start()).unwrap().id;
+        library.recover().unwrap();
+        assert_eq!(library.load(&kept).unwrap().stage, Stage::Recorded);
+        assert!(library.load(&kept).unwrap().ended_at.is_some());
+        assert_eq!(library.load(&silent).unwrap().stage, Stage::Empty);
+    }
+
+    #[test]
+    fn an_empty_transcript_ends_the_meeting() {
+        let (_dir, library) = library();
+        let id = library.begin(None, start()).unwrap().id;
+        assert_eq!(library.save_transcript(&id, " \n").unwrap().stage, Stage::Empty);
+        assert_eq!(library.save_transcript(&id, "hi").unwrap().stage, Stage::Transcribed);
+        assert_eq!(library.transcript(&id).unwrap(), "hi");
+    }
+
+    #[test]
+    fn audio_is_deleted_only_when_old_and_transcribed() {
+        let (_dir, library) = library();
+        let mut ids = Vec::new();
+        for _ in 0..2 {
+            let id = library.begin(None, start()).unwrap().id;
+            add_audio(&library, &id);
+            library.finish(&id, false, start()).unwrap();
+            ids.push(id);
+        }
+        library.save_transcript(&ids[0], "hi").unwrap();
+        let has_audio = |id: &str| library.dir(id).unwrap().join("mic.caf").exists();
+
+        library.purge_audio(7, at("2026-12-29T13:59:59Z")).unwrap();
+        assert!(has_audio(&ids[0]));
+        library.purge_audio(7, at("2026-12-29T14:00:00Z")).unwrap();
+        assert!(!has_audio(&ids[0]) && has_audio(&ids[1]));
+        assert_eq!(library.transcript(&ids[0]).unwrap(), "hi");
+    }
+
+    #[test]
+    fn finished_meetings_are_cleared_once_old() {
+        let (_dir, library) = library();
+        let mut meeting = library.begin(None, start()).unwrap();
+        meeting.stage = Stage::Noted;
+        library.save(&meeting).unwrap();
+        library.purge_audio(7, at("2026-12-28T14:00:00Z")).unwrap();
+        assert_eq!(library.list().unwrap().len(), 1);
+        library.purge_audio(7, at("2026-12-30T14:00:00Z")).unwrap();
+        assert!(library.list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_damaged_meeting_does_not_hide_the_others() {
+        let (_dir, library) = library();
+        let bad = library.begin(None, start()).unwrap().id;
+        std::fs::write(library.dir(&bad).unwrap().join("meeting.json"), "{").unwrap();
+        library.begin(None, start()).unwrap();
+        assert_eq!(library.list().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn ids_cannot_reach_outside_the_library() {
+        let (_dir, library) = library();
+        for id in ["", ".", "..", "../x", "/etc", "a/b", "a/", ".hidden"] {
+            assert!(library.dir(id).is_err(), "{id}");
+        }
+    }
+
+    #[test]
+    fn discarding_removes_a_recording_but_never_finished_notes() {
+        let (_dir, library) = library();
+        let mut meeting = library.begin(None, start()).unwrap();
+        meeting.stage = Stage::Noted;
+        library.save(&meeting).unwrap();
+        assert!(library.discard(&meeting.id).is_err());
+        meeting.stage = Stage::Recording;
+        library.save(&meeting).unwrap();
+        library.discard(&meeting.id).unwrap();
+        assert!(library.list().unwrap().is_empty());
+    }
+}

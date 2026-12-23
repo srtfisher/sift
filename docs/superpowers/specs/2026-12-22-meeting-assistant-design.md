@@ -4,7 +4,7 @@
 
 A personal, Granola-like meeting assistant that runs on the owner's Mac. It notices a call, offers to record it, transcribes on-device, has Claude write the notes, and saves them as Markdown files. It should feel delightful: one friendly panel at the right moment, and finished notes waiting afterward.
 
-**Goals:** never miss the offer to record; notes that put the owner's action items first, then decisions; low idle cost; nothing lost if a step fails.
+**Goals:** invisible until it is useful, then well designed and a pleasure to use; never miss the offer to record; notes that put the owner's action items first, then decisions; low idle cost; nothing lost if a step fails.
 
 **Non-goals:** live transcript, rich-text editing, meeting bots, publishing to Claude Docs or anywhere else (dropped by the owner for now), sync, multiple users, Intel Macs, App Store distribution.
 
@@ -52,7 +52,8 @@ Core Audio reports, per process, whether it is using input and output. Polled ev
 - **Apps:** Zoom (`us.zoom.`), Slack (`com.tinyspeck.slackmacgap`), Teams (`com.microsoft.teams`), FaceTime (`com.apple.FaceTime`), matched by bundle ID prefix.
 - **Browsers:** Chrome, Safari, Arc, Edge, Brave count only when a tab is on a known meeting URL, so voice search does not trigger it. Tabs are read by AppleScript, only while that browser is using the mic. If the owner denies that permission, the browser is not treated as a meeting and the menu says why.
 - **Start:** mic in use for 3 seconds.
-- **End:** the app has used neither mic nor speaker for 15 seconds, or, for a browser, the meeting tab has been closed that long.
+- **End:** the app has used neither mic nor speaker for 15 seconds, or, for a browser, the meeting tab has been closed that long. A browser call also ends when its mic has been idle for 10 minutes, so a call tab left open with music playing does not record forever.
+- Joining a browser call with the mic off does not prompt until the mic is turned on.
 - Declining or stopping suppresses that call until it ends.
 - A manual recording ends only when stopped by hand.
 
@@ -72,17 +73,17 @@ It respects Reduce Motion.
 **Open notes** opens the notes in Sift, with **Show in Finder**. One window, two ways to change the text:
 
 - **Type in it.** The notes are plain Markdown, saved to disk as the owner types.
-- **Ask Claude.** A field at the bottom takes an instruction, such as "shorter, and move the budget item to Priya". Claude gets the transcript, the current text including hand edits, and the instruction, and is told to change only what was asked. The editor is read-only while Claude works. The result replaces the text, and Undo restores the version before it.
+- **Ask Claude.** A field at the bottom takes an instruction, such as "shorter, and move the budget item to Priya". Claude gets the transcript, the current text including hand edits, and the instruction, and is told to change only what was asked. The editor is read-only while Claude works. The result replaces the text, and Undo restores the version before it, as long as nothing was typed since.
 
 After the first version, `Notes.md` is the source of truth and is never regenerated. Each Claude revision first saves the previous text in the meeting's data folder.
 
-The file may also be edited in another app. Sift reloads it when it changes on disk, and never saves over a version it has not read: if both sides changed, Sift's text is saved beside it as `Notes (Sift copy).md`.
+The file may also be edited in another app. Sift reloads it when it changes on disk, and never saves over a version it has not read: if both sides changed, Sift's text is saved beside it as a dated `Notes (Sift copy …).md`, and Sift says so.
 
 ### Past meetings
 
 The same window has a sidebar of past meetings, newest first and grouped by day, with a search field that matches titles, notes and transcripts. Selecting one shows its notes, editable as above, and its transcript, read-only. It also opens from the menu bar and `sift://library`.
 
-The list is read from the notes folder, not a database. `Notes.md` starts with front matter (`id`, `title`, `date`, `app`, `attendees`), so a folder can be renamed, moved within the notes folder, or restored from a backup and still work. A meeting whose audio or state is gone can still be read, edited and revised. A folder without valid front matter is listed by its name. Deleting a folder in Finder removes it from the list.
+The list is read from the notes folder, not a database. `Notes.md` starts with front matter (`id`, `title`, `date`, `app`, `attendees`), so a folder can be renamed or restored from a backup and still work. A meeting whose audio or state is gone can still be read, edited and revised. A folder without valid front matter is listed by its name. Deleting a folder in Finder removes it from the list. Sift never rewrites the front matter, so keys added by other apps survive. Recordings still waiting for a transcript or notes appear at the top with **Try again**.
 
 ### Recording
 
@@ -94,7 +95,7 @@ Mic through `AVAudioEngine`; call audio through a global Core Audio process tap 
 
 1. Transcribe both tracks with `SpeechAnalyzer`, with word times.
 2. Split the call track into speakers with FluidAudio. If that fails, use one speaker, "Them".
-3. Drop mic utterances that repeat what the call track said at the same time (speakers picked up by the mic).
+3. If the call was ever played through speakers, drop mic utterances that repeat what the call track said at the same time. Mark the rest that overlap call speech as "may be echo"; Claude is told not to base the owner's action items on those alone. Audio echo cancellation can be added later, since the audio is kept for 7 days.
 4. Look up the calendar event overlapping the start. Failure falls back to a title like "Zoom call".
 5. Claude writes the notes as schema-checked JSON. No tools, no owner settings loaded.
 6. Write `Notes.md` and `Transcript.md`.
@@ -104,6 +105,10 @@ Mic through `AVAudioEngine`; call audio through a global Core Audio process tap 
 **Files:** each meeting gets a folder in `~/Sift/`, named like `2026-12-22 1400 Weekly sync`, holding `Notes.md` and `Transcript.md`. The location is configurable. Audio and state live in `~/Library/Application Support/Sift/meetings/<id>/`, so audio is not synced if the owner points the notes at iCloud or Obsidian. Audio is deleted 7 days after transcription; transcripts and notes are kept.
 
 **Security:** a transcript is untrusted text, so writing and revising notes run with no tools. The calendar lookup is given one read-only tool and never sees the transcript.
+
+## Permissions and first run
+
+Signed with the owner's Apple Development certificate, so macOS remembers permissions across rebuilds. First run asks for the microphone, system audio and launch at login, each with its reason, and downloads the speech and speaker models so the first meeting is not delayed. Browser access is asked for by macOS the first time a browser uses the mic. Without the system audio permission macOS delivers silence and no error, so Sift warns when the call track stays silent while an app is playing sound.
 
 ## Raycast
 

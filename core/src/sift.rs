@@ -1,0 +1,340 @@
+//! Everything the app calls.
+
+use crate::archive::{Archive, ArchivedMeeting, MeetingText, NewMeeting, Saved};
+use crate::calendar;
+use crate::claude::Claude;
+use crate::config::Config;
+use crate::detector::{AudioProcess, BrowserTabs, Detector, DetectorEvent};
+use crate::error::{Error, PathContext, Result};
+use crate::library::{Library, Meeting, Stage};
+use crate::notes;
+use crate::revise::{self, Versions};
+use crate::transcript::{self, Turn, Word};
+use jiff::Timestamp;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const CLAUDE_TIMEOUT: Duration = Duration::from_secs(600);
+
+#[derive(uniffi::Object)]
+pub struct Sift {
+    config: Config,
+    owner: String,
+    clock: Instant,
+    detector: Mutex<Detector>,
+    processing: Mutex<()>,
+    library: Library,
+    archive: Archive,
+    versions: Versions,
+    claude: Claude,
+}
+
+/// A recording and how far it has come on its way to being notes.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Recording {
+    pub id: String,
+    pub app: Option<String>,
+    pub title: Option<String>,
+    pub started_at: i64,
+    pub stage: Stage,
+    pub mic_path: String,
+    pub call_path: String,
+    pub folder: Option<String>,
+}
+
+#[uniffi::export]
+impl Sift {
+    #[uniffi::constructor]
+    pub fn new(data_dir: String, owner_name: String) -> Result<Arc<Self>> {
+        let data_dir = Path::new(&data_dir);
+        std::fs::create_dir_all(data_dir).at("create", data_dir)?;
+        let config = Config::load(&data_dir.join("config.toml"))?;
+        Ok(Arc::new(Self {
+            owner: config.owner_name.clone().unwrap_or(owner_name),
+            clock: Instant::now(),
+            detector: Mutex::default(),
+            processing: Mutex::default(),
+            library: Library::open(data_dir)?,
+            archive: Archive::new(&config.notes_dir),
+            versions: Versions::new(data_dir),
+            claude: Claude::new(config.claude_path.clone(), data_dir, CLAUDE_TIMEOUT),
+            config,
+        }))
+    }
+
+    pub fn notes_dir(&self) -> String {
+        self.config.notes_dir.to_string_lossy().into_owned()
+    }
+
+    pub fn browsers_to_check(&self, processes: Vec<AudioProcess>) -> Vec<String> {
+        self.detector.lock().unwrap().browsers_to_check(&processes)
+    }
+
+    pub fn observe(
+        &self,
+        processes: Vec<AudioProcess>,
+        tabs: Vec<BrowserTabs>,
+    ) -> Vec<DetectorEvent> {
+        let now = self.clock.elapsed().as_millis() as u64;
+        self.detector.lock().unwrap().observe(&processes, &tabs, now)
+    }
+
+    /// Recovers interrupted recordings and deletes old audio. Call once, at launch.
+    pub fn tidy(&self) -> Result<()> {
+        self.library.recover()?;
+        self.library.purge_audio(self.config.audio_retention_days, Timestamp::now())
+    }
+
+    pub fn begin(&self, app: Option<String>) -> Result<Recording> {
+        self.recording(self.library.begin(app, Timestamp::now())?)
+    }
+
+    pub fn finish(&self, id: String, on_speakers: bool) -> Result<Recording> {
+        self.recording(self.library.finish(&id, on_speakers, Timestamp::now())?)
+    }
+
+    pub fn discard(&self, id: String) -> Result<()> {
+        self.library.discard(&id)
+    }
+
+    /// Recordings that do not have notes yet, oldest first.
+    pub fn unfinished(&self) -> Result<Vec<Recording>> {
+        let meetings = self.library.list()?.into_iter();
+        meetings
+            .filter(|m| matches!(m.stage, Stage::Recorded | Stage::Transcribed))
+            .map(|m| self.recording(m))
+            .collect()
+    }
+
+    pub fn save_transcript(
+        &self,
+        id: String,
+        mic: Vec<Word>,
+        call: Vec<Word>,
+        turns: Vec<Turn>,
+    ) -> Result<Recording> {
+        let on_speakers = self.library.load(&id)?.on_speakers;
+        let utterances = transcript::build(&self.owner, &mic, &call, &turns, on_speakers);
+        self.recording(self.library.save_transcript(&id, &transcript::render(&utterances))?)
+    }
+
+    /// Has Claude write the notes for a transcribed recording. Safe to repeat after a failure.
+    pub fn write_notes(&self, id: String) -> Result<Recording> {
+        let _one_at_a_time = self.processing.lock().unwrap();
+        let mut meeting = self.library.load(&id)?;
+        match meeting.stage {
+            Stage::Transcribed => {}
+            Stage::Noted | Stage::Empty => return self.recording(meeting),
+            Stage::Recording | Stage::Recorded => {
+                return Err(Error::Meeting("This recording has no transcript yet.".into()));
+            }
+        }
+        meeting.folder = self.archive.find(&id)?;
+        if meeting.folder.is_none() {
+            self.look_up_event(&mut meeting)?;
+            let transcript = self.library.transcript(&id)?;
+            let notes = notes::write(
+                &self.claude,
+                &self.config.notes_model,
+                &self.owner,
+                &meeting,
+                &transcript,
+            )?;
+            let title = meeting.title.get_or_insert_with(|| notes.title.trim().to_owned());
+            meeting.folder = Some(self.archive.create(&NewMeeting {
+                id: &id,
+                title,
+                started_at: meeting.started_at,
+                app: meeting.app.as_deref(),
+                attendees: &meeting.attendees,
+                notes: &notes.markdown(),
+                transcript: &notes.name_speakers(&transcript),
+            })?);
+        }
+        meeting.stage = Stage::Noted;
+        self.library.save(&meeting)?;
+        self.recording(meeting)
+    }
+
+    pub fn search(&self, query: String) -> Result<Vec<ArchivedMeeting>> {
+        self.archive.search(&query)
+    }
+
+    pub fn read(&self, folder: String) -> Result<MeetingText> {
+        self.archive.read(&folder)
+    }
+
+    pub fn save(&self, folder: String, notes: String, based_on: String) -> Result<Saved> {
+        self.archive.write(&folder, &notes, &based_on)
+    }
+
+    pub fn revise(&self, folder: String, instruction: String) -> Result<MeetingText> {
+        revise::revise(
+            &self.claude,
+            &self.config.notes_model,
+            &self.archive,
+            &self.versions,
+            &folder,
+            &instruction,
+        )?;
+        self.archive.read(&folder)
+    }
+
+    pub fn can_undo(&self, folder: String) -> bool {
+        revise::can_undo(&self.archive, &self.versions, &folder).unwrap_or(false)
+    }
+
+    pub fn undo(&self, folder: String) -> Result<MeetingText> {
+        revise::undo(&self.archive, &self.versions, &folder)?;
+        self.archive.read(&folder)
+    }
+
+    /// Stops any request to Claude that is still running.
+    pub fn cancel(&self) {
+        self.claude.cancel();
+    }
+}
+
+impl Sift {
+    /// A title and attendees are welcome extras, so failing to find them is not an error.
+    fn look_up_event(&self, meeting: &mut Meeting) -> Result<()> {
+        if !self.config.use_calendar || meeting.title.is_some() {
+            return Ok(());
+        }
+        if let Ok(Some(event)) = calendar::find_event(&self.claude, meeting.started_at) {
+            meeting.title = Some(event.title.trim().to_owned());
+            meeting.attendees = event.attendees;
+            self.library.save(meeting)?;
+        }
+        Ok(())
+    }
+
+    fn recording(&self, meeting: Meeting) -> Result<Recording> {
+        let dir = self.library.dir(&meeting.id)?;
+        let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        Ok(Recording {
+            mic_path: path("mic.caf"),
+            call_path: path("call.caf"),
+            id: meeting.id,
+            app: meeting.app,
+            title: meeting.title,
+            started_at: meeting.started_at.as_millisecond(),
+            stage: meeting.stage,
+            folder: meeting.folder,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::claude::tests::{fake, runs};
+    use crate::notes::tests::sample;
+    use serde_json::json;
+
+    /// `calendar` and `notes` are shell commands run in place of Claude's two answers.
+    fn sift(dir: &Path, calendar: &str, notes: &str) -> Arc<Sift> {
+        let reply = json!({ "structured_output": sample() });
+        std::fs::write(dir.join("notes.json"), reply.to_string()).unwrap();
+        fake(dir, &format!("if grep -q list_events args; then {calendar}; else {notes}; fi"));
+        let config = format!(
+            "notes_dir = \"{0}/Notes\"\nclaude_path = \"{0}/claude\"\nowner_name = \"Sean\"",
+            dir.display()
+        );
+        std::fs::write(dir.join("config.toml"), config).unwrap();
+        Sift::new(dir.to_string_lossy().into_owned(), "Someone".into()).unwrap()
+    }
+
+    fn transcribed(sift: &Sift) -> String {
+        let id = sift.begin(Some("Zoom".into())).unwrap().id;
+        sift.finish(id.clone(), false).unwrap();
+        let word = |text: &str, start| Word { text: text.into(), start, end: start + 0.5 };
+        let turns = [("a", 0.0), ("b", 5.0)].map(|(s, start)| Turn {
+            speaker: s.into(),
+            start,
+            end: start + 1.0,
+        });
+        let saved = sift.save_transcript(
+            id.clone(),
+            vec![word("hello", 2.0)],
+            vec![word("hi", 0.0), word("hey", 5.0)],
+            turns.to_vec(),
+        );
+        assert_eq!(saved.unwrap().stage, Stage::Transcribed);
+        id
+    }
+
+    #[test]
+    fn a_recording_becomes_notes_in_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let event = r#"echo '{"structured_output":{"found":true,"title":"Weekly sync","attendees":["Priya"]}}'"#;
+        let sift = sift(dir.path(), event, "cat notes.json");
+        let id = transcribed(&sift);
+        let done = sift.write_notes(id.clone()).unwrap();
+        assert_eq!(done.stage, Stage::Noted);
+        assert!(sift.unfinished().unwrap().is_empty());
+
+        let found = sift.search(String::new()).unwrap();
+        assert_eq!((found[0].title.as_str(), found[0].attendees.len()), ("Weekly sync", 1));
+        assert_eq!(done.folder.as_deref(), Some(found[0].folder.as_str()));
+        let text = sift.read(found[0].folder.clone()).unwrap();
+        assert!(text.notes.starts_with("The launch moves to Friday."));
+        let transcript = text.transcript.unwrap();
+        assert!(transcript.contains("**Priya** 0:00\nhi") && transcript.contains("**Sean** 0:02"));
+
+        sift.write_notes(id).unwrap();
+        assert_eq!(runs(dir.path()), 2);
+    }
+
+    #[test]
+    fn a_calendar_failure_does_not_stop_the_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let sift = sift(dir.path(), "exit 1", "cat notes.json");
+        sift.write_notes(transcribed(&sift)).unwrap();
+        assert_eq!(sift.search(String::new()).unwrap()[0].title, "Website launch");
+    }
+
+    #[test]
+    fn a_failed_meeting_waits_and_can_be_retried() {
+        let dir = tempfile::tempdir().unwrap();
+        let sift = sift(dir.path(), "exit 1", "test -e online && cat notes.json");
+        let id = transcribed(&sift);
+        assert!(sift.write_notes(id.clone()).is_err());
+        assert_eq!(sift.unfinished().unwrap().len(), 1);
+        assert!(sift.search(String::new()).unwrap().is_empty());
+        std::fs::write(dir.path().join("online"), "").unwrap();
+        assert_eq!(sift.write_notes(id).unwrap().stage, Stage::Noted);
+    }
+
+    #[test]
+    fn a_crash_after_writing_files_does_not_repeat_or_overwrite_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let sift = sift(dir.path(), "exit 1", "cat notes.json");
+        let id = transcribed(&sift);
+        let folder = sift.write_notes(id.clone()).unwrap().folder.unwrap();
+        let text = sift.read(folder.clone()).unwrap();
+        sift.save(folder.clone(), "my edits".into(), text.revision).unwrap();
+
+        let mut meeting = sift.library.load(&id).unwrap();
+        meeting.stage = Stage::Transcribed;
+        meeting.folder = None;
+        sift.library.save(&meeting).unwrap();
+        let before = runs(dir.path());
+        assert_eq!(sift.write_notes(id).unwrap().folder, Some(folder.clone()));
+        assert_eq!(runs(dir.path()), before);
+        assert_eq!(sift.read(folder).unwrap().notes, "my edits");
+    }
+
+    #[test]
+    fn a_recording_without_a_transcript_cannot_have_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let sift = sift(dir.path(), "exit 1", "exit 1");
+        let id = sift.begin(None).unwrap().id;
+        assert!(sift.write_notes(id.clone()).is_err());
+        let empty = sift.save_transcript(id.clone(), vec![], vec![], vec![]).unwrap();
+        assert_eq!(empty.stage, Stage::Empty);
+        assert_eq!(sift.write_notes(id).unwrap().stage, Stage::Empty);
+        assert_eq!(runs(dir.path()), 0);
+    }
+}
