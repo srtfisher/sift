@@ -106,7 +106,7 @@ struct WritingView: View {
                 ProgressView().controlSize(.large).padding(.bottom, 6)
                 Text("Writing your notes")
             } description: {
-                Text("They'll open here in a minute or two.")
+                Text("They'll open here in a few minutes.")
             }
         } else if !model.isOnline {
             ContentUnavailableView(

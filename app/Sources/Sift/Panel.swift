@@ -160,7 +160,7 @@ extension PanelContent {
         switch self {
         case .ask: "Want Sift to take notes?"
         case .recording: "Your notes come after the call. Jot down anything you want in them."
-        case .writing: "They'll be ready in a minute or two."
+        case .writing: "They'll be ready in a few minutes."
         case .ready: "Your notes are ready."
         case .nothingSaid: "Nobody said anything Sift could hear."
         case .offline: "The call is saved. Your notes will come when you're back online."
