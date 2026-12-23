@@ -8,7 +8,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The [Release workflow](../.github/workflows/release.yml) builds Sift, sets the app's version from the tag, and attaches `Sift.dmg` to a GitHub release. To get a build without a release, run the workflow by hand from the Actions tab and download its artifact.
+The [Release workflow](../.github/workflows/release.yml) builds Sift, sets the app's version from the tag, and attaches `Sift.dmg` to a GitHub release. If the build is signed, it also updates the Homebrew cask. To get a build without a release, run the workflow by hand from the Actions tab and download its artifact.
 
 ## Set up signing, once
 
@@ -34,10 +34,11 @@ macOS only opens a downloaded app without blocking it if it is signed with a Dev
 ## Before the first release
 
 1. Add a license. Without one, nobody else has permission to use or change the code.
-2. Make the repository public. Until then, only people with access to it can download releases.
+2. Make this repository and [homebrew-sift](https://github.com/srtfisher/homebrew-sift) public. Until then, the download and Homebrew only work for people with access.
 3. Push the tag, then download `Sift.dmg` from the release on a Mac that has never run Sift, and go through setup.
-4. Replace the build steps in the README's Install section with a link to `https://github.com/srtfisher/sift/releases/latest/download/Sift.dmg`. That link skips pre-releases, so it only works for a signed release.
+4. Run `brew install --cask srtfisher/sift/sift` to check the cask.
+5. Publish the website. Its download link skips pre-releases, so it only works once there is a signed release.
 
 ## Homebrew
 
-Once there is a signed public release, a cask can point at `https://github.com/srtfisher/sift/releases/download/v#{version}/Sift.dmg`.
+The cask lives in [homebrew-sift](https://github.com/srtfisher/homebrew-sift). The Release workflow sets its version and checksum, and pushes with a deploy key stored in the `HOMEBREW_TAP_DEPLOY_KEY` secret.

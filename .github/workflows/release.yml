@@ -102,6 +102,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -116,3 +117,36 @@ jobs:
             options+=(--prerelease --notes "This build isn't notarized by Apple, so macOS blocks it the first time. Try to open Sift, then go to System Settings → Privacy & Security and choose **Open Anyway**.")
           fi
           gh release create "$GITHUB_REF_NAME" Sift.dmg --title "Sift ${GITHUB_REF_NAME#v}" "${options[@]}"
+
+  homebrew:
+    needs: [build, publish]
+    if: needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - run: gh run download "$GITHUB_RUN_ID" --name Sift
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - name: Update the Homebrew tap
+        env:
+          # github.token can't push to another repository.
+          TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          checksum=$(sha256sum Sift.dmg | cut -d' ' -f1)
+          key=$RUNNER_TEMP/tap_key
+          (umask 077; printf '%s\n' "$TAP_DEPLOY_KEY" > "$key")
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          git clone --depth 1 git@github.com:srtfisher/homebrew-sift.git tap
+          cd tap
+          sed -i -E "s/^  version \".*\"/  version \"$version\"/; s/^  sha256 \".*\"/  sha256 \"$checksum\"/" Casks/sift.rb
+          grep -qF "version \"$version\"" Casks/sift.rb
+          grep -qF "sha256 \"$checksum\"" Casks/sift.rb
+          if git diff --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "sift $version"
+          git push
