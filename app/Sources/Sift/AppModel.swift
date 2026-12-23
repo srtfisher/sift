@@ -378,7 +378,9 @@ final class AppModel {
     func expectActivation() { expectsActivationUntil = .now + 1 }
 
     func becameActive() {
-        setup.refresh()
+        if ["setup", "settings"].compactMap({ windows[$0] }).contains(where: isOpen) {
+            setup.refresh()
+        }
         Task {
             // A link that activated Sift can arrive just after the activation.
             try? await Task.sleep(for: .seconds(0.2))
