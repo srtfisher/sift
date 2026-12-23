@@ -40,6 +40,7 @@ Rust `sift-core`, exposed through UniFFI as an xcframework:
 - **claude**: runs the CLI with a timeout and parses its output.
 - **notes**: prompt, JSON schema, Markdown rendering.
 - **calendar**: finds the matching event for title and attendees. Best effort.
+- **archive**: lists, reads and searches past meetings in the notes folder.
 - **revise**: applies the owner's instruction to the current notes.
 
 Swift `SiftKit`: `ProcessMonitor`, `MicRecorder`, `SystemRecorder`, `TrackWriter`, `Transcriber`, `Diarizer`. Swift `Sift`: menu bar item, floating panel, notes window, URL handling, coordinator.
@@ -77,6 +78,12 @@ After the first version, `Notes.md` is the source of truth and is never regenera
 
 The file may also be edited in another app. Sift reloads it when it changes on disk, and never saves over a version it has not read: if both sides changed, Sift's text is saved beside it as `Notes (Sift copy).md`.
 
+### Past meetings
+
+The same window has a sidebar of past meetings, newest first and grouped by day, with a search field that matches titles, notes and transcripts. Selecting one shows its notes, editable as above, and its transcript, read-only. It also opens from the menu bar and `sift://library`.
+
+The list is read from the notes folder, not a database. `Notes.md` starts with front matter (`id`, `title`, `date`, `app`, `attendees`), so a folder can be renamed, moved within the notes folder, or restored from a backup and still work. A meeting whose audio or state is gone can still be read, edited and revised. A folder without valid front matter is listed by its name. Deleting a folder in Finder removes it from the list.
+
 ### Recording
 
 Mic through `AVAudioEngine`; call audio through a global Core Audio process tap that excludes Sift. A global tap survives browsers and Slack replacing helper processes mid-call; the cost is that music played during a call is captured too. Each track is a 16 kHz mono 16-bit CAF, which stays readable after a crash. Buffers are placed by host time, with silence filling gaps, so the two tracks stay aligned across device changes. Both recorders restart when the default device changes.
@@ -100,7 +107,7 @@ Mic through `AVAudioEngine`; call audio through a global Core Audio process tap 
 
 ## Raycast
 
-Script commands open `sift://start`, `sift://stop`, `sift://toggle`. Any other URL is ignored.
+Script commands open `sift://start`, `sift://stop`, `sift://toggle`, `sift://library`. Any other URL is ignored.
 
 ## Left to the builder
 

@@ -54,9 +54,16 @@ Produces `Library::{read_notes, write_notes}`, `revise(meeting_id, instruction) 
 - [ ] Tests: hand edits reach the revision prompt; previous text saved before replacing; undo restores it; failed or empty revision leaves the notes untouched; a file changed on disk since it was read is not overwritten and Sift's text is kept as a copy; a deleted or moved notes folder gives a clear error.
 - [ ] Implement, test, commit.
 
+## Task 3c: Archive (`core/src/archive.rs`)
+
+Produces `Archive::{list() -> Vec<ArchivedMeeting>, search(query) -> Vec<ArchivedMeeting>, read(folder) -> MeetingText { notes, transcript }}`; `ArchivedMeeting { folder, id: Option, title, date, app, attendees, snippet: Option }`. Task 3b's `read_notes`, `write_notes` and `revise` take the folder, so they work when the state is gone.
+
+- [ ] Tests: newest first; renamed folder still found; missing or broken front matter falls back to the folder name; notes without a transcript and the reverse; search ignores case and matches notes and transcripts; non-UTF-8 and unrelated files do not break the list; editing keeps the front matter; a folder outside the notes folder is rejected; 1,000 meetings list and search in under a second.
+- [ ] Implement, test, commit.
+
 ## Task 4: UniFFI API and xcframework (`core/src/lib.rs`, `scripts/build-core.sh`)
 
-Produces the `Sift` object: `new(data_dir, owner_name)`, `observe`, `suppress`, `begin`, `finish`, `discard`, `save_transcript`, `process`, `read_notes`, `write_notes`, `revise`, `undo_revision`, `list`, `pending`, `purge_audio`.
+Produces the `Sift` object: `new(data_dir, owner_name)`, `observe`, `suppress`, `begin`, `finish`, `discard`, `save_transcript`, `process`, `read_notes`, `write_notes`, `revise`, `undo_revision`, `archive`, `search`, `list`, `pending`, `purge_audio`.
 
 - [ ] Test: full `process` run with the fake CLI, including resume from `Transcribed`, and never rewriting existing notes.
 - [ ] Build script, `swift build` links, commit.
@@ -74,6 +81,7 @@ Produces the `Sift` object: `new(data_dir, owner_name)`, `observe`, `suppress`, 
 ## Task 7: App, panel, Raycast, packaging, CI
 
 - [ ] URL parsing test; panel states rendered to images and checked by eye.
-- [ ] Notes window: Markdown editor, instruction field, Undo, **Show in Finder**, reload when the file changes on disk. Pending edits are saved on close and quit.
+- [ ] Library window: sidebar grouped by day, search, notes and transcript tabs, refresh when the folder changes.
+- [ ] Notes editing in that window: Markdown editor, instruction field, Undo, **Show in Finder**, reload when the file changes on disk. Pending edits are saved on close and quit.
 - [ ] Coordinator, panel, menu, `scripts/build-app.sh` (bundle, Info.plist, signing), `raycast/`, README, CI (Rust on Ubuntu, app on macOS 26).
 - [ ] Real run: `say` audio through transcription, and real Claude notes, ending in Markdown files. Commit.
