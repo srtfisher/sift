@@ -21,6 +21,7 @@ if [ -n "${SIFT_BUILD:-}" ]; then
     plutil -replace CFBundleVersion -string "$SIFT_BUILD" "$app/Contents/Info.plist"
 fi
 cp app/Resources/AppIcon.icns "$app/Contents/Resources/"
+cp -R raycast "$app/Contents/Resources/"
 find "$products" -maxdepth 1 -name '*.bundle' -exec cp -R {} "$app/Contents/Resources/" \;
 
 # A stable identity lets macOS remember Sift's permissions from one build to the next.

@@ -39,7 +39,7 @@ No bot joins the call, and the audio never leaves your Mac.
 - **Ask about them in Claude.** Claude Code and Claude Desktop can search and read your meetings while you work on something else. See [Use your meetings in Claude](#use-your-meetings-in-claude).
 - **Delete them.** Meetings go to the Trash, with Undo. **Delete Immediately** is in the right-click menu. Both also remove the recording.
 - **Use the keyboard.** ⌘F searches, ⌘K asks Claude to change the notes, ⇧⌘A asks your meetings, and ⇧⌘R starts or stops recording. The rest are in the **Meeting** menu.
-- **Run Sift from Raycast.** Add the `raycast` folder under Settings → Extensions → Script Commands.
+- **Run Sift from Raycast.** Start and stop Sift, or open your notes, without leaving the keyboard. Setup offers to add the commands if you have Raycast 2, and so does Settings.
 
 ### Ask your meetings
 
@@ -150,7 +150,7 @@ claude_path = ""   # empty to find it automatically
 | `core/` | Rust: noticing calls, transcripts, notes, search and files |
 | `app/` | Swift: recording, speech and the windows |
 | `mcp/` | Rust: the read-only MCP server |
-| `raycast/` | Raycast commands, which open `sift://` links |
+| `raycast/` | The Raycast extension, whose commands open `sift://` links |
 | `site/` | The website: plain HTML, CSS and JavaScript, with no build step |
 | `docs/` | The design and the reasons behind it |
 

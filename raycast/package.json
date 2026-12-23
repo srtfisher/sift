@@ -1,0 +1,42 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "sift",
+  "title": "Sift",
+  "description": "Take notes on a call, and open the ones you have",
+  "icon": "icon.png",
+  "author": "srtfisher",
+  "categories": ["Productivity"],
+  "platforms": ["macOS"],
+  "commands": [
+    {
+      "name": "toggle",
+      "title": "Start or Stop Sift",
+      "description": "Start taking notes, or stop and write them up",
+      "mode": "no-view"
+    },
+    {
+      "name": "start",
+      "title": "Start Sift",
+      "description": "Start taking notes",
+      "mode": "no-view"
+    },
+    {
+      "name": "stop",
+      "title": "Stop Sift",
+      "description": "Stop and write the notes",
+      "mode": "no-view"
+    },
+    {
+      "name": "notepad",
+      "title": "Open Sift Notepad",
+      "description": "Take notes on the call being recorded",
+      "mode": "no-view"
+    },
+    {
+      "name": "library",
+      "title": "Open Sift Notes",
+      "description": "Browse past meetings",
+      "mode": "no-view"
+    }
+  ]
+}

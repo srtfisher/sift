@@ -15,6 +15,9 @@ struct SetupServices {
     var hasClaudeDesktop: () -> Bool
     var isConnected: (ClaudeApp) async throws -> Bool
     var connect: (ClaudeApp) async throws -> Void
+    var hasRaycast: () -> Bool
+    var isInRaycast: () -> Bool
+    var addToRaycast: () async throws -> Void
     var browsers: () -> [Browser]
     var browserAccess: (_ id: String, _ asking: Bool) async -> Permissions.BrowserAccess
     var openPrivacySettings: (String) -> Void
@@ -31,7 +34,7 @@ struct Browser: Identifiable, Equatable {
 @Observable
 final class SetupModel {
     enum Step: String, CaseIterable {
-        case welcome, microphone, callAudio, speech, claude, browsers, notesFolder, askClaude, login, finish
+        case welcome, microphone, callAudio, speech, claude, browsers, notesFolder, askClaude, raycast, login, finish
     }
 
     enum Status: Equatable { case todo, working, done, blocked, failed(String) }
@@ -42,7 +45,7 @@ final class SetupModel {
 
     enum Action: Equatable {
         case advance, allowMicrophone, openMicrophoneSettings, testCallAudio, openCallAudioSettings
-        case downloadSpeech, installClaude, signIn, checkClaude, connectApps, wait
+        case downloadSpeech, installClaude, signIn, checkClaude, connectApps, addToRaycast, wait
     }
 
     private(set) var step: Step
@@ -54,6 +57,8 @@ final class SetupModel {
     /// Which apps can read past meetings.
     private(set) var connections: [ClaudeApp: Status] = [:]
     private(set) var hasClaudeDesktop = false
+    private(set) var hasRaycast = false
+    private(set) var raycast = Status.todo
     private(set) var browsers: [Browser] = []
     var opensAtLogin = true
 
@@ -70,9 +75,14 @@ final class SetupModel {
         // Turning on a permission can make macOS quit and reopen Sift partway through.
         step = defaults.string(forKey: "setupStep").flatMap(Step.init) ?? .welcome
         if defaults.bool(forKey: "hasHeardCallAudio") { callAudio = .done }
+        checkRaycast()
     }
 
     // MARK: Moving between steps
+
+    var steps: [Step] {
+        Step.allCases.filter { $0 != .raycast || hasRaycast || step == .raycast }
+    }
 
     var action: Action {
         switch step {
@@ -106,6 +116,12 @@ final class SetupModel {
             } else {
                 apps.isEmpty || isFullyConnected ? .advance : .connectApps
             }
+        case .raycast:
+            switch raycast {
+            case .done: .advance
+            case .working: .wait
+            case .todo, .blocked, .failed: hasRaycast ? .addToRaycast : .advance
+            }
         case .welcome, .browsers, .notesFolder, .login, .finish: .advance
         }
     }
@@ -124,18 +140,19 @@ final class SetupModel {
         case .signIn: signIn()
         case .checkClaude: checkClaude()
         case .connectApps: for app in apps where connections[app] != .done { connect(app) }
+        case .addToRaycast: addToRaycast()
         case .wait: break
         }
     }
 
     func advance() {
-        let next = Step.allCases.firstIndex(of: step)! + 1
-        show(returnsToFinish ? .finish : Step.allCases.dropFirst(next).first ?? .finish)
+        let next = steps.firstIndex(of: step)! + 1
+        show(returnsToFinish ? .finish : steps.dropFirst(next).first ?? .finish)
     }
 
     func goBack() {
-        let index = Step.allCases.firstIndex(of: step)!
-        if index > 0 { show(Step.allCases[index - 1]) }
+        let index = steps.firstIndex(of: step)!
+        if index > 0 { show(steps[index - 1]) }
     }
 
     /// Opens one step to put something right, and then returns to the end.
@@ -183,9 +200,9 @@ final class SetupModel {
         if ![.installing, .signingIn].contains(claude) { checkClaude() }
         hasClaudeDesktop = services.hasClaudeDesktop()
         for app in ClaudeApp.all where connections[app] != .working { checkConnection(app) }
+        checkRaycast()
         refreshBrowsers()
         // Returns at once when the model is already here, so this also serves as the check.
-        let steps = Step.allCases
         if speech == .todo && steps.firstIndex(of: step)! >= steps.firstIndex(of: .speech)! {
             downloadSpeech()
         }
@@ -303,6 +320,28 @@ final class SetupModel {
         }
     }
 
+    // MARK: Raycast
+
+    private func checkRaycast() {
+        hasRaycast = services.hasRaycast()
+        guard raycast != .working else { return }
+        if services.isInRaycast() {
+            raycast = .done
+        } else if raycast == .done {
+            raycast = .todo
+        }
+    }
+
+    private func addToRaycast() {
+        raycast = .working
+        Task {
+            do {
+                try await services.addToRaycast()
+                raycast = .done
+            } catch { raycast = .failed(error.localizedDescription) }
+        }
+    }
+
     // MARK: Browsers
 
     private func refreshBrowsers() {
@@ -366,6 +405,9 @@ extension SetupServices {
                 guard let server = MeetingAccess.server?.path else { throw MeetingAccess.NotInstalled() }
                 try await offMain { try engine.connect(app: app, server: server) }
             },
+            hasRaycast: { Raycast.isSupported },
+            isInRaycast: { Raycast.hasSift },
+            addToRaycast: { try await Raycast.addSift() },
             browsers: {
                 engine.supportedBrowsers().compactMap { id in
                     NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map {

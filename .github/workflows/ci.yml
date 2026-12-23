@@ -39,7 +39,7 @@ jobs:
             if grep -qvE "$1" <<< "$files"; then echo true; else echo false; fi
           }
           echo "core=$(affects '^(app/|docs/|raycast/|[^/]+\.md$|$)')" >> "$GITHUB_OUTPUT"
-          echo "app=$(affects '^(docs/|raycast/|[^/]+\.md$|$)')" >> "$GITHUB_OUTPUT"
+          echo "app=$(affects '^(docs/|[^/]+\.md$|$)')" >> "$GITHUB_OUTPUT"
 
   core:
     needs: changes

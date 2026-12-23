@@ -58,6 +58,22 @@ struct SettingsView: View {
                     }
                 }
             }
+            if model.setup.hasRaycast {
+                Section("Raycast") {
+                    LabeledContent("Sift's commands") {
+                        if model.setup.raycast == .done {
+                            Label("Added", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                        } else {
+                            Button("Add…") {
+                                model.setup.fix(.raycast)
+                                model.showSetup()
+                            }
+                            .accessibilityLabel("Add Sift to Raycast")
+                        }
+                    }
+                }
+            }
             Section("Claude") {
                 LabeledContent("Status") { claudeStatus }
                 LabeledContent {

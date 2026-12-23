@@ -63,6 +63,7 @@ struct SetupView: View {
         case .browsers: browsers
         case .notesFolder: notesFolder
         case .askClaude: askClaude
+        case .raycast: raycast
         case .login: login
         case .finish: finish
         }
@@ -239,6 +240,21 @@ struct SetupView: View {
         }
     }
 
+    @ViewBuilder private var raycast: some View {
+        switch setup.raycast {
+        case .done:
+            VStack(spacing: 12) {
+                done("Sift is in Raycast")
+                Text("Open Raycast and type “Sift” to try it.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        case .working: waiting("Adding Sift to Raycast…")
+        case .failed(let reason): note(reason)
+        case .todo, .blocked: EmptyView()
+        }
+    }
+
     private var login: some View {
         @Bindable var setup = setup
         return Toggle("Open Sift when I log in", isOn: $setup.opensAtLogin)
@@ -319,7 +335,7 @@ struct SetupView: View {
     }
 
     private var dots: some View {
-        let steps = SetupModel.Step.allCases
+        let steps = setup.steps
         return HStack(spacing: 6) {
             ForEach(steps, id: \.self) { step in
                 Circle()
@@ -371,6 +387,7 @@ extension SetupModel {
         case .browsers: "macwindow"
         case .notesFolder: "folder"
         case .askClaude: "bubble.left.and.text.bubble.right"
+        case .raycast: "command"
         case .login: "power"
         }
     }
@@ -385,6 +402,7 @@ extension SetupModel {
         case .browsers: "Calls in your browser"
         case .notesFolder: "Where your notes live"
         case .askClaude: "Your meetings in Claude"
+        case .raycast: "Sift in Raycast"
         case .login: "Ready when you are"
         case .finish: missing.isEmpty ? "You're all set" : "Almost there"
         }
@@ -408,6 +426,8 @@ extension SetupModel {
             "Each call gets its own folder of plain text files. They're yours to read, move or back up."
         case .askClaude:
             "This one is optional. Ask Claude about past calls while you work, like \"what did we decide about the launch?\""
+        case .raycast:
+            "This one is optional. Start or stop Sift, and open your notes, from Raycast."
         case .login:
             "Sift can only offer to take notes while it's open. It stays out of the way in the menu bar."
         case .finish:
@@ -432,6 +452,7 @@ extension SetupModel {
         case .installClaude: "Install Claude Code"
         case .signIn: "Sign In"
         case .checkClaude: "Check Again"
+        case .addToRaycast: "Add to Raycast"
         case .connectApps:
             apps.count { connections[$0] != .done } > 1 ? "Connect Both" : "Connect"
         case .wait: "Continue"
