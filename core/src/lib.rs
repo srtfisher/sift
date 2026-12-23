@@ -4,6 +4,7 @@ pub mod archive;
 pub mod ask;
 pub mod calendar;
 pub mod claude;
+pub mod claude_desktop;
 pub mod config;
 pub mod detector;
 pub mod engine;

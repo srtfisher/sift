@@ -1,4 +1,5 @@
 import Foundation
+import SiftKit
 import Testing
 
 @testable import Sift
@@ -14,10 +15,10 @@ struct SettingsTests {
     @Test func setupForClaudeWorksWhereverSiftIsInstalled() throws {
         let server = "/Users/al/Al's Apps/Sift.app/Contents/MacOS/sift-mcp"
         #expect(
-            MeetingAccess.claudeCode.setup(server: server)
+            ClaudeApp.code.setup(server: server)
                 == "claude mcp add --scope user sift -- '/Users/al/Al'\\''s Apps/Sift.app/Contents/MacOS/sift-mcp'"
         )
-        let json = Data(MeetingAccess.claudeDesktop.setup(server: server).utf8)
+        let json = Data(ClaudeApp.desktop.setup(server: server).utf8)
         let config = try JSONDecoder().decode([String: [String: [String: String]]].self, from: json)
         #expect(config == ["mcpServers": ["sift": ["command": server]]])
     }

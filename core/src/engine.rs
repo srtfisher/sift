@@ -4,6 +4,7 @@ use crate::archive::{Archive, ArchivedMeeting, MeetingText, NewMeeting, Saved};
 use crate::ask::{self, Exchange};
 use crate::calendar;
 use crate::claude::{Claude, ClaudeStatus};
+use crate::claude_desktop;
 use crate::config::{self, Config};
 use crate::detector::{self, AudioProcess, BrowserTabs, Detector, DetectorEvent};
 use crate::error::{PathContext, Result, SiftError};
@@ -36,6 +37,13 @@ pub struct Engine {
     claude: Claude,
     /// Kept apart so that canceling a sign-in does not stop notes being written.
     claude_setup: Claude,
+}
+
+/// An app that can read past meetings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum ClaudeApp {
+    Code,
+    Desktop,
 }
 
 /// What the owner can change in Settings. Kept in config.toml.
@@ -465,6 +473,22 @@ impl Engine {
         self.claude_setup.sign_in()
     }
 
+    /// Whether an app can read past meetings through the `sift-mcp` at this path.
+    pub fn is_connected(&self, app: ClaudeApp, server: String) -> Result<bool> {
+        match app {
+            ClaudeApp::Code => self.claude_setup.is_connected_to(&server),
+            ClaudeApp::Desktop => claude_desktop::is_connected(&desktop_config(), &server),
+        }
+    }
+
+    /// Lets an app read past meetings. Only call when the owner has just asked for it.
+    pub fn connect(&self, app: ClaudeApp, server: String) -> Result<()> {
+        match app {
+            ClaudeApp::Code => self.claude_setup.connect_to(&server),
+            ClaudeApp::Desktop => claude_desktop::connect(&desktop_config(), &server),
+        }
+    }
+
     /// Stops an install or sign-in that is still running.
     pub fn cancel_claude_setup(&self) {
         self.claude_setup.cancel();
@@ -475,6 +499,10 @@ impl Engine {
         self.claude.cancel();
         self.claude_setup.cancel();
     }
+}
+
+fn desktop_config() -> PathBuf {
+    config::expand_home(Path::new(claude_desktop::CONFIG))
 }
 
 impl Engine {

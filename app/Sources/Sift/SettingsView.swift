@@ -3,7 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var model: AppModel
-    @State private var copied: MeetingAccess?
+    @State private var copied: ClaudeApp?
 
     var body: some View {
         Form {
@@ -75,9 +75,16 @@ struct SettingsView: View {
                 }
                 if let server = MeetingAccess.server {
                     LabeledContent {
-                        Menu("Copy Setup") {
-                            ForEach(MeetingAccess.allCases, id: \.self) { app in
-                                Button("For \(app.name)") {
+                        Menu(model.setup.isFullyConnected ? "Connected" : "Connect") {
+                            if !model.setup.isFullyConnected {
+                                Button("Connect…") {
+                                    model.setup.fix(.askClaude)
+                                    model.showSetup()
+                                }
+                                Divider()
+                            }
+                            ForEach(ClaudeApp.all, id: \.self) { app in
+                                Button("Copy Setup for \(app.name)") {
                                     NSPasteboard.general.clearContents()
                                     NSPasteboard.general.setString(
                                         app.setup(server: server.path), forType: .string)
@@ -86,7 +93,7 @@ struct SettingsView: View {
                             }
                         }
                         .fixedSize()
-                        .accessibilityLabel("Copy setup for using your meetings in Claude")
+                        .accessibilityLabel("Use your meetings in Claude")
                     } label: {
                         Text("Use your meetings in Claude")
                         Text(
@@ -126,33 +133,46 @@ struct SettingsView: View {
     }
 }
 
-/// The apps that can read past meetings through the `sift-mcp` program inside Sift.
-enum MeetingAccess: CaseIterable {
-    case claudeCode, claudeDesktop
+/// The `sift-mcp` program inside Sift, which other apps read past meetings through.
+enum MeetingAccess {
+    struct NotInstalled: LocalizedError {
+        let errorDescription: String? =
+            "Move Sift to your Applications folder, open it from there, and try again."
+    }
 
-    static let server = Bundle.main.url(forAuxiliaryExecutable: "sift-mcp")
+    /// Missing when Sift runs from a disk image or from where macOS puts a fresh download, both of
+    /// which are read-only and go away.
+    static let server: URL? = {
+        let url = Bundle.main.url(forAuxiliaryExecutable: "sift-mcp")
+        let volume = try? url?.resourceValues(forKeys: [.volumeIsReadOnlyKey])
+        return volume?.volumeIsReadOnly == true ? nil : url
+    }()
+}
+
+extension ClaudeApp {
+    static let all: [ClaudeApp] = [.desktop, .code]
 
     var name: String {
         switch self {
-        case .claudeCode: "Claude Code"
-        case .claudeDesktop: "Claude Desktop"
+        case .code: "Claude Code"
+        case .desktop: "Claude Desktop"
         }
     }
 
     var nextStep: String {
         switch self {
-        case .claudeCode: "Copied. Paste it in Terminal and press Return."
-        case .claudeDesktop:
+        case .code: "Copied. Paste it in Terminal and press Return."
+        case .desktop:
             "Copied. In Claude, choose Settings → Developer → Edit Config, paste it into that file, and reopen Claude. If the file already lists servers, add only the sift entry to them."
         }
     }
 
     func setup(server: String) -> String {
         switch self {
-        case .claudeCode:
+        case .code:
             let quoted = server.replacing("'", with: "'\\''")
             return "claude mcp add --scope user sift -- '\(quoted)'"
-        case .claudeDesktop:
+        case .desktop:
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
             let config = ["mcpServers": ["sift": ["command": server]]]
