@@ -23,6 +23,7 @@ The first time it opens, Sift walks you through setup: the microphone, call audi
 - **Take your own notes** during the call, if you like. Choose **Open Notepad** and jot down a few words. Claude builds the notes around them and fills in the rest, and your original stays under **My Notes**. A live transcript runs beside the notepad.
 - **Leave the call** and the notes appear a minute or two later.
 - **Edit the notes** by typing, or press ⌘K and tell Claude what to change.
+- **Tags** are added by Claude, which reuses the ones you already have. Add or remove your own under the title, click one to see every meeting with it, or type `#` in the search field. They work in Obsidian too.
 - **Delete a meeting** with the Trash button, or press Delete in the sidebar. Right-click for **Delete Immediately**, which skips the Trash. Both also remove the recording.
 - **Raycast:** add the `raycast` folder under Settings → Extensions → Script Commands for start, stop, toggle, notepad and open.
 
