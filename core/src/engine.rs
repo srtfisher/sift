@@ -2,9 +2,11 @@
 
 use crate::archive::{Archive, ArchivedMeeting, MeetingText, NewMeeting, Saved};
 use crate::ask::{self, Exchange};
+use crate::assistant::{Assistant, AssistantStatus, Provider};
 use crate::calendar;
-use crate::claude::{Claude, ClaudeStatus};
+use crate::claude::Claude;
 use crate::claude_desktop;
+use crate::codex::Codex;
 use crate::config::{self, Config};
 use crate::detector::{self, AudioProcess, BrowserTabs, Detector, DetectorEvent};
 use crate::error::{PathContext, Result, SiftError};
@@ -20,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-const CLAUDE_TIMEOUT: Duration = Duration::from_secs(600);
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(uniffi::Object)]
 pub struct Engine {
@@ -37,13 +39,17 @@ pub struct Engine {
     claude: Claude,
     /// Kept apart so that canceling a sign-in does not stop notes being written.
     claude_setup: Claude,
+    codex: Codex,
+    codex_setup: Codex,
 }
 
 /// An app that can read past meetings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
-pub enum ClaudeApp {
-    Code,
-    Desktop,
+pub enum ConnectedApp {
+    ClaudeCode,
+    ClaudeDesktop,
+    /// The ChatGPT app and Codex, which share their settings.
+    ChatGpt,
 }
 
 /// What the owner can change in Settings. Kept in config.toml.
@@ -51,11 +57,18 @@ pub enum ClaudeApp {
 pub struct Preferences {
     /// Empty to use the name of the Mac account.
     pub owner_name: String,
+    /// Who writes the notes.
+    pub provider: Provider,
+    /// The Claude model.
     pub notes_model: String,
+    /// Empty for OpenAI's default.
+    pub openai_model: String,
     pub use_calendar: bool,
     pub audio_retention_days: u32,
     /// Empty to look in the usual places.
     pub claude_path: String,
+    /// Empty to look in the usual places.
+    pub codex_path: String,
 }
 
 /// A recording and how far it has come on its way to being notes.
@@ -96,8 +109,10 @@ impl Engine {
             archive: RwLock::new(Archive::new(&config.notes_dir)),
             versions: Versions::new(data_dir),
             templates: Templates::open(data_dir)?,
-            claude: Claude::new(config.claude_path.clone(), data_dir, CLAUDE_TIMEOUT),
-            claude_setup: Claude::new(config.claude_path.clone(), data_dir, CLAUDE_TIMEOUT),
+            claude: Claude::new(config.claude_path.clone(), data_dir, ANSWER_TIMEOUT),
+            claude_setup: Claude::new(config.claude_path.clone(), data_dir, ANSWER_TIMEOUT),
+            codex: Codex::new(config.codex_path.clone(), data_dir, ANSWER_TIMEOUT),
+            codex_setup: Codex::new(config.codex_path.clone(), data_dir, ANSWER_TIMEOUT),
             config: RwLock::new(config),
             config_path,
         }))
@@ -133,15 +148,18 @@ impl Engine {
 
     pub fn preferences(&self) -> Preferences {
         let config = self.config();
+        let path = |path: Option<PathBuf>| {
+            path.map(|path| path.to_string_lossy().into_owned()).unwrap_or_default()
+        };
         Preferences {
             owner_name: config.owner_name.unwrap_or_default(),
+            provider: config.provider,
             notes_model: config.notes_model,
+            openai_model: config.openai_model,
             use_calendar: config.use_calendar,
             audio_retention_days: config.audio_retention_days,
-            claude_path: config
-                .claude_path
-                .map(|path| path.to_string_lossy().into_owned())
-                .unwrap_or_default(),
+            claude_path: path(config.claude_path),
+            codex_path: path(config.codex_path),
         }
     }
 
@@ -151,6 +169,15 @@ impl Engine {
         let mut changes: Vec<(&str, toml_edit::Value)> = Vec::new();
         if new.owner_name != old.owner_name {
             changes.push(("owner_name", new.owner_name.into()));
+        }
+        if new.provider != old.provider {
+            changes.push(("provider", new.provider.key().into()));
+        }
+        if new.openai_model != old.openai_model {
+            changes.push(("openai_model", new.openai_model.into()));
+        }
+        if new.codex_path != old.codex_path {
+            changes.push(("codex_path", new.codex_path.into()));
         }
         if new.notes_model != old.notes_model {
             changes.push(("notes_model", new.notes_model.into()));
@@ -171,6 +198,8 @@ impl Engine {
         *config = config::edit(&self.config_path, changes)?;
         self.claude.set_path(config.claude_path.clone());
         self.claude_setup.set_path(config.claude_path.clone());
+        self.codex.set_path(config.codex_path.clone());
+        self.codex_setup.set_path(config.codex_path.clone());
         Ok(())
     }
 
@@ -261,7 +290,7 @@ impl Engine {
         )?)
     }
 
-    /// Has Claude write the notes for a transcribed recording. Safe to repeat after a failure.
+    /// Writes the notes for a transcribed recording. Safe to repeat after a failure.
     pub fn write_notes(&self, id: String) -> Result<Recording> {
         let _one_at_a_time = self.processing.lock().unwrap();
         let mut meeting = self.library.load(&id)?;
@@ -278,8 +307,8 @@ impl Engine {
             let transcript = self.library.transcript(&id)?;
             let jottings = self.library.jottings(&id)?;
             let notes = notes::write(
-                &self.claude,
-                &self.config().notes_model,
+                self.assistant(),
+                &self.model(),
                 &self.owner(),
                 &Source {
                     title: meeting.title.as_deref(),
@@ -353,8 +382,8 @@ impl Engine {
     /// Answers a question from past meetings, given what was already asked and answered.
     pub fn ask(&self, question: String, conversation: Vec<Exchange>) -> Result<Exchange> {
         ask::ask(
-            &self.claude,
-            &self.config().notes_model,
+            self.assistant(),
+            &self.model(),
             &self.owner(),
             &self.archive(),
             &question,
@@ -374,25 +403,19 @@ impl Engine {
         Ok(tags)
     }
 
-    /// Asks Claude for tags that suit a meeting. Does not save them.
+    /// Suggests tags that suit a meeting. Does not save them.
     pub fn suggest_tags(&self, folder: String) -> Result<Vec<String>> {
         let archive = self.archive();
         let notes = archive.read(&folder)?.notes;
         let all = archive.list()?;
         let title = all.iter().find(|m| m.folder == folder).map_or("", |m| m.title.as_str());
-        notes::suggest_tags(
-            &self.claude,
-            &self.config().notes_model,
-            title,
-            &notes,
-            &archive.tags()?,
-        )
+        notes::suggest_tags(self.assistant(), &self.model(), title, &notes, &archive.tags()?)
     }
 
     pub fn revise(&self, folder: String, instruction: String) -> Result<MeetingText> {
         revise::revise(
-            &self.claude,
-            &self.config().notes_model,
+            self.assistant(),
+            &self.model(),
             &self.archive(),
             &self.versions,
             &folder,
@@ -423,8 +446,8 @@ impl Engine {
             jottings: &jottings,
         };
         let notes = notes::write(
-            &self.claude,
-            &self.config().notes_model,
+            self.assistant(),
+            &self.model(),
             &self.owner(),
             &source,
             &self.habits(Some(template))?,
@@ -454,50 +477,58 @@ impl Engine {
         self.archive().read(&folder)
     }
 
-    pub fn claude_status(&self) -> Result<ClaudeStatus> {
-        self.claude_setup.status()
+    pub fn is_installed(&self, provider: Provider) -> bool {
+        self.setup(provider).is_installed()
     }
 
-    /// The full path of the `claude` command.
-    pub fn claude_command(&self) -> Result<String> {
-        self.claude_setup.locate().map(|path| path.to_string_lossy().into_owned())
+    pub fn status(&self, provider: Provider) -> Result<AssistantStatus> {
+        self.setup(provider).status()
     }
 
-    /// Runs Anthropic's installer. Only call when the owner has just asked for it.
-    pub fn install_claude(&self) -> Result<()> {
-        self.claude_setup.install()
+    /// Runs the provider's own installer. Only call when the owner has just asked for it.
+    pub fn install(&self, provider: Provider) -> Result<()> {
+        self.setup(provider).install()
     }
 
-    /// Opens Anthropic's sign-in page in the browser, and returns once the owner is done there.
-    pub fn sign_in_to_claude(&self) -> Result<()> {
-        self.claude_setup.sign_in()
+    /// Opens the provider's sign-in page in the browser, and returns once the owner is done there.
+    pub fn sign_in(&self, provider: Provider) -> Result<()> {
+        self.setup(provider).sign_in()
+    }
+
+    /// A shell command for signing in with a code.
+    pub fn sign_in_command(&self, provider: Provider) -> Result<String> {
+        self.setup(provider).sign_in_command()
     }
 
     /// Whether an app can read past meetings through the `sift-mcp` at this path.
-    pub fn is_connected(&self, app: ClaudeApp, server: String) -> Result<bool> {
+    pub fn is_connected(&self, app: ConnectedApp, server: String) -> Result<bool> {
         match app {
-            ClaudeApp::Code => self.claude_setup.is_connected_to(&server),
-            ClaudeApp::Desktop => claude_desktop::is_connected(&desktop_config(), &server),
+            ConnectedApp::ClaudeCode => self.claude_setup.is_connected_to(&server),
+            ConnectedApp::ClaudeDesktop => claude_desktop::is_connected(&desktop_config(), &server),
+            ConnectedApp::ChatGpt => self.codex_setup.is_connected_to(&server),
         }
     }
 
     /// Lets an app read past meetings. Only call when the owner has just asked for it.
-    pub fn connect(&self, app: ClaudeApp, server: String) -> Result<()> {
+    pub fn connect(&self, app: ConnectedApp, server: String) -> Result<()> {
         match app {
-            ClaudeApp::Code => self.claude_setup.connect_to(&server),
-            ClaudeApp::Desktop => claude_desktop::connect(&desktop_config(), &server),
+            ConnectedApp::ClaudeCode => self.claude_setup.connect_to(&server),
+            ConnectedApp::ClaudeDesktop => claude_desktop::connect(&desktop_config(), &server),
+            ConnectedApp::ChatGpt => self.codex_setup.connect_to(&server),
         }
     }
 
     /// Stops an install or sign-in that is still running.
-    pub fn cancel_claude_setup(&self) {
+    pub fn cancel_setup(&self) {
         self.claude_setup.cancel();
+        self.codex_setup.cancel();
     }
 
-    /// Stops everything Claude is still doing.
+    /// Stops every request, install and sign-in.
     pub fn cancel(&self) {
         self.claude.cancel();
-        self.claude_setup.cancel();
+        self.codex.cancel();
+        self.cancel_setup();
     }
 }
 
@@ -514,6 +545,28 @@ impl Engine {
         self.config.read().unwrap().clone()
     }
 
+    fn assistant(&self) -> &dyn Assistant {
+        match self.config().provider {
+            Provider::Claude => &self.claude,
+            Provider::OpenAi => &self.codex,
+        }
+    }
+
+    fn model(&self) -> String {
+        let config = self.config();
+        match config.provider {
+            Provider::Claude => config.notes_model,
+            Provider::OpenAi => config.openai_model,
+        }
+    }
+
+    fn setup(&self, provider: Provider) -> &dyn Assistant {
+        match provider {
+            Provider::Claude => &self.claude_setup,
+            Provider::OpenAi => &self.codex_setup,
+        }
+    }
+
     fn habits(&self, template: Option<String>) -> Result<Habits> {
         Ok(Habits { tags: self.archive().tags()?, templates: self.templates.list()?, template })
     }
@@ -526,7 +579,9 @@ impl Engine {
 
     /// A title and attendees are welcome extras, so failing to find them is not an error.
     fn look_up_event(&self, meeting: &mut Meeting) -> Result<()> {
-        if !self.config().use_calendar || meeting.title.is_some() {
+        let config = self.config();
+        // The calendar is reached through the owner's Claude account.
+        if !config.use_calendar || config.provider != Provider::Claude || meeting.title.is_some() {
             return Ok(());
         }
         if let Ok(Some(event)) = calendar::find_event(&self.claude, meeting.started_at) {
@@ -789,16 +844,36 @@ mod tests {
     }
 
     #[test]
+    fn chatgpt_writes_the_notes_when_chosen_and_claude_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "exit 1");
+        crate::codex::tests::answering(dir.path(), &serde_json::to_value(sample()).unwrap());
+        let new = Preferences {
+            provider: Provider::OpenAi,
+            openai_model: "gpt-x".into(),
+            codex_path: dir.path().join("codex-command").to_string_lossy().into_owned(),
+            ..engine.preferences()
+        };
+        engine.change_preferences(new.clone()).unwrap();
+        assert_eq!(engine.preferences(), new);
+        let id = transcribed(&engine);
+        assert_eq!(engine.write_notes(id).unwrap().stage, Stage::Noted);
+        assert_eq!(runs(dir.path()), 0);
+        let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+        assert!(args.contains("--model\ngpt-x\n"));
+    }
+
+    #[test]
     fn a_new_claude_path_is_used_at_once() {
         let dir = tempfile::tempdir().unwrap();
         let engine = engine(dir.path(), "exit 1", r#"echo '{"loggedIn":true}'"#);
-        assert_eq!(engine.claude_status().unwrap(), ClaudeStatus::Ready);
+        assert_eq!(engine.status(Provider::Claude).unwrap(), AssistantStatus::Ready);
         let working = engine.preferences();
         let wrong = Preferences { claude_path: "/nope/claude".into(), ..working.clone() };
         engine.change_preferences(wrong).unwrap();
-        assert!(engine.claude_status().is_err());
+        assert!(engine.status(Provider::Claude).is_err());
         engine.change_preferences(working).unwrap();
-        assert_eq!(engine.claude_status().unwrap(), ClaudeStatus::Ready);
+        assert_eq!(engine.status(Provider::Claude).unwrap(), AssistantStatus::Ready);
     }
 
     #[test]

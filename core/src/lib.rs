@@ -2,9 +2,11 @@ uniffi::setup_scaffolding!();
 
 pub mod archive;
 pub mod ask;
+pub mod assistant;
 pub mod calendar;
 pub mod claude;
 pub mod claude_desktop;
+pub mod codex;
 pub mod config;
 pub mod detector;
 pub mod engine;
@@ -16,4 +18,5 @@ pub mod relocate;
 pub mod revise;
 pub mod tags;
 pub mod templates;
+pub mod tool;
 pub mod transcript;

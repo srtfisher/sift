@@ -1,5 +1,5 @@
 use crate::archive::{Archive, MeetingText, Saved, revision};
-use crate::claude::{Access, Claude, Request};
+use crate::assistant::{Access, Assistant, Request};
 use crate::error::{PathContext, Result, SiftError, write_atomically};
 use crate::library::single_component;
 use serde::{Deserialize, Serialize};
@@ -73,7 +73,7 @@ impl Versions {
 }
 
 pub fn revise(
-    claude: &Claude,
+    assistant: &dyn Assistant,
     model: &str,
     archive: &Archive,
     versions: &Versions,
@@ -86,7 +86,7 @@ pub fn revise(
         "notes": current.notes,
         "transcript": current.transcript,
     });
-    let revised: Revised = claude.ask(Request {
+    let revised: Revised = assistant.ask(Request {
         system: SYSTEM,
         prompt: "Revise the notes in the JSON on stdin.",
         input: &input.to_string(),
@@ -100,15 +100,15 @@ pub fn revise(
         access: Access::None,
     })?;
     if revised.markdown.trim().is_empty() {
-        return Err(SiftError::Claude(
-            "Claude returned empty notes, so nothing was changed.".into(),
+        return Err(SiftError::Assistant(
+            "The new notes came back empty, so nothing was changed.".into(),
         ));
     }
     let after = format!("{}\n", revised.markdown.trim_end());
     apply(archive, versions, folder, current, after)
 }
 
-/// Replaces the notes with Claude's text in a way that can be undone.
+/// Replaces the notes with new text in a way that can be undone.
 pub fn apply(
     archive: &Archive,
     versions: &Versions,
@@ -133,7 +133,7 @@ pub fn can_undo(archive: &Archive, versions: &Versions, folder: &str) -> Result<
 pub fn undo(archive: &Archive, versions: &Versions, folder: &str) -> Result<()> {
     let current = archive.read(folder)?.notes;
     let Some((path, version)) = versions.undoable(folder, &current)? else {
-        return Err(SiftError::Meeting("The notes have changed since Claude edited them.".into()));
+        return Err(SiftError::Meeting("The notes have changed since that edit.".into()));
     };
     replace(archive, folder, &version.before, &revision(&current))?;
     std::fs::remove_file(&path).at("delete", &path)
@@ -170,7 +170,7 @@ mod tests {
     }
 
     impl Fixture {
-        fn revise(&self, claude: &Claude) -> Result<()> {
+        fn revise(&self, claude: &dyn Assistant) -> Result<()> {
             revise(claude, "opus", &self.archive, &self.versions, "A", "shorter")
         }
         fn notes(&self) -> String {

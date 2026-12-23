@@ -35,7 +35,7 @@ struct LiveView: View {
         .init(
             title: live.recording.displayTitle,
             subtitle: live.savingProblem
-                ?? "Jot down what matters. Claude builds the notes around it and fills in the rest.")
+                ?? "Jot down what matters. Sift builds the notes around it and fills in the rest.")
     }
 
     private var controls: some View {
