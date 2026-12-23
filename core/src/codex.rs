@@ -248,8 +248,8 @@ fn parse(events: &str, succeeded: bool, stderr: &str) -> Result<Value> {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use crate::tool::tests::write_script;
     use serde_json::json;
-    use std::os::unix::fs::PermissionsExt;
 
     /// Writes a stand-in `codex` that saves its arguments, input and home beside itself.
     pub fn fake(dir: &Path, body: &str) -> Codex {
@@ -258,8 +258,7 @@ pub mod tests {
             "#!/bin/sh\ncd '{}'\nprintf '%s\\n' \"$@\" > args\nprintf %s \"$CODEX_HOME\" > home\ncat > input\n{body}\n",
             dir.display()
         );
-        std::fs::write(&path, script).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        write_script(&path, &script);
         Codex::new(Some(path), dir, Duration::from_secs(20))
     }
 

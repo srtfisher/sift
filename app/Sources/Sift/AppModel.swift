@@ -402,6 +402,13 @@ final class AppModel {
         window.minSize = NSSize(width: 480, height: 360)
     }
 
+    func showAbout() {
+        expectActivation()
+        NSApp.activate()
+        NSApp.orderFrontStandardAboutPanel(
+            options: About.options(info: Bundle.main.infoDictionary ?? [:]))
+    }
+
     /// Opens the window someone looking for Sift most likely wants.
     func openMainWindow() {
         if isSetUp { openLibrary() } else { showSetup() }

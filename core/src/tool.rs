@@ -170,3 +170,19 @@ fn read_all(mut from: impl Read) -> String {
 pub fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// Linux won't run a file that is open for writing, and a command that another test starts at
+    /// that moment inherits the open file. `cp` writes it instead, so this process never has it open.
+    pub fn write_script(path: &Path, script: &str) {
+        let draft = path.with_extension("draft");
+        std::fs::write(&draft, script).unwrap();
+        std::fs::set_permissions(&draft, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(Command::new("cp").arg("-p").args([&draft, path]).status().unwrap().success());
+        std::fs::remove_file(draft).unwrap();
+    }
+}

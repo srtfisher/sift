@@ -18,6 +18,9 @@ struct SiftApp: App {
             MenuBarLabel(model: delegate.model)
         }
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Sift") { delegate.model?.showAbout() }
+            }
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { delegate.model?.showSettings() }
                     .keyboardShortcut(",")
@@ -129,6 +132,7 @@ struct MenuContent: View {
         if !model.isSetUp { Button("Finish Setting Up Sift…") { model.showSetup() } }
         Button("Settings…") { model.showSettings() }
             .keyboardShortcut(",")
+        Button("About Sift") { model.showAbout() }
         Button("Quit Sift") { NSApp.terminate(nil) }
     }
 }

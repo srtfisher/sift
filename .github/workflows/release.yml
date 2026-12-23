@@ -89,6 +89,10 @@ jobs:
           credentials=(--key "$key" --key-id "$KEY_ID" --issuer "$ISSUER_ID")
           xcrun notarytool submit dist/Sift.dmg "${credentials[@]}" --wait --timeout 30m \
             --output-format json | tee result.json
+          if [ ! -s result.json ]; then
+            echo "::error::Apple did not finish checking this build in time. Rerun the failed job later."
+            exit 1
+          fi
           # notarytool can exit 0 even when Apple rejects the build.
           if [ "$(jq -r .status result.json)" != Accepted ]; then
             xcrun notarytool log "$(jq -r .id result.json)" "${credentials[@]}"

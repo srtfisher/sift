@@ -228,7 +228,8 @@ mod tests {
             f.dir.path(),
             "echo 'from another app' > Sift/A/Notes.md\necho '{\"structured_output\":{\"markdown\":\"one\"}}'",
         );
-        assert!(matches!(f.revise(&claude), Err(SiftError::Conflict)));
+        let result = f.revise(&claude);
+        assert!(matches!(result, Err(SiftError::Conflict)), "{result:?}");
         assert_eq!(f.notes(), "from another app\n");
         assert!(!f.can_undo());
     }
