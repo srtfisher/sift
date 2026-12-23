@@ -46,7 +46,9 @@ final class LibraryModel {
     var confirmingDelete: ArchivedMeeting?
 
     @ObservationIgnored var retry: () -> Void = {}
+    @ObservationIgnored var startRecording: () -> Void = {}
     @ObservationIgnored var stopRecording: () -> Void = {}
+    @ObservationIgnored private var opensNextRecording = false
     @ObservationIgnored var deleteRecording: (Recording) -> Void = { _ in }
     @ObservationIgnored private let engine: Engine
     @ObservationIgnored private var revision = ""
@@ -127,8 +129,16 @@ final class LibraryModel {
 
     // MARK: Live
 
+    /// Records without a call and shows it, for someone seeing Sift for the first time.
+    func tryRecording() {
+        opensNextRecording = true
+        startRecording()
+    }
+
     func beginLive(_ live: LiveModel) {
         self.live = live
+        if opensNextRecording { select(Self.liveID) }
+        opensNextRecording = false
     }
 
     func endLive(discarded: Bool) {

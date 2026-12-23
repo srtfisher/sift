@@ -49,6 +49,7 @@ final class AppModel {
         preferences = engine.preferences()
         library.retry = { [weak self] in self?.tryAgain() }
         library.deleteRecording = { [weak self] in self?.deleteWaiting($0) }
+        library.startRecording = { [weak self] in self?.start(app: nil) }
         library.stopRecording = { [weak self] in self?.stop() }
     }
 

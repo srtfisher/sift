@@ -34,7 +34,10 @@ struct LibraryView: View {
                             Image(nsImage: SiftMark.image(size: 48))
                         }
                     } description: {
-                        Text("Join a call and Sift will offer to take notes.")
+                        Text("Join a call and Sift will offer to take notes. To see how it works first, record yourself saying a few sentences.")
+                    } actions: {
+                        Button("Try It Now", action: model.tryRecording)
+                            .buttonStyle(AlwaysActiveButtonStyle(isPrimary: true))
                     }
                 } else {
                     ContentUnavailableView("Pick a meeting", systemImage: "sidebar.left")

@@ -61,6 +61,18 @@ struct LiveModelTests {
         #expect(library.selection != LibraryModel.liveID)
     }
 
+    @Test func tryingItOutOpensTheRecording() throws {
+        library.endLive(discarded: true)
+        library.startRecording = {}
+        library.tryRecording()
+        library.beginLive(live)
+        #expect(library.selection == LibraryModel.liveID)
+        library.endLive(discarded: true)
+        library.select("A")
+        library.beginLive(live)
+        #expect(library.selection == "A")
+    }
+
     @Test func discardingLeavesTheLiveView() {
         library.select(LibraryModel.liveID)
         library.endLive(discarded: true)
