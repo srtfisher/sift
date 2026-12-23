@@ -54,6 +54,9 @@ struct SettingsView: View {
                 }
             }
             Section("General") {
+                Picker("Appearance", selection: $model.appearance) {
+                    ForEach(Appearance.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
                 Toggle("Open at login", isOn: $model.opensAtLogin)
                 Toggle(isOn: $model.showsInDock) {
                     Text("Show in the Dock and app switcher")

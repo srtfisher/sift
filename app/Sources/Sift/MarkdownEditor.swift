@@ -12,6 +12,8 @@ struct MarkdownEditor: NSViewRepresentable {
     let header: Header
     var accessory: AnyView?
     var takesFocus = false
+    /// Set when these notes were just written, to play the dots over them once.
+    var isArriving = false
     let onEdit: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -28,6 +30,7 @@ struct MarkdownEditor: NSViewRepresentable {
         view.setAccessory(accessory)
         view.restyle()
         scroll.documentView = view
+        if isArriving { view.playArrival() }
         if takesFocus {
             DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
         }
@@ -40,6 +43,7 @@ struct MarkdownEditor: NSViewRepresentable {
         view.isEditable = isEditable
         view.header = header
         view.setAccessory(accessory)
+        if isArriving { view.playArrival() }
         if view.string != text {
             let selection = view.selectedRange()
             view.string = text
@@ -77,6 +81,7 @@ struct MarkdownEditor: NSViewRepresentable {
 }
 
 final class MarkdownTextView: NSTextView {
+    private enum Arrival { case none, waiting, played }
     private enum Kind { case bullet, task(done: Bool), heading }
     private struct Block {
         let line: NSRange
@@ -97,6 +102,8 @@ final class MarkdownTextView: NSTextView {
     private let titleField = NSTextField(wrappingLabelWithString: "")
     private let subtitleField = NSTextField(wrappingLabelWithString: "")
     private var accessory: NSHostingController<AnyView>?
+    private var accessoryWidth: CGFloat = 0
+    private var arrival = Arrival.none
 
     var header = MarkdownEditor.Header(title: "", subtitle: "") {
         didSet {
@@ -128,7 +135,7 @@ final class MarkdownTextView: NSTextView {
         isAutomaticQuoteSubstitutionEnabled = false
         insertionPointColor = NSColor(Color.siftAccent)
         setAccessibilityLabel("Notes")
-        titleField.font = .systemFont(ofSize: 28, weight: .bold)
+        titleField.font = BrandFont.title(size: 30)
         subtitleField.textColor = .secondaryLabelColor
         subtitleField.font = .systemFont(ofSize: 13)
         for field in [titleField, subtitleField] {
@@ -139,12 +146,26 @@ final class MarkdownTextView: NSTextView {
 
     // MARK: Layout
 
+    /// AppKit scrolls to the insertion point whenever the width changes, even while the window is
+    /// first laid out, which would open notes scrolled past their title.
+    override func setFrameSize(_ size: NSSize) {
+        let clip = enclosingScrollView?.contentView
+        let origin = clip?.bounds.origin
+        super.setFrameSize(size)
+        guard !isMidEdit, let clip, let origin, clip.bounds.origin != origin else { return }
+        clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: origin, size: clip.bounds.size)).origin)
+        enclosingScrollView?.reflectScrolledClipView(clip)
+    }
+
     /// Places a view between the header and the text.
     func setAccessory(_ view: AnyView?) {
         let view = view.map { view in
             AnyView(
                 view.onGeometryChange(for: CGFloat.self, of: \.size.height) { [weak self] _ in
                     self?.needsLayout = true
+                }
+                .onPreferenceChange(AccessoryWidth.self) { [weak self] width in
+                    MainActor.assumeIsolated { self?.accessoryWidth = width }
                 })
         }
         if let view, let accessory {
@@ -178,6 +199,38 @@ final class MarkdownTextView: NSTextView {
         let inset = NSSize(width: side, height: bottom + 22)
         if textContainerInset != inset { textContainerInset = inset }
         super.layout()
+        startArrivalWhenPlaced()
+    }
+
+    func playArrival() {
+        guard arrival == .none else { return }
+        arrival = .waiting
+        needsLayout = true
+    }
+
+    /// New notes can be asked to arrive before they are in the window or have their real width.
+    private func startArrivalWhenPlaced() {
+        guard arrival == .waiting, window != nil, bounds.width > 200 else { return }
+        arrival = .played
+        // The title and tags get their final places by the end of this layout.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let side = textContainerInset.width
+            let lineY = textContainerInset.height - 11
+            let text = [titleField, subtitleField].map {
+                $0.sizeThatFits(NSSize(width: self.bounds.width - side * 2, height: .infinity)).width
+            }
+            let left = side + max(accessoryWidth, text.max() ?? 0) + 24
+            let area = NSRect(
+                x: left, y: titleField.frame.minY + 6, width: max(0, bounds.width - 20 - left),
+                height: max(0, lineY - 22 - titleField.frame.minY))
+            let dots = ArrivalView(path: ArrivalPath(freeArea: area, lineY: lineY, start: side))
+            dots.frame = NSRect(x: 0, y: 0, width: bounds.width, height: lineY + 11)
+            addSubview(dots)
+            DispatchQueue.main.asyncAfter(deadline: .now() + ArrivalPath.duration + 0.1) {
+                dots.removeFromSuperview()
+            }
+        }
     }
 
     /// A text view reports only its text, which would hide the header and the accessory from VoiceOver.
@@ -302,12 +355,19 @@ final class MarkdownTextView: NSTextView {
                 NSBezierPath(ovalIn: NSRect(x: rect.minX + 6, y: rect.midY - 2.5, width: 5, height: 5))
                     .fill()
             case .task(let done):
-                let color = done ? NSColor(Color.siftAccent) : .secondaryLabelColor
+                guard done else {
+                    let circle = NSBezierPath(
+                        ovalIn: NSRect(x: rect.minX + 1.5, y: rect.midY - 6.5, width: 13, height: 13))
+                    NSColor.siftButter.setFill()
+                    circle.lineWidth = 1
+                    circle.fill()
+                    NSColor.siftButterEdge.setStroke()
+                    circle.stroke()
+                    continue
+                }
                 let style = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
-                    .applying(.init(paletteColors: done ? [.white, color] : [color]))
-                NSImage(
-                    systemSymbolName: done ? "checkmark.circle.fill" : "circle",
-                    accessibilityDescription: nil)?
+                    .applying(.init(paletteColors: [.white, NSColor(Color.siftFill)]))
+                NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil)?
                     .withSymbolConfiguration(style)?
                     .draw(in: NSRect(x: rect.minX, y: rect.midY - 8, width: 16, height: 16))
             }

@@ -34,6 +34,38 @@ struct LibraryModelTests {
         #expect(model.meetings.count == 2)
     }
 
+    func finish(_ id: String) {
+        model.finished(
+            Recording(
+                id: id, app: nil, title: id, startedAt: 0, stage: .noted, micPath: "", callPath: "",
+                folder: id))
+    }
+
+    @Test func newNotesArriveOnceWhenTheyAreSeen() async throws {
+        try await loadList()
+        finish("A")
+        model.select("A")
+        #expect(!model.awaitsArrival)
+        model.isInView = true
+        model.page = .transcript
+        #expect(!model.awaitsArrival)
+        model.page = .notes
+        #expect(model.awaitsArrival)
+        model.beginArrival(animated: true)
+        #expect(model.arriving == "A" && !model.awaitsArrival)
+        model.select("B")
+        #expect(!model.awaitsArrival)
+    }
+
+    @Test func reduceMotionUsesUpTheArrival() async throws {
+        try await loadList()
+        finish("A")
+        model.isInView = true
+        model.select("A")
+        model.beginArrival(animated: false)
+        #expect(model.arriving == nil && !model.awaitsArrival)
+    }
+
     @Test func aLateEditFromAnotherMeetingIsIgnored() {
         model.select("A")
         model.select("B")

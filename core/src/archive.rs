@@ -29,6 +29,8 @@ pub struct ArchivedMeeting {
     pub location: Option<String>,
     pub event_link: Option<String>,
     pub tags: Vec<String>,
+    /// Whether the owner has action items left to check off.
+    pub has_open_items: bool,
     pub snippet: Option<String>,
 }
 
@@ -172,6 +174,7 @@ impl Archive {
             tags: tags::normalize_all(
                 header.tags.map(texts).unwrap_or_default().iter().map(String::as_str),
             ),
+            has_open_items: notes.is_some() && has_open_items(body),
             snippet: None,
         };
         meeting.people = meeting.attendees.iter().filter_map(|a| Person::parse(a)).collect();
@@ -258,6 +261,23 @@ impl Archive {
         let root = self.root.canonicalize().map_err(|_| gone())?;
         if real.parent() == Some(&root) && real.is_dir() { Ok(path) } else { Err(gone()) }
     }
+}
+
+fn has_open_items(notes: &str) -> bool {
+    let mut is_owners = false;
+    let mut in_code = false;
+    for line in notes.lines().map(str::trim) {
+        if line.starts_with("```") {
+            in_code = !in_code;
+        } else if in_code {
+            continue;
+        } else if line.starts_with('#') {
+            is_owners = line.trim_matches(['#', ' ']).eq_ignore_ascii_case("your action items");
+        } else if is_owners && (line.starts_with("- [ ] ") || line.starts_with("* [ ] ")) {
+            return true;
+        }
+    }
+    false
 }
 
 pub fn revision(text: &str) -> String {
@@ -426,6 +446,22 @@ mod tests {
     fn put(archive: &Archive, folder: &str, contents: &[u8]) {
         std::fs::create_dir_all(archive.root.join(folder)).unwrap();
         std::fs::write(archive.root.join(folder).join(NOTES), contents).unwrap();
+    }
+
+    #[test]
+    fn open_items_are_only_the_owners() {
+        let (_dir, archive) = archive();
+        let is_open = |id: &str, notes: &str| {
+            add(&archive, id, id, 1, notes);
+            archive.list().unwrap().into_iter().find(|m| m.id.as_deref() == Some(id)).unwrap()
+        };
+        let yours = "Summary.\n\n## Your action items\n\n- [x] Done\n- [ ] Send it\n";
+        assert!(is_open("yours", yours).has_open_items);
+        let done = "## Your action items\n\n- [x] Done\n\n## Everyone else\n\n- [ ] **Al:** Ship\n";
+        assert!(!is_open("done", done).has_open_items);
+        assert!(!is_open("renamed", "## To do\n\n- [ ] Send it\n").has_open_items);
+        let code = "## Your action items\n\n```\n- [ ] sample\n```\n";
+        assert!(!is_open("code", code).has_open_items);
     }
 
     #[test]
