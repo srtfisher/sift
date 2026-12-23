@@ -115,6 +115,23 @@ struct LibraryModelTests {
         #expect(model.tagSuggestions.isEmpty)
     }
 
+    @Test func templatesCanBeRenamedAndDeleted() throws {
+        model.loadTemplates()
+        let original = try #require(model.templates.first)
+        try model.saveTemplate(
+            Template(name: "Board meeting", instructions: "Add a Votes section."),
+            replacing: original.name)
+        #expect(model.templates.contains { $0.name == "Board meeting" })
+        #expect(!model.templates.contains { $0.name == original.name })
+        let count = model.templates.count
+        #expect(throws: (any Error).self) {
+            try model.saveTemplate(
+                Template(name: "Board meeting", instructions: "x"), replacing: nil)
+        }
+        try model.deleteTemplate("Board meeting")
+        #expect(model.templates.count == count - 1)
+    }
+
     @Test func trashingCanBeUndone() async throws {
         try await loadList()
         model.select("A")

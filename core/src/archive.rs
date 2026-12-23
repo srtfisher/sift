@@ -325,7 +325,7 @@ fn snippet(body: &str, terms: &[String]) -> Option<String> {
     Some(line.chars().take(160).collect())
 }
 
-fn file_name(title: &str) -> String {
+pub fn file_name(title: &str) -> String {
     let safe: String = title
         .chars()
         .map(|c| if c.is_control() || "/:\\*?\"<>|".contains(c) { ' ' } else { c })

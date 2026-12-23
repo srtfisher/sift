@@ -13,4 +13,5 @@ pub mod notes;
 pub mod relocate;
 pub mod revise;
 pub mod tags;
+pub mod templates;
 pub mod transcript;

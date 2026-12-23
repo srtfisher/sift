@@ -1,4 +1,4 @@
-use crate::archive::{Archive, Saved, revision};
+use crate::archive::{Archive, MeetingText, Saved, revision};
 use crate::claude::{Access, Claude, Request};
 use crate::error::{PathContext, Result, SiftError, write_atomically};
 use crate::library::single_component;
@@ -104,10 +104,21 @@ pub fn revise(
             "Claude returned empty notes, so nothing was changed.".into(),
         ));
     }
+    let after = format!("{}\n", revised.markdown.trim_end());
+    apply(archive, versions, folder, current, after)
+}
+
+/// Replaces the notes with Claude's text in a way that can be undone.
+pub fn apply(
+    archive: &Archive,
+    versions: &Versions,
+    folder: &str,
+    current: MeetingText,
+    after: String,
+) -> Result<()> {
     if archive.read(folder)?.revision != current.revision {
         return Err(SiftError::Conflict);
     }
-    let after = format!("{}\n", revised.markdown.trim_end());
     let saved_version =
         versions.push(folder, &Version { before: current.notes, after: after.clone() })?;
     replace(archive, folder, &after, &current.revision).inspect_err(|_| {

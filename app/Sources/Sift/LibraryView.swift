@@ -218,6 +218,7 @@ private struct MeetingDetail: View {
                 TranscriptView(transcript: model.transcript, title: title, subtitle: subtitle)
             }
         }
+        .onAppear(perform: model.loadTemplates)
         .navigationTitle(title)
         .toolbar(removing: .title)
         .toolbar {
@@ -232,6 +233,17 @@ private struct MeetingDetail: View {
                 .pickerStyle(.segmented)
             }
             ToolbarItemGroup(placement: .primaryAction) {
+                Menu("Rewrite Notes", systemImage: "arrow.trianglehead.2.clockwise") {
+                    Section("Write These Notes Again As") {
+                        ForEach(model.templates, id: \.name) { template in
+                            Button(template.name) { model.rewrite(with: template.name) }
+                        }
+                    }
+                }
+                .help("Write these notes again with a template")
+                .disabled(
+                    isRevising || model.templates.isEmpty || model.page != .notes
+                        || (model.transcript ?? "").isEmpty && (model.jottings ?? "").isEmpty)
                 Button("Copy", systemImage: "doc.on.doc", action: model.copy)
                     .help(model.page == .transcript ? "Copy the transcript" : "Copy the notes")
                 Button("Show in Finder", systemImage: "folder", action: model.showInFinder)
@@ -260,7 +272,7 @@ private struct MeetingDetail: View {
         HStack(spacing: 10) {
             if isRevising {
                 ProgressView().controlSize(.small)
-                Text("Claude is editing…").foregroundStyle(.secondary)
+                Text("Claude is writing…").foregroundStyle(.secondary)
                 Spacer()
             } else {
                 TextField("Ask Claude to change these notes", text: $instruction)
