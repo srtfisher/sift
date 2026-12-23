@@ -11,6 +11,7 @@ final class AskModel {
 
     @ObservationIgnored private let answer: @Sendable (String, [Exchange]) throws -> Exchange
     @ObservationIgnored private var conversation = 0
+    @ObservationIgnored var isOnline = true
 
     init(answer: @escaping @Sendable (String, [Exchange]) throws -> Exchange) {
         self.answer = answer
@@ -21,6 +22,10 @@ final class AskModel {
     func ask(_ text: String) -> Bool {
         let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, pending == nil else { return false }
+        guard isOnline else {
+            problem = LibraryModel.offlineMessage
+            return false
+        }
         pending = question
         problem = nil
         let conversation = conversation

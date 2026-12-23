@@ -14,6 +14,12 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$products/Sift" "target/$target/release/sift-mcp" "$app/Contents/MacOS/"
 cp app/Resources/Info.plist "$app/Contents/"
+if [ -n "${SIFT_VERSION:-}" ]; then
+    plutil -replace CFBundleShortVersionString -string "$SIFT_VERSION" "$app/Contents/Info.plist"
+fi
+if [ -n "${SIFT_BUILD:-}" ]; then
+    plutil -replace CFBundleVersion -string "$SIFT_BUILD" "$app/Contents/Info.plist"
+fi
 cp app/Resources/AppIcon.icns "$app/Contents/Resources/"
 find "$products" -maxdepth 1 -name '*.bundle' -exec cp -R {} "$app/Contents/Resources/" \;
 

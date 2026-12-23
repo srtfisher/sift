@@ -126,6 +126,8 @@ Mic through `AVAudioEngine`; call audio through a global Core Audio process tap 
 
 `recorded → transcribed → noted`. Each stage writes its files before advancing, so a failure resumes where it stopped, on **Try again** or at next launch. An interrupted recording is recovered as `recorded` at launch. Under 15 seconds of speech-free or tiny audio produces no notes: a meeting with an empty transcript stops at `empty`.
 
+Without a connection, Claude hangs instead of failing, so Sift checks first. Offline, it still transcribes, says once that the notes will wait, and continues when the connection returns. Other failures are reported once and retried every 10 minutes. A recording without notes can be deleted from the sidebar.
+
 1. Transcribe both tracks with `SpeechAnalyzer`, with word times.
 2. Split the call track into speakers with FluidAudio. If that fails, use one speaker, "Them".
 3. If the call was ever played through speakers, drop mic utterances that repeat what the call track said at the same time. Mark the rest that overlap call speech as "may be echo"; Claude is told not to base the owner's action items on those alone. Audio echo cancellation can be added later, since the audio is kept for 7 days.

@@ -108,11 +108,15 @@ struct WritingView: View {
             } description: {
                 Text("They'll open here in a minute or two.")
             }
+        } else if !model.isOnline {
+            ContentUnavailableView(
+                "You're offline", systemImage: "wifi.slash",
+                description: Text("The call is saved. Your notes will open here when you're back online."))
         } else {
             ContentUnavailableView {
                 Label("Your notes aren't done", systemImage: "exclamationmark.triangle")
             } description: {
-                Text("The recording is safe. Sift can pick up where it stopped.")
+                Text("The recording is safe, and Sift will keep trying every few minutes.")
             } actions: {
                 Button("Try Again", action: model.retry)
             }

@@ -132,6 +132,26 @@ struct LibraryModelTests {
         #expect(model.templates.count == count - 1)
     }
 
+    @Test func claudeIsNotAskedWhileOffline() {
+        model.select("A")
+        model.isOnline = false
+        model.revise("shorter")
+        #expect(model.revising.isEmpty && model.message == LibraryModel.offlineMessage)
+        model.message = nil
+        model.suggestTags()
+        #expect(!model.isSuggestingTags && model.message == LibraryModel.offlineMessage)
+        #expect(!model.ask.ask("Anything?") && model.ask.problem == LibraryModel.offlineMessage)
+        model.edit("still works", in: "A")
+        #expect(model.saveNow())
+    }
+
+    @Test func askingForAChangeShowsTheNotesFirst() {
+        model.select("A")
+        model.page = .transcript
+        model.requestChange()
+        #expect(model.page == .notes && model.wantsChange)
+    }
+
     @Test func trashingCanBeUndone() async throws {
         try await loadList()
         model.select("A")

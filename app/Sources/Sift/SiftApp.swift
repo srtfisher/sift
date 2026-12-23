@@ -27,6 +27,7 @@ struct SiftApp: App {
                 Button("Close") { NSApp.keyWindow?.performClose(nil) }
                     .keyboardShortcut("w")
             }
+            MeetingCommands(model: delegate.model)
             CommandGroup(replacing: .help) {}
         }
     }
@@ -110,7 +111,7 @@ struct MenuContent: View {
         }
         if model.isWriting { Text("Writing notes…") }
         if !model.waiting.isEmpty && !model.isWriting {
-            Button("Try Unfinished Notes Again") { model.processWaiting() }
+            Button("Try Unfinished Notes Again") { model.tryAgain() }
         }
         if let browser = model.blockedBrowser {
             Button("Let Sift Notice Calls in \(browser)…") { model.setup.openAutomationSettings() }

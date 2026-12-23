@@ -37,6 +37,7 @@ No bot joins the call, and the audio never leaves your Mac.
 - **Use them anywhere.** Every meeting is a folder of Markdown files that opens in Obsidian or any text editor. Changes you make there show up in Sift.
 - **Ask about them in Claude.** Claude Code and Claude Desktop can search and read your meetings while you work on something else. See [Use your meetings in Claude](#use-your-meetings-in-claude).
 - **Delete them.** Meetings go to the Trash, with Undo. **Delete Immediately** is in the right-click menu. Both also remove the recording.
+- **Use the keyboard.** ⌘F searches, ⌘K asks Claude to change the notes, ⇧⌘A asks your meetings, and ⇧⌘R starts or stops recording. The rest are in the **Meeting** menu.
 - **Run Sift from Raycast.** Add the `raycast` folder under Settings → Extensions → Script Commands.
 
 ### Ask your meetings
@@ -116,7 +117,7 @@ The server only reads. It can search meetings, read notes and transcripts, and l
 - **Other people's words appear as mine.** On speakers, your microphone hears them too. Sift drops lines that repeat what they said and marks the ones it is unsure about. Headphones avoid the problem.
 - **Music is in the transcript.** Sift hears everything your Mac plays during a call.
 - **I was muted, but Sift heard me.** Muting in Zoom or Meet doesn't mute your microphone for other apps.
-- **The notes didn't arrive.** The recording is safe. Open Sift to see what went wrong, then choose **Try Again**.
+- **The notes didn't arrive.** The recording is safe. If you were offline, Sift writes them when you're back. Otherwise it keeps trying every few minutes, and you can open Sift to see what went wrong or choose **Try Again**.
 - **macOS asks for permissions after every update.** The app was built without a signing certificate. In Xcode, add your Apple Account under Settings → Accounts and create an Apple Development certificate, then install again.
 
 ## Settings

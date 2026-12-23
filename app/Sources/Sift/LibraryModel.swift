@@ -8,6 +8,7 @@ final class LibraryModel {
     /// Selects the call being recorded. No folder can have this name.
     static let liveID = "/live"
     static let askID = "/ask"
+    static let offlineMessage = "You're offline. Claude needs the internet, so try again when you're connected."
 
     private(set) var meetings: [ArchivedMeeting] = []
     private(set) var recent: [ArchivedMeeting] = []
@@ -17,6 +18,12 @@ final class LibraryModel {
     private(set) var hasLoaded = false
     var waiting: [Recording] = []
     var isWriting = false
+    /// Claude hangs for minutes without a connection, so requests are refused up front.
+    var isOnline = true { didSet { ask.isOnline = isOnline } }
+    var deletingRecording: Recording?
+    /// Set to move the keyboard to a field, which clears it once it has.
+    var wantsSearch = false
+    var wantsChange = false
     private(set) var live: LiveModel?
     let ask: AskModel
     /// Every meeting by folder, whatever the search field is showing.
@@ -40,6 +47,7 @@ final class LibraryModel {
 
     @ObservationIgnored var retry: () -> Void = {}
     @ObservationIgnored var stopRecording: () -> Void = {}
+    @ObservationIgnored var deleteRecording: (Recording) -> Void = { _ in }
     @ObservationIgnored private let engine: Engine
     @ObservationIgnored private var revision = ""
     @ObservationIgnored private var hasUnsavedText = false
@@ -136,6 +144,12 @@ final class LibraryModel {
         guard awaited == recording.id else { return }
         awaited = nil
         if selection == Self.liveID { leaveLive(for: recording.folder) }
+    }
+
+    func gaveUp(on recording: Recording) {
+        guard awaited == recording.id else { return }
+        awaited = nil
+        if selection == Self.liveID { leaveLive(for: nil) }
     }
 
     private func leaveLive(for folder: String?) {
@@ -238,10 +252,16 @@ final class LibraryModel {
 
     // MARK: Claude
 
+    func requestChange() {
+        page = .notes
+        wantsChange = true
+    }
+
     func revise(_ instruction: String) {
         saveNow()
         guard let folder = selection, !hasUnsavedText, !revising.contains(folder) else { return }
         message = nil
+        guard checkConnection() else { return }
         change(folder) { try $0.revise(folder: folder, instruction: instruction) }
     }
 
@@ -250,6 +270,7 @@ final class LibraryModel {
         saveNow()
         guard let folder = selection, !hasUnsavedText, !revising.contains(folder) else { return }
         message = nil
+        guard checkConnection() else { return }
         change(folder) { try $0.rewrite(folder: folder, template: template) }
     }
 
@@ -257,6 +278,11 @@ final class LibraryModel {
         saveNow()
         guard let folder = selection else { return }
         change(folder) { try $0.undo(folder: folder) }
+    }
+
+    private func checkConnection() -> Bool {
+        if !isOnline { message = Self.offlineMessage }
+        return isOnline
     }
 
     private func change(
@@ -311,7 +337,7 @@ final class LibraryModel {
     }
 
     func suggestTags() {
-        guard let folder = selection, !isSuggestingTags else { return }
+        guard let folder = selection, !isSuggestingTags, checkConnection() else { return }
         isSuggestingTags = true
         Task { [engine] in
             do {
