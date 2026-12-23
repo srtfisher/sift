@@ -117,8 +117,9 @@ extension NSColor {
     nonisolated static let siftButterEdge = dynamic(light: 0xD69A12, dark: 0xFFD35C)
     nonisolated static let siftNavy = NSColor(hex: 0x14213A)
     nonisolated static let siftTomato = dynamic(light: 0xC93321, dark: 0xF0533F)
-    nonisolated static let siftSidebar = dynamic(light: 0xDFEBF0, dark: 0x1B2436)
-    nonisolated static let siftSelection = dynamic(light: 0xFFFFFF, dark: 0x34425F)
+    nonisolated static let siftSidebar = dynamic(light: 0xDFEBF0, dark: 0x202329)
+    nonisolated static let siftPaper = dynamic(light: 0xFFFFFF, dark: 0x1A1C20)
+    nonisolated static let siftSelection = dynamic(light: 0xFFFFFF, dark: 0x34383F)
     nonisolated static let siftDot = dynamic(light: 0x14213A, dark: 0xCFE4EC)
 }
 

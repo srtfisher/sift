@@ -28,6 +28,8 @@ struct LibraryView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .top) { banner }
+            .background(Color(nsColor: .siftPaper), ignoresSafeAreaEdges: .all)
+            .toolbarBackground(Color(nsColor: .siftPaper), for: .windowToolbar)
         }
         .confirmationDialog(
             "Delete this recording?",
