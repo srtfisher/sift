@@ -1,6 +1,6 @@
 //! Working state for each recording: its stage, audio and transcript, in Application Support.
 
-use crate::error::{Error, PathContext, Result, write_atomically};
+use crate::error::{PathContext, Result, SiftError, write_atomically};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
@@ -79,7 +79,7 @@ impl Library {
         let path = self.dir(id)?.join("meeting.json");
         let text = std::fs::read_to_string(&path).at("read", &path)?;
         serde_json::from_str(&text)
-            .map_err(|e| Error::Files(format!("{} is damaged: {e}", path.display())))
+            .map_err(|e| SiftError::Files(format!("{} is damaged: {e}", path.display())))
     }
 
     pub fn save(&self, meeting: &Meeting) -> Result<()> {
@@ -98,7 +98,7 @@ impl Library {
 
     pub fn discard(&self, id: &str) -> Result<()> {
         if self.load(id)?.stage == Stage::Noted {
-            return Err(Error::Meeting("This meeting already has notes.".into()));
+            return Err(SiftError::Meeting("This meeting already has notes.".into()));
         }
         let dir = self.dir(id)?;
         std::fs::remove_dir_all(&dir).at("delete", &dir)
@@ -182,7 +182,7 @@ pub fn single_component(name: &str) -> Result<&str> {
     let mut parts = Path::new(name).components();
     match (parts.next(), parts.next()) {
         (Some(Component::Normal(only)), None) if only == name && !name.starts_with('.') => Ok(name),
-        _ => Err(Error::Meeting(format!("\"{name}\" is not a meeting."))),
+        _ => Err(SiftError::Meeting(format!("\"{name}\" is not a meeting."))),
     }
 }
 

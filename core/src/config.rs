@@ -1,4 +1,4 @@
-use crate::error::{Error, PathContext, Result};
+use crate::error::{PathContext, Result, SiftError};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
@@ -30,14 +30,14 @@ impl Config {
     pub fn load(path: &Path) -> Result<Self> {
         let mut config: Self = match std::fs::read_to_string(path) {
             Ok(text) => toml::from_str(&text)
-                .map_err(|e| Error::Config(format!("{} is not valid: {e}", path.display())))?,
+                .map_err(|e| SiftError::Config(format!("{} is not valid: {e}", path.display())))?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
             Err(e) => return Err(e).at("read", path),
         };
         config.notes_dir = expand_home(&config.notes_dir);
         config.claude_path = config.claude_path.as_deref().map(expand_home);
         if !config.notes_dir.is_absolute() {
-            return Err(Error::Config("notes_dir must be a full path or start with ~/".into()));
+            return Err(SiftError::Config("notes_dir must be a full path or start with ~/".into()));
         }
         Ok(config)
     }

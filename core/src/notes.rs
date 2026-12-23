@@ -1,6 +1,7 @@
 use crate::claude::{Access, Claude, Request};
 use crate::error::Result;
 use crate::library::Meeting;
+use jiff::tz::TimeZone;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -19,7 +20,9 @@ when there is nothing for it.
 
 Fields: title is 2 to 6 words naming the subject, without a date. summary is 1 to 3 sentences on what \
 came of the meeting. takeaways are the things most worth the owner remembering that are not already \
-listed as actions or decisions. due is empty unless a date or time was said. speakers maps a label such \
+listed as actions or decisions. due is empty unless a date or \
+time was said; make it a date the owner can act on later, using meeting_started, so \"tomorrow morning\" \
+becomes \"Wed, Dec 23, morning\". speakers maps a label such \
 as \"Speaker 1\" to a real name, only when the conversation makes it clear who that is.";
 
 #[derive(Debug, Clone, Deserialize)]
@@ -80,8 +83,10 @@ pub fn write(
     meeting: &Meeting,
     transcript: &str,
 ) -> Result<Notes> {
+    let started = meeting.started_at.to_zoned_datetime(TimeZone::system());
     let input = json!({
         "owner": owner,
+        "meeting_started": started.strftime("%A, %B %-d, %Y, %-I:%M %p").to_string(),
         "calendar_title": meeting.title,
         "attendees": meeting.attendees,
         "transcript": transcript,

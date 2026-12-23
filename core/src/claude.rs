@@ -1,6 +1,6 @@
 //! Runs the installed `claude` command and returns its schema-checked answer.
 
-use crate::error::{Error, Result};
+use crate::error::{Result, SiftError};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::io::{Read, Write};
@@ -41,8 +41,9 @@ impl Claude {
     pub fn ask<T: DeserializeOwned>(&self, request: Request) -> Result<T> {
         let stdout = self.run(&request)?;
         let answer = parse(&stdout)?;
-        serde_json::from_value(answer)
-            .map_err(|e| Error::Claude(format!("Claude's answer was not in the right form: {e}")))
+        serde_json::from_value(answer).map_err(|e| {
+            SiftError::Claude(format!("Claude's answer was not in the right form: {e}"))
+        })
     }
 
     /// Stops every request in progress.
@@ -74,7 +75,7 @@ impl Claude {
             .stderr(Stdio::piped())
             .process_group(0)
             .spawn()
-            .map_err(|e| Error::Claude(format!("Could not run {}: {e}", program.display())))?;
+            .map_err(|e| SiftError::Claude(format!("Could not run {}: {e}", program.display())))?;
 
         let pid = child.id() as i32;
         self.running.lock().unwrap().push(pid);
@@ -104,12 +105,12 @@ impl Claude {
         self.running.lock().unwrap().retain(|p| *p != pid);
 
         match status {
-            None => Err(Error::Claude("Claude took too long to answer.".into())),
+            None => Err(SiftError::Claude("Claude took too long to answer.".into())),
             Some(status) if !status.success() => {
                 let reason = parse(&out).err().map(|e| e.to_string());
                 let reason = reason.filter(|_| !out.trim().is_empty()).unwrap_or(err);
                 let reason: String = reason.trim().chars().take(300).collect();
-                Err(Error::Claude(if reason.is_empty() {
+                Err(SiftError::Claude(if reason.is_empty() {
                     "Claude stopped before answering.".into()
                 } else {
                     reason
@@ -119,9 +120,9 @@ impl Claude {
         }
     }
 
-    fn locate(&self) -> Result<PathBuf> {
+    pub fn locate(&self) -> Result<PathBuf> {
         let missing = || {
-            Error::Claude(
+            SiftError::Claude(
                 "Could not find the claude command. Install Claude Code, or set claude_path in config.toml.".into(),
             )
         };
@@ -155,7 +156,7 @@ fn read_all(mut from: impl Read) -> String {
 }
 
 fn parse(stdout: &str) -> Result<Value> {
-    let unexpected = || Error::Claude("Claude's answer could not be read.".into());
+    let unexpected = || SiftError::Claude("Claude's answer could not be read.".into());
     let value: Value = serde_json::from_str(stdout.trim()).map_err(|_| unexpected())?;
     let mut result = match value {
         Value::Array(events) => events.into_iter().next_back().ok_or_else(unexpected)?,
@@ -163,7 +164,7 @@ fn parse(stdout: &str) -> Result<Value> {
     };
     if result["is_error"].as_bool().unwrap_or(false) {
         let reason = result["result"].as_str().unwrap_or("Claude reported an error.");
-        return Err(Error::Claude(reason.to_owned()));
+        return Err(SiftError::Claude(reason.to_owned()));
     }
     match result["structured_output"].take() {
         Value::Null => Err(unexpected()),

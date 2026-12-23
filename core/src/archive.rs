@@ -1,6 +1,6 @@
 //! Past meetings, read straight from the Markdown files in the notes folder.
 
-use crate::error::{Error, PathContext, Result, write_atomically};
+use crate::error::{PathContext, Result, SiftError, write_atomically};
 use crate::library::single_component;
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use serde::Deserialize;
@@ -176,7 +176,7 @@ impl Archive {
 
     pub fn resolve(&self, folder: &str) -> Result<PathBuf> {
         let path = self.root.join(single_component(folder)?);
-        let gone = || Error::Meeting(format!("\"{folder}\" is no longer in the notes folder."));
+        let gone = || SiftError::Meeting(format!("\"{folder}\" is no longer in the notes folder."));
         let real = path.canonicalize().map_err(|_| gone())?;
         let root = self.root.canonicalize().map_err(|_| gone())?;
         if real.parent() == Some(&root) && real.is_dir() { Ok(path) } else { Err(gone()) }

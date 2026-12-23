@@ -5,7 +5,7 @@ use crate::calendar;
 use crate::claude::Claude;
 use crate::config::Config;
 use crate::detector::{AudioProcess, BrowserTabs, Detector, DetectorEvent};
-use crate::error::{Error, PathContext, Result};
+use crate::error::{PathContext, Result, SiftError};
 use crate::library::{Library, Meeting, Stage};
 use crate::notes;
 use crate::revise::{self, Versions};
@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 const CLAUDE_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(uniffi::Object)]
-pub struct Sift {
+pub struct Engine {
     config: Config,
     owner: String,
     clock: Instant,
@@ -44,7 +44,7 @@ pub struct Recording {
 }
 
 #[uniffi::export]
-impl Sift {
+impl Engine {
     #[uniffi::constructor]
     pub fn new(data_dir: String, owner_name: String) -> Result<Arc<Self>> {
         let data_dir = Path::new(&data_dir);
@@ -127,7 +127,7 @@ impl Sift {
             Stage::Transcribed => {}
             Stage::Noted | Stage::Empty => return self.recording(meeting),
             Stage::Recording | Stage::Recorded => {
-                return Err(Error::Meeting("This recording has no transcript yet.".into()));
+                return Err(SiftError::Meeting("This recording has no transcript yet.".into()));
             }
         }
         meeting.folder = self.archive.find(&id)?;
@@ -190,13 +190,18 @@ impl Sift {
         self.archive.read(&folder)
     }
 
+    /// Fails with an explanation when the `claude` command is not installed.
+    pub fn check_claude(&self) -> Result<()> {
+        self.claude.locate().map(|_| ())
+    }
+
     /// Stops any request to Claude that is still running.
     pub fn cancel(&self) {
         self.claude.cancel();
     }
 }
 
-impl Sift {
+impl Engine {
     /// A title and attendees are welcome extras, so failing to find them is not an error.
     fn look_up_event(&self, meeting: &mut Meeting) -> Result<()> {
         if !self.config.use_calendar || meeting.title.is_some() {
@@ -234,7 +239,7 @@ mod tests {
     use serde_json::json;
 
     /// `calendar` and `notes` are shell commands run in place of Claude's two answers.
-    fn sift(dir: &Path, calendar: &str, notes: &str) -> Arc<Sift> {
+    fn engine(dir: &Path, calendar: &str, notes: &str) -> Arc<Engine> {
         let reply = json!({ "structured_output": sample() });
         std::fs::write(dir.join("notes.json"), reply.to_string()).unwrap();
         fake(dir, &format!("if grep -q list_events args; then {calendar}; else {notes}; fi"));
@@ -243,19 +248,19 @@ mod tests {
             dir.display()
         );
         std::fs::write(dir.join("config.toml"), config).unwrap();
-        Sift::new(dir.to_string_lossy().into_owned(), "Someone".into()).unwrap()
+        Engine::new(dir.to_string_lossy().into_owned(), "Someone".into()).unwrap()
     }
 
-    fn transcribed(sift: &Sift) -> String {
-        let id = sift.begin(Some("Zoom".into())).unwrap().id;
-        sift.finish(id.clone(), false).unwrap();
+    fn transcribed(engine: &Engine) -> String {
+        let id = engine.begin(Some("Zoom".into())).unwrap().id;
+        engine.finish(id.clone(), false).unwrap();
         let word = |text: &str, start| Word { text: text.into(), start, end: start + 0.5 };
         let turns = [("a", 0.0), ("b", 5.0)].map(|(s, start)| Turn {
             speaker: s.into(),
             start,
             end: start + 1.0,
         });
-        let saved = sift.save_transcript(
+        let saved = engine.save_transcript(
             id.clone(),
             vec![word("hello", 2.0)],
             vec![word("hi", 0.0), word("hey", 5.0)],
@@ -269,72 +274,72 @@ mod tests {
     fn a_recording_becomes_notes_in_the_folder() {
         let dir = tempfile::tempdir().unwrap();
         let event = r#"echo '{"structured_output":{"found":true,"title":"Weekly sync","attendees":["Priya"]}}'"#;
-        let sift = sift(dir.path(), event, "cat notes.json");
-        let id = transcribed(&sift);
-        let done = sift.write_notes(id.clone()).unwrap();
+        let engine = engine(dir.path(), event, "cat notes.json");
+        let id = transcribed(&engine);
+        let done = engine.write_notes(id.clone()).unwrap();
         assert_eq!(done.stage, Stage::Noted);
-        assert!(sift.unfinished().unwrap().is_empty());
+        assert!(engine.unfinished().unwrap().is_empty());
 
-        let found = sift.search(String::new()).unwrap();
+        let found = engine.search(String::new()).unwrap();
         assert_eq!((found[0].title.as_str(), found[0].attendees.len()), ("Weekly sync", 1));
         assert_eq!(done.folder.as_deref(), Some(found[0].folder.as_str()));
-        let text = sift.read(found[0].folder.clone()).unwrap();
+        let text = engine.read(found[0].folder.clone()).unwrap();
         assert!(text.notes.starts_with("The launch moves to Friday."));
         let transcript = text.transcript.unwrap();
         assert!(transcript.contains("**Priya** 0:00\nhi") && transcript.contains("**Sean** 0:02"));
 
-        sift.write_notes(id).unwrap();
+        engine.write_notes(id).unwrap();
         assert_eq!(runs(dir.path()), 2);
     }
 
     #[test]
     fn a_calendar_failure_does_not_stop_the_notes() {
         let dir = tempfile::tempdir().unwrap();
-        let sift = sift(dir.path(), "exit 1", "cat notes.json");
-        sift.write_notes(transcribed(&sift)).unwrap();
-        assert_eq!(sift.search(String::new()).unwrap()[0].title, "Website launch");
+        let engine = engine(dir.path(), "exit 1", "cat notes.json");
+        engine.write_notes(transcribed(&engine)).unwrap();
+        assert_eq!(engine.search(String::new()).unwrap()[0].title, "Website launch");
     }
 
     #[test]
     fn a_failed_meeting_waits_and_can_be_retried() {
         let dir = tempfile::tempdir().unwrap();
-        let sift = sift(dir.path(), "exit 1", "test -e online && cat notes.json");
-        let id = transcribed(&sift);
-        assert!(sift.write_notes(id.clone()).is_err());
-        assert_eq!(sift.unfinished().unwrap().len(), 1);
-        assert!(sift.search(String::new()).unwrap().is_empty());
+        let engine = engine(dir.path(), "exit 1", "test -e online && cat notes.json");
+        let id = transcribed(&engine);
+        assert!(engine.write_notes(id.clone()).is_err());
+        assert_eq!(engine.unfinished().unwrap().len(), 1);
+        assert!(engine.search(String::new()).unwrap().is_empty());
         std::fs::write(dir.path().join("online"), "").unwrap();
-        assert_eq!(sift.write_notes(id).unwrap().stage, Stage::Noted);
+        assert_eq!(engine.write_notes(id).unwrap().stage, Stage::Noted);
     }
 
     #[test]
     fn a_crash_after_writing_files_does_not_repeat_or_overwrite_them() {
         let dir = tempfile::tempdir().unwrap();
-        let sift = sift(dir.path(), "exit 1", "cat notes.json");
-        let id = transcribed(&sift);
-        let folder = sift.write_notes(id.clone()).unwrap().folder.unwrap();
-        let text = sift.read(folder.clone()).unwrap();
-        sift.save(folder.clone(), "my edits".into(), text.revision).unwrap();
+        let engine = engine(dir.path(), "exit 1", "cat notes.json");
+        let id = transcribed(&engine);
+        let folder = engine.write_notes(id.clone()).unwrap().folder.unwrap();
+        let text = engine.read(folder.clone()).unwrap();
+        engine.save(folder.clone(), "my edits".into(), text.revision).unwrap();
 
-        let mut meeting = sift.library.load(&id).unwrap();
+        let mut meeting = engine.library.load(&id).unwrap();
         meeting.stage = Stage::Transcribed;
         meeting.folder = None;
-        sift.library.save(&meeting).unwrap();
+        engine.library.save(&meeting).unwrap();
         let before = runs(dir.path());
-        assert_eq!(sift.write_notes(id).unwrap().folder, Some(folder.clone()));
+        assert_eq!(engine.write_notes(id).unwrap().folder, Some(folder.clone()));
         assert_eq!(runs(dir.path()), before);
-        assert_eq!(sift.read(folder).unwrap().notes, "my edits");
+        assert_eq!(engine.read(folder).unwrap().notes, "my edits");
     }
 
     #[test]
     fn a_recording_without_a_transcript_cannot_have_notes() {
         let dir = tempfile::tempdir().unwrap();
-        let sift = sift(dir.path(), "exit 1", "exit 1");
-        let id = sift.begin(None).unwrap().id;
-        assert!(sift.write_notes(id.clone()).is_err());
-        let empty = sift.save_transcript(id.clone(), vec![], vec![], vec![]).unwrap();
+        let engine = engine(dir.path(), "exit 1", "exit 1");
+        let id = engine.begin(None).unwrap().id;
+        assert!(engine.write_notes(id.clone()).is_err());
+        let empty = engine.save_transcript(id.clone(), vec![], vec![], vec![]).unwrap();
         assert_eq!(empty.stage, Stage::Empty);
-        assert_eq!(sift.write_notes(id).unwrap().stage, Stage::Empty);
+        assert_eq!(engine.write_notes(id).unwrap().stage, Stage::Empty);
         assert_eq!(runs(dir.path()), 0);
     }
 }

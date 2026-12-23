@@ -1,0 +1,80 @@
+@preconcurrency import AVFoundation
+import FluidAudio
+import SiftCore
+import Speech
+
+public enum Transcriber {
+    public struct Unavailable: LocalizedError {
+        public var errorDescription: String? {
+            "Transcription is not available on this Mac for your language."
+        }
+    }
+
+    /// Downloads Apple's speech model and the speaker model if they are missing.
+    public static func prepare() async throws {
+        let transcriber = try await makeTranscriber()
+        if let download = try await AssetInventory.assetInstallationRequest(supporting: [transcriber])
+        {
+            try await download.downloadAndInstall()
+        }
+        try await OfflineDiarizerManager(config: .init()).prepareModels()
+    }
+
+    public static func words(in url: URL) async throws -> [Word] {
+        guard let file = try? AVAudioFile(forReading: url), file.length > 0 else { return [] }
+        let transcriber = try await makeTranscriber()
+        if let download = try await AssetInventory.assetInstallationRequest(supporting: [transcriber])
+        {
+            try await download.downloadAndInstall()
+        }
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        async let words = collect(transcriber)
+        do {
+            if let end = try await analyzer.analyzeSequence(from: file) {
+                try await analyzer.finalizeAndFinish(through: end)
+            } else {
+                await analyzer.cancelAndFinishNow()
+            }
+        } catch {
+            await analyzer.cancelAndFinishNow()
+            _ = try? await words
+            throw error
+        }
+        return try await words
+    }
+
+    public static func turns(in url: URL) async throws -> [Turn] {
+        let diarizer = OfflineDiarizerManager(config: .init())
+        try await diarizer.prepareModels()
+        return try await diarizer.process(url).segments.map {
+            Turn(
+                speaker: $0.speakerId, start: Double($0.startTimeSeconds),
+                end: Double($0.endTimeSeconds))
+        }
+    }
+
+    private static func makeTranscriber() async throws -> SpeechTranscriber {
+        var locale = await SpeechTranscriber.supportedLocale(equivalentTo: .current)
+        if locale == nil {
+            locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US"))
+        }
+        guard SpeechTranscriber.isAvailable, let locale else { throw Unavailable() }
+        return SpeechTranscriber(
+            locale: locale, transcriptionOptions: [], reportingOptions: [],
+            attributeOptions: [.audioTimeRange])
+    }
+
+    private static func collect(_ transcriber: SpeechTranscriber) async throws -> [Word] {
+        var words: [Word] = []
+        for try await result in transcriber.results {
+            for run in result.text.runs {
+                guard let range = run.audioTimeRange else { continue }
+                words.append(
+                    Word(
+                        text: String(result.text[run.range].characters),
+                        start: range.start.seconds, end: range.end.seconds))
+            }
+        }
+        return words
+    }
+}

@@ -1,6 +1,6 @@
 use crate::archive::{Archive, Saved, revision};
 use crate::claude::{Access, Claude, Request};
-use crate::error::{Error, PathContext, Result, write_atomically};
+use crate::error::{PathContext, Result, SiftError, write_atomically};
 use crate::library::single_component;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -100,10 +100,12 @@ pub fn revise(
         access: Access::None,
     })?;
     if revised.markdown.trim().is_empty() {
-        return Err(Error::Claude("Claude returned empty notes, so nothing was changed.".into()));
+        return Err(SiftError::Claude(
+            "Claude returned empty notes, so nothing was changed.".into(),
+        ));
     }
     if archive.read(folder)?.revision != current.revision {
-        return Err(Error::Conflict);
+        return Err(SiftError::Conflict);
     }
     let after = format!("{}\n", revised.markdown.trim_end());
     let saved_version =
@@ -120,7 +122,7 @@ pub fn can_undo(archive: &Archive, versions: &Versions, folder: &str) -> Result<
 pub fn undo(archive: &Archive, versions: &Versions, folder: &str) -> Result<()> {
     let current = archive.read(folder)?.notes;
     let Some((path, version)) = versions.undoable(folder, &current)? else {
-        return Err(Error::Meeting("The notes have changed since Claude edited them.".into()));
+        return Err(SiftError::Meeting("The notes have changed since Claude edited them.".into()));
     };
     replace(archive, folder, &version.before, &revision(&current))?;
     std::fs::remove_file(&path).at("delete", &path)
@@ -129,7 +131,7 @@ pub fn undo(archive: &Archive, versions: &Versions, folder: &str) -> Result<()> 
 fn replace(archive: &Archive, folder: &str, text: &str, based_on: &str) -> Result<()> {
     match archive.write(folder, text, based_on)? {
         Saved::Written { .. } => Ok(()),
-        Saved::KeptCopy { .. } => Err(Error::Conflict),
+        Saved::KeptCopy { .. } => Err(SiftError::Conflict),
     }
 }
 
@@ -215,7 +217,7 @@ mod tests {
             f.dir.path(),
             "echo 'from another app' > Sift/A/Notes.md\necho '{\"structured_output\":{\"markdown\":\"one\"}}'",
         );
-        assert!(matches!(f.revise(&claude), Err(Error::Conflict)));
+        assert!(matches!(f.revise(&claude), Err(SiftError::Conflict)));
         assert_eq!(f.notes(), "from another app\n");
         assert!(!f.can_undo());
     }

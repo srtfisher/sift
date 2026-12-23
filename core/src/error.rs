@@ -2,7 +2,7 @@ use std::path::Path;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 #[uniffi(flat_error)]
-pub enum Error {
+pub enum SiftError {
     #[error("{0}")]
     Files(String),
     #[error("{0}")]
@@ -17,7 +17,7 @@ pub enum Error {
     Conflict,
 }
 
-pub type Result<T> = std::result::Result<T, Error>;
+pub type Result<T> = std::result::Result<T, SiftError>;
 
 pub trait PathContext<T> {
     fn at(self, action: &str, path: &Path) -> Result<T>;
@@ -25,7 +25,7 @@ pub trait PathContext<T> {
 
 impl<T> PathContext<T> for std::io::Result<T> {
     fn at(self, action: &str, path: &Path) -> Result<T> {
-        self.map_err(|e| Error::Files(format!("Could not {action} {}: {e}", path.display())))
+        self.map_err(|e| SiftError::Files(format!("Could not {action} {}: {e}", path.display())))
     }
 }
 
