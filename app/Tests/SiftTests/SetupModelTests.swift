@@ -13,6 +13,9 @@ final class FakeMac {
     var claudeError: String?
     var hasClaudeDesktop = true
     var connected: Set<ClaudeApp> = []
+    var hasRaycast = true
+    var isInRaycast = false
+    var raycastError: String?
     var connectionErrors: [ClaudeApp: String] = [:]
     var installs = 0
     var chimes = 0
@@ -48,6 +51,12 @@ final class FakeMac {
             connect: { app in
                 if let error = self.connectionErrors[app] { throw Problem(errorDescription: error) }
                 self.connected.insert(app)
+            },
+            hasRaycast: { self.hasRaycast },
+            isInRaycast: { self.isInRaycast },
+            addToRaycast: {
+                if let error = self.raycastError { throw Problem(errorDescription: error) }
+                self.isInRaycast = true
             },
             browsers: { [Browser(id: "safari", name: "Safari")] },
             browserAccess: { _, _ in self.access },
@@ -198,6 +207,57 @@ struct SetupModelTests {
         mac.hasClaudeDesktop = false
         setup.refresh()
         #expect(setup.apps.isEmpty && setup.action == .advance)
+    }
+
+    @Test func siftIsAddedToRaycastOnlyWhenAsked() async throws {
+        mac.raycastError = "Try again."
+        let setup = model(at: .raycast)
+        setup.refresh()
+        #expect(setup.action == .addToRaycast && !mac.isInRaycast)
+        setup.perform(setup.action)
+        try await wait { setup.raycast == .failed("Try again.") }
+        mac.raycastError = nil
+        setup.perform(setup.action)
+        try await wait { setup.raycast == .done }
+        #expect(setup.action == .advance)
+        mac.isInRaycast = false
+        setup.refresh()
+        #expect(setup.action == .addToRaycast)
+    }
+
+    @Test func raycastIsSkippedWhenItIsNotInstalled() {
+        mac.hasRaycast = false
+        let setup = model(at: .askClaude)
+        setup.advance()
+        #expect(setup.step == .login)
+        setup.goBack()
+        #expect(setup.step == .askClaude && !setup.steps.contains(.raycast))
+    }
+
+    @Test func setupCarriesOnWhenRaycastIsRemovedPartway() {
+        mac.hasRaycast = false
+        let setup = model(at: .raycast)
+        #expect(setup.steps.contains(.raycast) && setup.action == .advance)
+        setup.advance()
+        #expect(setup.step == .login)
+    }
+
+    @Test func everyRaycastCommandOpensALinkSiftKnows() throws {
+        struct Manifest: Decodable {
+            struct Command: Decodable { let name: String }
+            let commands: [Command]
+        }
+        let folder = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../raycast").standardized
+        let manifest = try JSONDecoder().decode(
+            Manifest.self, from: Data(contentsOf: folder.appending(path: "package.json")))
+        #expect(!manifest.commands.isEmpty)
+        for command in manifest.commands {
+            let script = try String(
+                contentsOf: folder.appending(path: "\(command.name).js"), encoding: .utf8)
+            #expect(script.contains("\"sift://\(command.name)\""))
+            #expect(Command(rawValue: command.name) != nil)
+        }
     }
 
     @Test func aClosedBrowserKeepsItsLastAnswer() async throws {
