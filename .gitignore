@@ -1,0 +1,7 @@
+target/
+.build/
+dist/
+app/Frameworks/
+app/Sources/SiftCore/Generated/
+.DS_Store
+.swiftpm/
