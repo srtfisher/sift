@@ -12,8 +12,6 @@ on:
       - .github/workflows/release.yml
       - scripts/build-*.sh
       - scripts/sign-app.sh
-      - app/Resources/**
-      - raycast/**
 
 permissions:
   contents: read
@@ -54,6 +52,8 @@ jobs:
   # Apart from the build, so that no dependency's code runs where the signing key is.
   sign:
     needs: build
+    # Pull requests have no certificate, and macOS machines are scarce.
+    if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
@@ -72,7 +72,6 @@ jobs:
 
       - name: Load the signing certificate
         id: certificate
-        if: github.event_name != 'pull_request'
         env:
           CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
           PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}

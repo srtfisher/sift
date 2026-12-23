@@ -34,6 +34,12 @@ final class LibraryModel {
     private(set) var known: [String: ArchivedMeeting] = [:]
     /// The recording whose notes should open here as soon as they are written.
     private var awaited: String?
+    /// Meetings whose new notes the owner hasn't opened yet, by id.
+    private var unopened: Set<String> = []
+    /// The meeting whose new notes are being shown off right now, by id.
+    private(set) var arriving: String?
+    /// Whether any of the library window can be seen.
+    var isInView = false
     var query = "" { didSet { if query != oldValue { list() } } }
 
     private(set) var selection: String?
@@ -179,9 +185,25 @@ final class LibraryModel {
 
     /// Opens finished notes in place of the call they came from, if that is still on screen.
     func finished(_ recording: Recording) {
+        if recording.folder != nil { unopened.insert(recording.id) }
         guard awaited == recording.id else { return }
         awaited = nil
         if selection == Self.liveID { leaveLive(for: recording.folder) }
+    }
+
+    var awaitsArrival: Bool {
+        isInView && page == .notes && meeting?.id.map(unopened.contains) == true
+    }
+
+    func beginArrival(animated: Bool) {
+        guard awaitsArrival, let id = meeting?.id else { return }
+        unopened.remove(id)
+        guard animated else { return }
+        arriving = id
+        Task {
+            try? await Task.sleep(for: .seconds(ArrivalPath.duration + 0.4))
+            if arriving == id { arriving = nil }
+        }
     }
 
     func gaveUp(on recording: Recording) {

@@ -26,6 +26,7 @@ if [ -n "${SIFT_COMMIT:-}" ]; then
     plutil -insert SiftCommit -string "$SIFT_COMMIT" "$app/Contents/Info.plist"
 fi
 cp app/Resources/AppIcon.icns "$app/Contents/Resources/"
+cp -R app/Resources/Fonts "$app/Contents/Resources/"
 cp -R raycast "$app/Contents/Resources/"
 find "$products" -maxdepth 1 -name '*.bundle' -exec cp -R {} "$app/Contents/Resources/" \;
 

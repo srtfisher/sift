@@ -49,6 +49,7 @@ final class AppModel {
         library = LibraryModel(engine: engine, dataFolder: AppDelegate.dataFolder)
         let preferences = engine.preferences()
         self.preferences = preferences
+        appearance = Appearance(stored: UserDefaults.standard.string(forKey: "appearance"))
         setup = SetupModel(services: .live(engine), provider: preferences.provider)
         library.provider = preferences.provider
         library.retry = { [weak self] in self?.tryAgain() }
@@ -58,6 +59,7 @@ final class AppModel {
     }
 
     func launch() {
+        NSApp.appearance = appearance.nsAppearance
         // App Nap would delay noticing a call by up to a minute.
         noNap = ProcessInfo.processInfo.beginActivity(
             options: .userInitiatedAllowingIdleSystemSleep, reason: "Noticing calls")
@@ -462,6 +464,16 @@ final class AppModel {
             NotificationCenter.default.addObserver(
                 forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main
             ) { [weak self] _ in MainActor.assumeIsolated { self?.cameToFront(id) } }
+            if id == "library" {
+                NotificationCenter.default.addObserver(
+                    forName: NSWindow.didChangeOcclusionStateNotification, object: window,
+                    queue: .main
+                ) { [weak self, weak window] _ in
+                    MainActor.assumeIsolated {
+                        self?.library.isInView = window?.occlusionState.contains(.visible) ?? false
+                    }
+                }
+            }
             windows[id] = window
             return window
         }()
@@ -532,6 +544,13 @@ final class AppModel {
                 preferences = oldValue
                 settingsProblem = error.localizedDescription
             }
+        }
+    }
+
+    var appearance: Appearance {
+        didSet {
+            UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
+            NSApp.appearance = appearance.nsAppearance
         }
     }
 
