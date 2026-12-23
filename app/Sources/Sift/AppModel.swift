@@ -44,7 +44,7 @@ final class AppModel {
 
     init(engine: Engine) {
         self.engine = engine
-        library = LibraryModel(engine: engine)
+        library = LibraryModel(engine: engine, dataFolder: AppDelegate.dataFolder)
         let preferences = engine.preferences()
         self.preferences = preferences
         setup = SetupModel(services: .live(engine), provider: preferences.provider)

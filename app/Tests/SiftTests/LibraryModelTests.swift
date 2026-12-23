@@ -5,12 +5,13 @@ import Testing
 @testable import Sift
 
 struct LibraryModelTests {
+    let data: URL
     let notes: URL
     let model: LibraryModel
     let engine: Engine
 
     init() throws {
-        let data = FileManager.default.temporaryDirectory.appending(path: "sift-\(UUID().uuidString)")
+        data = FileManager.default.temporaryDirectory.appending(path: "sift-\(UUID().uuidString)")
         notes = data.appending(path: "Notes")
         for name in ["A", "B"] {
             let folder = notes.appending(path: name)
@@ -21,7 +22,7 @@ struct LibraryModelTests {
         try "notes_dir = \"\(notes.path)\""
             .write(to: data.appending(path: "config.toml"), atomically: true, encoding: .utf8)
         engine = try Engine(dataDir: data.path, ownerName: "Sean")
-        model = LibraryModel(engine: engine)
+        model = LibraryModel(engine: engine, dataFolder: data)
     }
 
     func onDisk(_ folder: String) -> String? {
@@ -157,21 +158,59 @@ struct LibraryModelTests {
         model.select("A")
         model.edit("edited", in: "A")
         model.trash(try #require(model.meeting))
-        #expect(onDisk("A") == nil && model.selection == "B" && model.message != nil)
+        #expect(onDisk("A") == nil && model.selection == nil && model.message != nil)
         let undo = try #require(model.undoTrash)
         undo()
         #expect(onDisk("A")?.hasSuffix("edited") == true)
         #expect(model.selection == "A" && model.notes == "edited" && model.message == nil)
     }
 
-    @Test func deletingForGoodMovesToTheNextMeeting() async throws {
+    @Test func nothingOpensByItselfAfterTrashing() async throws {
+        try await loadList()
+        model.select("A")
+        model.trash(try #require(model.meeting))
+        model.refresh()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.meetings.map(\.folder) == ["B"] && model.selection == nil)
+        model.trashed.forEach(model.deleteFromTrash)
+    }
+
+    @Test func aTrashedMeetingCanBePutBackAfterReopeningSift() async throws {
+        try await loadList()
+        model.select("A")
+        model.trash(try #require(model.meeting))
+        let reopened = LibraryModel(engine: engine, dataFolder: data)
+        reopened.refresh()
+        let item = try #require(reopened.trashed.first)
+        #expect(item.title == "A")
+        reopened.putBack(item)
+        #expect(onDisk("A")?.hasSuffix("notes A") == true)
+        #expect(reopened.selection == "A" && reopened.trashed.isEmpty)
+    }
+
+    @Test func puttingBackNeverReplacesAnotherMeeting() async throws {
+        try await loadList()
+        model.select("A")
+        model.trash(try #require(model.meeting))
+        let folder = notes.appending(path: "A")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try "newer".write(
+            to: folder.appending(path: "Notes.md"), atomically: true, encoding: .utf8)
+        let item = try #require(model.trashed.first)
+        model.putBack(item)
+        #expect(onDisk("A") == "newer" && model.trashed == [item] && model.message != nil)
+        model.deleteFromTrash(item)
+        #expect(model.trashed.isEmpty && !FileManager.default.fileExists(atPath: item.notes.path))
+    }
+
+    @Test func deletingForGoodLeavesNothingSelected() async throws {
         try await loadList()
         let doomed = try #require(model.meetings.first)
         let other = try #require(model.meetings.last)
         model.select(doomed.folder)
         model.deletePermanently(doomed)
         #expect(onDisk(doomed.folder) == nil && onDisk(other.folder) != nil)
-        #expect(model.selection == other.folder && model.undoTrash == nil)
+        #expect(model.selection == nil && model.undoTrash == nil)
     }
 
     @Test func theConflictMessageOutlivesSwitchingMeetings() throws {

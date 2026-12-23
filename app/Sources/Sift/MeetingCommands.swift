@@ -24,6 +24,7 @@ struct MeetingCommands: Commands {
                 }
                 .keyboardShortcut("a", modifiers: [.command, .shift])
                 .disabled(library.known.isEmpty)
+                Button("Show Trash") { model.inLibrary { $0.select(LibraryModel.trashID) } }
                 Divider()
                 Group {
                     Button("Show Notes") { library.page = .notes }.keyboardShortcut("1")

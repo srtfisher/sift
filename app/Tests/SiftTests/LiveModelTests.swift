@@ -18,7 +18,7 @@ struct LiveModelTests {
         try "notes_dir = \"\(data.path)/Notes\""
             .write(to: data.appending(path: "config.toml"), atomically: true, encoding: .utf8)
         engine = try Engine(dataDir: data.path, ownerName: "Sean")
-        library = LibraryModel(engine: engine)
+        library = LibraryModel(engine: engine, dataFolder: data)
         live = LiveModel(engine: engine, recording: try engine.begin(app: "Zoom"))
         library.beginLive(live)
     }

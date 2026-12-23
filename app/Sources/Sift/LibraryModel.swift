@@ -8,10 +8,12 @@ final class LibraryModel {
     /// Selects the call being recorded. No folder can have this name.
     static let liveID = "/live"
     static let askID = "/ask"
+    static let trashID = "/trash"
     static let offlineMessage = "You're offline. Try again when you're connected."
 
     private(set) var meetings: [ArchivedMeeting] = []
     private(set) var recent: [ArchivedMeeting] = []
+    private(set) var trashed: [TrashedMeeting] = []
     private(set) var allTags: [String] = []
     private(set) var templates: [Template] = []
     private(set) var isSuggestingTags = false
@@ -53,6 +55,9 @@ final class LibraryModel {
     @ObservationIgnored private var opensNextRecording = false
     @ObservationIgnored var deleteRecording: (Recording) -> Void = { _ in }
     @ObservationIgnored private let engine: Engine
+    @ObservationIgnored private let trashLog: TrashLog
+    /// Nothing opens by itself after a deletion, until the owner picks something.
+    @ObservationIgnored private var staysUnselected = false
     @ObservationIgnored private var revision = ""
     @ObservationIgnored private var hasUnsavedText = false
     @ObservationIgnored private var hasWarnedAboutLosingText = false
@@ -60,8 +65,9 @@ final class LibraryModel {
     @ObservationIgnored private var refreshing = 0
     @ObservationIgnored private var watcher: FolderWatcher?
 
-    init(engine: Engine) {
+    init(engine: Engine, dataFolder: URL) {
         self.engine = engine
+        trashLog = TrashLog(file: dataFolder.appending(path: "trash.json"))
         ask = AskModel { try engine.ask(question: $0, conversation: $1) }
     }
 
@@ -71,6 +77,7 @@ final class LibraryModel {
 
     func refresh() {
         watchFolder()
+        trashed = trashLog.load()
         refreshing += 1
         let request = refreshing
         let query = query
@@ -87,7 +94,7 @@ final class LibraryModel {
                     known = Dictionary(found.map { ($0.folder, $0) }) { first, _ in first }
                 }
                 if let current = found.first(where: { $0.folder == selection }) { meeting = current }
-                if selection == nil, let first = found.first, query.isEmpty { select(first.folder) }
+                if selection == nil, !staysUnselected, let first = found.first, query.isEmpty { select(first.folder) }
             } catch { message = error.localizedDescription }
             hasLoaded = true
         }
@@ -119,7 +126,7 @@ final class LibraryModel {
         recent = []
         selection = nil
         meeting = nil
-        if previous == Self.liveID || previous == Self.askID {
+        if [Self.liveID, Self.askID, Self.trashID].contains(previous) {
             selection = previous
         } else if let previous,
             FileManager.default.fileExists(atPath: folderURL.appending(path: previous).path)
@@ -181,6 +188,7 @@ final class LibraryModel {
             return
         }
         selection = folder
+        staysUnselected = false
         meeting = folder.flatMap { folder in
             meetings.first { $0.folder == folder } ?? known[folder]
         }
@@ -394,32 +402,46 @@ final class LibraryModel {
         let folder = meeting.folder
         guard canDelete(folder) else { return }
         if folder == selection { saveNow() }
-        var moved: [(from: URL, to: URL)] = []
+        var moves: [TrashedMeeting.Move] = []
+        let item: TrashedMeeting
         do {
             for path in try engine.folders(folder: folder) {
                 var trashed: NSURL?
                 let url = URL(filePath: path)
                 try FileManager.default.trashItem(at: url, resultingItemURL: &trashed)
-                if let trashed { moved.append((url, trashed as URL)) }
+                if let trashed { moves.append(.init(from: url, to: trashed as URL)) }
             }
+            item = TrashedMeeting(
+                title: meeting.title, startedAt: meeting.startedAt, folder: folder, moves: moves)
+            try trashLog.add(item)
         } catch {
-            _ = Self.putBack(moved)
+            for move in moves { try? FileManager.default.moveItem(at: move.to, to: move.from) }
             message = error.localizedDescription
             return
         }
         removeFromList(folder)
         message = "“\(meeting.title)” is in the Trash."
-        undoTrash = { [weak self] in
-            guard let self else { return }
-            if Self.putBack(moved) {
-                message = nil
-                query = ""
-                refresh()
-                select(folder)
-            } else {
-                message = "That meeting could not be put back. Look for it in the Trash."
-            }
+        undoTrash = { [weak self] in self?.putBack(item) }
+    }
+
+    /// Returns a meeting to the notes folder, wherever that is now, and opens it.
+    func putBack(_ item: TrashedMeeting) {
+        do {
+            try item.putBack(at: folderURL.appending(path: item.folder))
+        } catch {
+            message = "That meeting could not be put back. \(error.localizedDescription)"
+            trashed = trashLog.load()
+            return
         }
+        message = nil
+        query = ""
+        refresh()
+        select(item.folder)
+    }
+
+    func deleteFromTrash(_ item: TrashedMeeting) {
+        do { try item.deletePermanently() } catch { message = error.localizedDescription }
+        trashed = trashLog.load()
     }
 
     func deletePermanently(_ meeting: ArchivedMeeting) {
@@ -431,13 +453,7 @@ final class LibraryModel {
         } catch { message = error.localizedDescription }
     }
 
-    private static func putBack(_ moved: [(from: URL, to: URL)]) -> Bool {
-        moved.allSatisfy { (try? FileManager.default.moveItem(at: $0.to, to: $0.from)) != nil }
-    }
-
-    /// Moves on to the next meeting, or the one before when the last was deleted.
     private func removeFromList(_ folder: String) {
-        let index = meetings.firstIndex { $0.folder == folder }
         meetings.removeAll { $0.folder == folder }
         recent.removeAll { $0.folder == folder }
         if selection == folder {
@@ -445,9 +461,7 @@ final class LibraryModel {
             hasUnsavedText = false
             selection = nil
             meeting = nil
-            if let index, !meetings.isEmpty {
-                select(meetings[min(index, meetings.count - 1)].folder)
-            }
+            staysUnselected = true
         }
         refresh()
     }

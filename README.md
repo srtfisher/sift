@@ -37,7 +37,7 @@ No bot joins the call, and the audio never leaves your Mac.
 - **See who was there.** Click the people under a meeting's title to see everyone, grouped by organization. Choose someone for their email, the other meetings you've had with them, and a shortcut to ask what you've discussed.
 - **Use them anywhere.** Every meeting is a folder of Markdown files that opens in Obsidian or any text editor. Changes you make there show up in Sift.
 - **Ask about them in Claude or ChatGPT.** Their apps can search and read your meetings while you work on something else. See [Use your meetings in other apps](#use-your-meetings-in-other-apps).
-- **Delete them.** Meetings go to the Trash, with Undo. **Delete Immediately** is in the right-click menu. Both also remove the recording.
+- **Delete them.** Meetings go to the Trash, with Undo. Choose **Trash** in the sidebar to see them and put them back. **Delete Immediately** is in the right-click menu. Both also remove the recording.
 - **Use the keyboard.** ⌘F searches, ⌘K asks for a change to the notes, ⇧⌘A asks your meetings, and ⇧⌘R starts or stops recording. The rest are in the **Meeting** menu.
 - **Run Sift from Raycast.** Start and stop Sift, or open your notes, without leaving the keyboard. Setup offers to add the commands if you have Raycast 2, and so does Settings.
 

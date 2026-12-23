@@ -18,29 +18,12 @@ struct LibraryView: View {
                     } else {
                         WritingView(model: model)
                     }
+                } else if model.selection == LibraryModel.trashID {
+                    TrashView(model: model)
                 } else if model.selection != nil {
                     MeetingDetail(model: model)
-                } else if !model.hasLoaded {
-                    Color.clear
-                } else if let message = model.message {
-                    ContentUnavailableView(
-                        "That meeting can't be opened", systemImage: "doc.questionmark",
-                        description: Text(message))
-                } else if model.meetings.isEmpty && model.query.isEmpty {
-                    ContentUnavailableView {
-                        Label {
-                            Text("Your notes will appear here")
-                        } icon: {
-                            Image(nsImage: SiftMark.image(size: 48))
-                        }
-                    } description: {
-                        Text("Join a call and Sift will offer to take notes. To see how it works first, record yourself saying a few sentences.")
-                    } actions: {
-                        Button("Try It Now", action: model.tryRecording)
-                            .buttonStyle(AlwaysActiveButtonStyle(isPrimary: true))
-                    }
                 } else {
-                    ContentUnavailableView("Pick a meeting", systemImage: "sidebar.left")
+                    nothingSelected.navigationTitle("Sift")
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -70,6 +53,31 @@ struct LibraryView: View {
         }
     }
 
+    @ViewBuilder private var nothingSelected: some View {
+        if !model.hasLoaded {
+            Color.clear
+        } else if let message = model.message, model.undoTrash == nil {
+            ContentUnavailableView(
+                "That meeting can't be opened", systemImage: "doc.questionmark",
+                description: Text(message))
+        } else if model.meetings.isEmpty && model.query.isEmpty {
+            ContentUnavailableView {
+                Label {
+                    Text("Your notes will appear here")
+                } icon: {
+                    Image(nsImage: SiftMark.image(size: 48))
+                }
+            } description: {
+                Text("Join a call and Sift will offer to take notes. To see how it works first, record yourself saying a few sentences.")
+            } actions: {
+                Button("Try It Now", action: model.tryRecording)
+                    .buttonStyle(AlwaysActiveButtonStyle(isPrimary: true))
+            }
+        } else {
+            ContentUnavailableView("Pick a meeting", systemImage: "sidebar.left")
+        }
+    }
+
     @ViewBuilder private var banner: some View {
         if let message = model.message {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -95,6 +103,11 @@ private struct Sidebar: View {
         List(selection: Binding(get: { model.selection }, set: { model.select($0) })) {
             if !model.known.isEmpty {
                 Label("Ask Your Meetings", systemImage: "text.bubble").tag(LibraryModel.askID)
+            }
+            if !model.trashed.isEmpty || model.selection == LibraryModel.trashID {
+                Label("Trash", systemImage: "trash")
+                    .badge(model.trashed.count)
+                    .tag(LibraryModel.trashID)
             }
             if let live = model.live {
                 Section("Now") {
