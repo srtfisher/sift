@@ -1,0 +1,59 @@
+import SiftKit
+import SwiftUI
+
+extension Color {
+    nonisolated static let siftAccent = Color(
+        nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                ? NSColor(srgbRed: 0.45, green: 0.75, blue: 0.58, alpha: 1)
+                : NSColor(srgbRed: 0.16, green: 0.45, blue: 0.32, alpha: 1)
+        })
+}
+
+extension ArchivedMeeting {
+    var date: Date? { startedAt.map { Date(timeIntervalSince1970: Double($0) / 1000) } }
+}
+
+extension Recording {
+    var date: Date { Date(timeIntervalSince1970: Double(startedAt) / 1000) }
+    var displayTitle: String { title ?? app.map { "\($0) call" } ?? "Recording" }
+}
+
+@concurrent
+nonisolated func offMain<T: Sendable>(_ work: @Sendable () throws -> T) async throws -> T {
+    try work()
+}
+
+/// Calls back shortly after anything inside a folder changes.
+nonisolated final class FolderWatcher: @unchecked Sendable {
+    private var stream: FSEventStreamRef?
+    private let changed: @Sendable () -> Void
+
+    init(path: String, changed: @escaping @Sendable () -> Void) {
+        self.changed = changed
+        var context = FSEventStreamContext()
+        context.info = Unmanaged.passUnretained(self).toOpaque()
+        stream = FSEventStreamCreate(
+            nil,
+            { _, info, _, _, _, _ in
+                guard let info else { return }
+                Unmanaged<FolderWatcher>.fromOpaque(info).takeUnretainedValue().changed()
+            },
+            &context, [path] as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.3,
+            FSEventStreamCreateFlags(kFSEventStreamCreateFlagNoDefer))
+        guard let stream else { return }
+        FSEventStreamSetDispatchQueue(stream, .main)
+        FSEventStreamStart(stream)
+    }
+
+    deinit {
+        guard let stream else { return }
+        FSEventStreamStop(stream)
+        FSEventStreamInvalidate(stream)
+        FSEventStreamRelease(stream)
+    }
+}
+
+extension ShapeStyle where Self == Color {
+    static var sift: Color { .siftAccent }
+}

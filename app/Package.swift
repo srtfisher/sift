@@ -19,7 +19,11 @@ let package = Package(
             name: "SiftKit",
             dependencies: ["SiftCore", .product(name: "FluidAudio", package: "FluidAudio")]
         ),
-        .executableTarget(name: "Sift", dependencies: ["SiftKit"]),
+        .executableTarget(
+            name: "Sift",
+            dependencies: ["SiftKit"],
+            swiftSettings: [.defaultIsolation(MainActor.self)]
+        ),
         .testTarget(name: "SiftKitTests", dependencies: ["SiftKit"]),
     ]
 )

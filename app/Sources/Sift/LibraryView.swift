@@ -1,0 +1,283 @@
+import SiftKit
+import SwiftUI
+
+struct LibraryView: View {
+    @Bindable var model: LibraryModel
+
+    var body: some View {
+        NavigationSplitView {
+            Sidebar(model: model)
+                .navigationSplitViewColumnWidth(min: 220, ideal: 270, max: 360)
+        } detail: {
+            if model.selection != nil {
+                MeetingDetail(model: model)
+            } else if !model.hasLoaded {
+                Color.clear
+            } else if let message = model.message {
+                ContentUnavailableView(
+                    "That meeting can't be opened", systemImage: "doc.questionmark",
+                    description: Text(message))
+            } else if model.meetings.isEmpty && model.query.isEmpty {
+                ContentUnavailableView(
+                    "Your notes will appear here", systemImage: "line.3.horizontal.decrease",
+                    description: Text("Join a call and Sift will offer to take notes."))
+            } else {
+                ContentUnavailableView("Pick a meeting", systemImage: "sidebar.left")
+            }
+        }
+    }
+}
+
+private struct Sidebar: View {
+    @Bindable var model: LibraryModel
+
+    var body: some View {
+        List(selection: Binding(get: { model.selection }, set: { model.select($0) })) {
+            if !model.waiting.isEmpty {
+                Section(model.isWriting ? "Writing Notes" : "Waiting") {
+                    ForEach(model.waiting, id: \.id) { recording in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(recording.displayTitle).lineLimit(1)
+                                Text(recording.date, format: .dateTime.weekday().hour().minute())
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if model.isWriting { ProgressView().controlSize(.small) }
+                        }
+                        .selectionDisabled()
+                    }
+                    if !model.isWriting { Button("Try Again", action: model.retry) }
+                }
+            }
+            ForEach(days, id: \.title) { day in
+                Section(day.title) {
+                    ForEach(day.meetings, id: \.folder) { row($0) }
+                }
+            }
+        }
+        .searchable(text: $model.query, placement: .sidebar, prompt: "Search notes and transcripts")
+        .overlay {
+            if model.hasLoaded && model.meetings.isEmpty && !model.query.isEmpty {
+                ContentUnavailableView.search(text: model.query)
+            }
+        }
+    }
+
+    private func row(_ meeting: ArchivedMeeting) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(meeting.title).lineLimit(1)
+            Group {
+                if let snippet = meeting.snippet {
+                    Text(snippet).lineLimit(2)
+                } else {
+                    Text(
+                        [meeting.date?.formatted(date: .omitted, time: .shortened), meeting.app]
+                            .compactMap(\.self).joined(separator: " · "))
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
+        .tag(meeting.folder)
+        .contextMenu {
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([
+                    model.folderURL.appending(path: meeting.folder)
+                ])
+            }
+        }
+    }
+
+    private var days: [(title: String, meetings: [ArchivedMeeting])] {
+        var days: [(title: String, meetings: [ArchivedMeeting])] = []
+        for meeting in model.meetings {
+            let title = meeting.date.map(dayTitle) ?? "No Date"
+            if days.last?.title == title {
+                days[days.count - 1].meetings.append(meeting)
+            } else if let index = days.firstIndex(where: { $0.title == title }) {
+                days[index].meetings.append(meeting)
+            } else {
+                days.append((title, [meeting]))
+            }
+        }
+        return days
+    }
+
+    private func dayTitle(_ date: Date) -> String {
+        if Calendar.current.isDateInToday(date) { return "Today" }
+        if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
+        let sameYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
+        let style = Date.FormatStyle.dateTime.weekday(.wide).month().day()
+        return date.formatted(sameYear ? style : style.year())
+    }
+}
+
+private struct MeetingDetail: View {
+    @Bindable var model: LibraryModel
+    @State private var instruction = ""
+    @FocusState private var isAsking: Bool
+
+    private var isRevising: Bool { model.selection.map(model.revising.contains) ?? false }
+
+    var body: some View {
+        Group {
+            switch model.page {
+            case .notes:
+                MarkdownEditor(text: model.notes, isEditable: !isRevising, header: header) {
+                    model.edit($0)
+                }
+                .id(model.selection)
+                .opacity(isRevising ? 0.45 : 1)
+                .animation(.easeOut(duration: 0.25), value: isRevising)
+                .safeAreaInset(edge: .bottom) { askBar }
+            case .transcript:
+                TranscriptView(transcript: model.transcript, title: title, subtitle: subtitle)
+            }
+        }
+        .safeAreaInset(edge: .top) { banner }
+        .navigationTitle(title)
+        .toolbar(removing: .title)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Show", selection: $model.page) {
+                    Text("Notes").tag(LibraryModel.Page.notes)
+                    Text("Transcript").tag(LibraryModel.Page.transcript)
+                }
+                .pickerStyle(.segmented)
+            }
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("Copy", systemImage: "doc.on.doc", action: model.copy)
+                    .help(model.page == .notes ? "Copy the notes" : "Copy the transcript")
+                Button("Show in Finder", systemImage: "folder", action: model.showInFinder)
+                    .help("Show in Finder")
+            }
+        }
+    }
+
+    private var title: String { model.meeting?.title ?? model.selection ?? "" }
+
+    private var subtitle: String {
+        let date = model.meeting?.date?.formatted(date: .complete, time: .shortened)
+        let people = model.meeting?.attendees ?? []
+        let names = people.isEmpty ? nil : people.formatted(.list(type: .and))
+        return [date, names].compactMap(\.self).joined(separator: "\n")
+    }
+
+    private var header: MarkdownEditor.Header { .init(title: title, subtitle: subtitle) }
+
+    @ViewBuilder private var banner: some View {
+        if let message = model.message {
+            HStack(alignment: .firstTextBaseline) {
+                Text(message).font(.callout).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Dismiss", systemImage: "xmark") { model.message = nil }
+                    .labelStyle(.iconOnly).buttonStyle(.plain)
+            }
+            .padding(12)
+            .background(.quaternary, in: .rect(cornerRadius: 10))
+            .padding(.horizontal, 20)
+            .padding(.top, 6)
+        }
+    }
+
+    private var askBar: some View {
+        HStack(spacing: 10) {
+            if isRevising {
+                ProgressView().controlSize(.small)
+                Text("Claude is editing…").foregroundStyle(.secondary)
+                Spacer()
+            } else {
+                TextField("Ask Claude to change these notes", text: $instruction)
+                    .textFieldStyle(.plain)
+                    .focused($isAsking)
+                    .onSubmit(ask)
+                if model.canUndoRevision && instruction.isEmpty {
+                    Button("Undo Claude's Edit", action: model.undoRevision)
+                        .buttonStyle(.borderless)
+                }
+                if !instruction.isEmpty {
+                    Button("Send", systemImage: "arrow.up.circle.fill", action: ask)
+                        .labelStyle(.iconOnly).buttonStyle(.plain)
+                        .font(.title2).foregroundStyle(.sift)
+                }
+            }
+        }
+        .frame(height: 22)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 11)
+        .glassEffect(.regular, in: .capsule)
+        .frame(maxWidth: 620)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
+        .background {
+            Button("Ask Claude") { isAsking = true }
+                .keyboardShortcut("k").opacity(0).accessibilityHidden(true)
+        }
+    }
+
+    private func ask() {
+        let request = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !request.isEmpty else { return }
+        instruction = ""
+        model.revise(request)
+    }
+}
+
+private struct TranscriptView: View {
+    private struct Line {
+        let speaker: String
+        let time: String
+        let text: String
+    }
+
+    let title: String
+    let subtitle: String
+    private let lines: [Line]
+    private let plain: String?
+
+    init(transcript: String?, title: String, subtitle: String) {
+        self.title = title
+        self.subtitle = subtitle
+        let pattern = /^\*\*(.+?)\*\* (\S+)(?: \(may be echo\))?\n([\s\S]+)$/
+        lines = (transcript ?? "").split(separator: "\n\n").compactMap {
+            (try? pattern.wholeMatch(in: $0)).map {
+                Line(speaker: String($0.1), time: String($0.2), text: String($0.3).trimmingCharacters(in: .newlines))
+            }
+        }
+        plain = lines.isEmpty ? transcript : nil
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title).font(.system(size: 28, weight: .bold))
+                    Text(subtitle).foregroundStyle(.secondary)
+                }
+                .padding(.bottom, 8)
+                if let plain { Text(plain) }
+                if lines.isEmpty && plain == nil {
+                    Text("There is no transcript for this meeting.").foregroundStyle(.secondary)
+                }
+                ForEach(lines.indices, id: \.self) { index in
+                    let line = lines[index]
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(line.speaker).font(.headline)
+                            Text(line.time).font(.caption).monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(line.text).font(.system(size: 14)).lineSpacing(4)
+                    }
+                }
+            }
+            .textSelection(.enabled)
+            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 32)
+            .padding(.vertical, 28)
+        }
+    }
+}

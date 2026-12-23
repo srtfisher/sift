@@ -1,0 +1,182 @@
+import SiftKit
+import SwiftUI
+
+@Observable
+final class LibraryModel {
+    enum Page { case notes, transcript }
+
+    private(set) var meetings: [ArchivedMeeting] = []
+    private(set) var recent: [ArchivedMeeting] = []
+    private(set) var hasLoaded = false
+    var waiting: [Recording] = []
+    var isWriting = false
+    var query = "" { didSet { if query != oldValue { refresh() } } }
+
+    private(set) var selection: String?
+    private(set) var meeting: ArchivedMeeting?
+    private(set) var notes = ""
+    private(set) var transcript: String?
+    private(set) var canUndoRevision = false
+    private(set) var revising: Set<String> = []
+    var page = Page.notes
+    var message: String?
+
+    @ObservationIgnored var retry: () -> Void = {}
+    @ObservationIgnored private let engine: Engine
+    @ObservationIgnored private var revision = ""
+    @ObservationIgnored private var hasUnsavedText = false
+    @ObservationIgnored private var saving: Task<Void, Never>?
+    @ObservationIgnored private var refreshing = 0
+    @ObservationIgnored private var watcher: FolderWatcher?
+
+    init(engine: Engine) {
+        self.engine = engine
+    }
+
+    var folderURL: URL { URL(filePath: engine.notesDir()) }
+
+    // MARK: List
+
+    func refresh() {
+        watchFolder()
+        refreshing += 1
+        let request = refreshing
+        let query = query
+        Task { [engine] in
+            do {
+                let found = try await offMain { try engine.search(query: query) }
+                guard request == refreshing else { return }
+                meetings = found
+                if query.isEmpty { recent = Array(found.prefix(5)) }
+                if let current = found.first(where: { $0.folder == selection }) { meeting = current }
+                if selection == nil, let first = found.first, query.isEmpty { select(first.folder) }
+            } catch { message = error.localizedDescription }
+            hasLoaded = true
+        }
+    }
+
+    private func watchFolder() {
+        guard watcher == nil, FileManager.default.fileExists(atPath: folderURL.path) else { return }
+        watcher = FolderWatcher(path: folderURL.path) { [weak self] in
+            MainActor.assumeIsolated { self?.catchUp() }
+        }
+    }
+
+    /// Shows whatever changed in the notes folder. File events can arrive late, so this also runs
+    /// when the owner comes back to the window.
+    func catchUp() {
+        refresh()
+        reconcile()
+    }
+
+    // MARK: Selected meeting
+
+    func select(_ folder: String?) {
+        guard folder != selection else { return }
+        saveNow()
+        message = nil
+        selection = folder
+        meeting = meetings.first { $0.folder == folder }
+        load()
+    }
+
+    private func load() {
+        hasUnsavedText = false
+        guard let selection else { return }
+        do {
+            show(try engine.read(folder: selection))
+        } catch {
+            self.selection = nil
+            meeting = nil
+            message = error.localizedDescription
+        }
+    }
+
+    private func show(_ text: MeetingText) {
+        notes = text.notes
+        revision = text.revision
+        transcript = text.transcript
+        canUndoRevision = selection.map { engine.canUndo(folder: $0) } ?? false
+    }
+
+    /// Picks up a change made in another app.
+    private func reconcile() {
+        guard let selection, !revising.contains(selection) else { return }
+        guard let onDisk = try? engine.read(folder: selection) else {
+            if !hasUnsavedText { load() }
+            return
+        }
+        guard onDisk.revision != revision || onDisk.transcript != transcript else { return }
+        if hasUnsavedText { saveNow() } else { show(onDisk) }
+    }
+
+    func edit(_ text: String) {
+        notes = text
+        hasUnsavedText = true
+        saving?.cancel()
+        saving = Task {
+            guard (try? await Task.sleep(for: .seconds(0.6))) != nil else { return }
+            saveNow()
+        }
+    }
+
+    func saveNow() {
+        saving?.cancel()
+        guard hasUnsavedText, let selection else { return }
+        do {
+            switch try engine.save(folder: selection, notes: notes, basedOn: revision) {
+            case .written(let revision):
+                self.revision = revision
+                hasUnsavedText = false
+                canUndoRevision = engine.canUndo(folder: selection)
+            case .keptCopy(let file):
+                message = "These notes changed in another app. What you typed here is in “\(file)”."
+                load()
+            }
+        } catch { message = error.localizedDescription }
+    }
+
+    // MARK: Claude
+
+    func revise(_ instruction: String) {
+        saveNow()
+        guard let folder = selection, !hasUnsavedText, !revising.contains(folder) else { return }
+        message = nil
+        change(folder) { try $0.revise(folder: folder, instruction: instruction) }
+    }
+
+    func undoRevision() {
+        saveNow()
+        guard let folder = selection else { return }
+        change(folder) { try $0.undo(folder: folder) }
+    }
+
+    private func change(
+        _ folder: String, _ work: @escaping @Sendable (Engine) throws -> MeetingText
+    ) {
+        revising.insert(folder)
+        Task { [engine] in
+            do {
+                let text = try await offMain { try work(engine) }
+                if selection == folder { withAnimation { show(text) } }
+            } catch {
+                if selection == folder { message = error.localizedDescription }
+            }
+            revising.remove(folder)
+            reconcile()
+        }
+    }
+
+    // MARK: Actions
+
+    func showInFinder() {
+        guard let selection else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([folderURL.appending(path: selection)])
+    }
+
+    func copy() {
+        let text = page == .notes ? notes : transcript ?? ""
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}

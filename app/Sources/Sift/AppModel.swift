@@ -1,0 +1,318 @@
+import ServiceManagement
+import SiftKit
+import SwiftUI
+
+@Observable
+final class AppModel {
+    struct Active {
+        let recording: Recording
+        let recorder: CallRecorder
+        let activity: NSObjectProtocol
+    }
+
+    private(set) var active: Active?
+    private(set) var currentCall: String?
+    private(set) var minutesRecorded: Int?
+    private(set) var isWriting = false
+    private(set) var waiting: [Recording] = []
+    private(set) var blockedBrowser: String?
+    let library: LibraryModel
+
+    @ObservationIgnored private let engine: Engine
+    @ObservationIgnored private let panel = PanelController()
+    @ObservationIgnored private let tabs = TabReader()
+    @ObservationIgnored private var windows: [String: NSWindow] = [:]
+    @ObservationIgnored private var watching: Task<Void, Never>?
+    @ObservationIgnored private var noNap: NSObjectProtocol?
+
+    init(engine: Engine) {
+        self.engine = engine
+        library = LibraryModel(engine: engine)
+        library.retry = { [weak self] in self?.processWaiting() }
+    }
+
+    func launch() {
+        // App Nap would delay noticing a call by up to a minute.
+        noNap = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep, reason: "Noticing calls")
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.stop() } }
+
+        do { try engine.tidy() } catch { report(error) }
+        library.refresh()
+        watching = Task { [weak self] in
+            repeat {
+                await self?.watchForCalls()
+            } while (try? await Task.sleep(for: .seconds(2), tolerance: .seconds(0.5))) != nil
+        }
+        if UserDefaults.standard.bool(forKey: "isSetUp") {
+            processWaiting()
+        } else {
+            showWelcome()
+        }
+    }
+
+    func perform(_ command: Command) {
+        switch command {
+        case .start: start(app: currentCall)
+        case .stop: stop()
+        case .toggle: active == nil ? start(app: currentCall) : stop()
+        case .library: openLibrary()
+        }
+    }
+
+    // MARK: Calls
+
+    private func watchForCalls() async {
+        if let active {
+            minutesRecorded = Int(Date.now.timeIntervalSince(active.recording.date) / 60)
+        }
+        let processes = ProcessMonitor.snapshot()
+        var pages: [BrowserTabs] = []
+        for browser in engine.browsersToCheck(processes: processes) {
+            do {
+                pages.append(BrowserTabs(bundleId: browser, urls: try await tabs.urls(in: browser)))
+                blockedBrowser = nil
+            } catch .notAllowed {
+                let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser)
+                blockedBrowser = app?.deletingPathExtension().lastPathComponent ?? "Your Browser"
+            } catch {}
+        }
+        for event in engine.observe(processes: processes, tabs: pages) {
+            switch event {
+            case .joined(let app): joined(app)
+            case .left(let app): left(app)
+            }
+        }
+    }
+
+    private func joined(_ app: String) {
+        currentCall = app
+        guard active == nil else { return }
+        panel.show(
+            .ask(app: app),
+            actions: .init(primary: { [weak self] in self?.start(app: app) }))
+    }
+
+    private func left(_ app: String) {
+        if currentCall == app { currentCall = nil }
+        if case .ask(app) = panel.content { panel.dismiss() }
+        if active?.recording.app == app { stop() }
+    }
+
+    // MARK: Recording
+
+    func start(app: String?) {
+        guard active == nil else { return }
+        Task {
+            guard await Permissions.requestMicrophone() else {
+                panel.show(
+                    .problem("Sift needs the microphone to take notes.", action: "Open Settings"),
+                    actions: .init(primary: { Self.openPrivacySettings("Privacy_Microphone") }))
+                return
+            }
+            guard active == nil else { return }
+            begin(app: app)
+        }
+    }
+
+    private func begin(app: String?) {
+        var begun: Recording?
+        do {
+            let recording = try engine.begin(app: app)
+            begun = recording
+            let recorder = try CallRecorder(
+                micURL: URL(filePath: recording.micPath), callURL: URL(filePath: recording.callPath))
+            try recorder.start()
+            let activity = ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiated, .idleSystemSleepDisabled], reason: "Recording a call")
+            active = Active(recording: recording, recorder: recorder, activity: activity)
+            minutesRecorded = 0
+            panel.show(.recording, actions: .init(), for: .seconds(3))
+        } catch {
+            if let begun { try? engine.discard(id: begun.id) }
+            panel.show(
+                .problem(error.localizedDescription, action: "Try Again"),
+                actions: .init(primary: { [weak self] in self?.start(app: app) }))
+        }
+    }
+
+    func stop() {
+        guard let recording = endRecording() else { return }
+        do {
+            try recording.finish()
+            panel.show(.writing, actions: .init(), for: .seconds(3))
+            processWaiting()
+        } catch { report(error) }
+    }
+
+    func discard() {
+        guard let recording = endRecording() else { return }
+        do { try engine.discard(id: recording.id) } catch { report(error) }
+    }
+
+    private struct Ended {
+        let id: String
+        let finish: () throws -> Void
+    }
+
+    private func endRecording() -> Ended? {
+        guard let active else { return nil }
+        let onSpeakers = active.recorder.stop()
+        ProcessInfo.processInfo.endActivity(active.activity)
+        self.active = nil
+        minutesRecorded = nil
+        let id = active.recording.id
+        return Ended(id: id) { [engine] in
+            _ = try engine.finish(id: id, onSpeakers: onSpeakers)
+        }
+    }
+
+    // MARK: Notes
+
+    func processWaiting() {
+        guard !isWriting else { return }
+        isWriting = true
+        Task {
+            var failed: Set<String> = []
+            while let next = refreshWaiting().first(where: { !failed.contains($0.id) }) {
+                do {
+                    announce(try await NotesPipeline(engine: engine).run(next))
+                } catch {
+                    failed.insert(next.id)
+                    panel.show(
+                        .problem(
+                            "The notes for \(next.displayTitle) aren't done. \(error.localizedDescription)",
+                            action: "Try Again"),
+                        actions: .init(primary: { [weak self] in self?.processWaiting() }))
+                }
+                library.refresh()
+            }
+            isWriting = false
+            library.isWriting = false
+        }
+        library.isWriting = true
+    }
+
+    @discardableResult
+    private func refreshWaiting() -> [Recording] {
+        waiting = (try? engine.unfinished()) ?? []
+        library.waiting = waiting
+        return waiting
+    }
+
+    private func announce(_ recording: Recording) {
+        guard let folder = recording.folder else {
+            panel.show(.nothingSaid, actions: .init(), for: .seconds(5))
+            return
+        }
+        panel.show(
+            .ready(title: recording.displayTitle),
+            actions: .init(primary: { [weak self] in self?.openLibrary(selecting: folder) }),
+            for: .seconds(20))
+    }
+
+    private func report(_ error: Error) {
+        panel.show(.problem(error.localizedDescription, action: nil), actions: .init())
+    }
+
+    // MARK: Windows
+
+    func openLibrary(selecting folder: String? = nil) {
+        library.refresh()
+        if let folder { library.select(folder) }
+        let window = open("library", title: "Sift", size: NSSize(width: 980, height: 680)) {
+            LibraryView(model: library)
+        }
+        window.minSize = NSSize(width: 720, height: 460)
+    }
+
+    func showWelcome() {
+        let window = open("welcome", title: "Set Up Sift", size: NSSize(width: 480, height: 560)) {
+            WelcomeView(
+                engine: engine,
+                opensAtLogin: Binding(
+                    get: { self.opensAtLogin }, set: { self.opensAtLogin = $0 })
+            ) { [weak self] in
+                UserDefaults.standard.set(true, forKey: "isSetUp")
+                self?.windows["welcome"]?.close()
+                self?.processWaiting()
+            }
+        }
+        window.styleMask.remove(.resizable)
+    }
+
+    private func open(
+        _ id: String, title: String, size: NSSize, @ViewBuilder content: () -> some View
+    ) -> NSWindow {
+        let window = windows[id] ?? {
+            let window = NSWindow(
+                contentRect: NSRect(origin: .zero, size: size),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                backing: .buffered, defer: false)
+            window.title = title
+            window.isReleasedWhenClosed = false
+            let controller = NSHostingController(rootView: content().tint(.sift))
+            // Otherwise the window grows to fit the notes, past the edge of the screen.
+            controller.sizingOptions = []
+            window.contentViewController = controller
+            window.setContentSize(size)
+            window.center()
+            window.setFrameAutosaveName(id)
+            NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification, object: window, queue: .main
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.closed(id) } }
+            NotificationCenter.default.addObserver(
+                forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.library.catchUp() } }
+            windows[id] = window
+            return window
+        }()
+        // A menu bar app is missing from the Dock and app switcher unless it asks for them.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        return window
+    }
+
+    private func closed(_ id: String) {
+        if id == "library" { library.saveNow() }
+        if !windows.contains(where: { $0.key != id && $0.value.isVisible }) {
+            NSApp.setActivationPolicy(.accessory)
+        }
+    }
+
+    // MARK: Settings
+
+    var opensAtLogin: Bool {
+        get {
+            access(keyPath: \.opensAtLogin)
+            return SMAppService.mainApp.status == .enabled
+        }
+        set {
+            withMutation(keyPath: \.opensAtLogin) {
+                do {
+                    if newValue {
+                        try SMAppService.mainApp.register()
+                    } else {
+                        try SMAppService.mainApp.unregister()
+                    }
+                } catch { report(error) }
+            }
+        }
+    }
+
+    func openAutomationSettings() { Self.openPrivacySettings("Privacy_Automation") }
+
+    static func openPrivacySettings(_ pane: String) {
+        let link = "x-apple.systempreferences:com.apple.preference.security?\(pane)"
+        URL(string: link).map { _ = NSWorkspace.shared.open($0) }
+    }
+
+    func quit() {
+        library.saveNow()
+        try? endRecording()?.finish()
+        engine.cancel()
+    }
+}
