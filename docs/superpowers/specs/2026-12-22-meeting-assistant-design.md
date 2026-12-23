@@ -6,7 +6,7 @@ A personal, Granola-like meeting assistant that runs on the owner's Mac. It noti
 
 **Goals:** invisible until it is useful, then well designed and a pleasure to use; never miss the offer to record; notes that put the owner's action items first, then decisions; low idle cost; nothing lost if a step fails.
 
-**Non-goals:** live transcript, rich-text editing, meeting bots, publishing to Claude Docs or anywhere else (dropped by the owner for now), sync, multiple users, Intel Macs, App Store distribution.
+**Non-goals:** rich-text editing, meeting bots, publishing to Claude Docs or anywhere else (dropped by the owner for now), sync, multiple users, Intel Macs, App Store distribution.
 
 **Anti-goals:** capturing any audio before the owner agrees; inventing action items, owners or decisions; losing a recording because Claude was offline; overwriting the owner's edits, made in Sift or in another editor.
 
@@ -79,6 +79,14 @@ After the first version, `Notes.md` is the source of truth and is never regenera
 
 The file may also be edited in another app. Sift reloads it when it changes on disk, and never saves over a version it has not read: if both sides changed, Sift's text is saved beside it as a dated `Notes (Sift copy …).md`, and Sift says so.
 
+### During a call
+
+While recording, the library has a **Now** entry with a notepad and a live transcript.
+
+- **Notepad.** Plain Markdown, saved as the owner types. Claude is told to build the notes around it and to cover every point in it. The original is kept as `My Notes.md`. A call with typed notes but no speech still gets notes.
+- **Live transcript.** Made by reading the two recording files as they grow, so it cannot affect the recording, and opening it late catches up from the start. It runs only while visible. It separates the owner from everyone else, and speakers are told apart only in the final transcript, which is always made again from the whole recording.
+- When the call ends, the view waits and then opens the finished notes in the same place, unless the owner has moved to another meeting.
+
 ### Past meetings
 
 The same window has a sidebar of past meetings, newest first and grouped by day, with a search field that matches titles, notes and transcripts. Selecting one shows its notes, editable as above, and its transcript, read-only. It also opens from the menu bar and `sift://library`.
@@ -116,7 +124,7 @@ Signed with the owner's Apple Development certificate, so macOS remembers permis
 
 ## Raycast
 
-Script commands open `sift://start`, `sift://stop`, `sift://toggle`, `sift://library`. Any other URL is ignored.
+Script commands open `sift://start`, `sift://stop`, `sift://toggle`, `sift://library`, `sift://notepad`. Any other URL is ignored.
 
 ## Left to the builder
 

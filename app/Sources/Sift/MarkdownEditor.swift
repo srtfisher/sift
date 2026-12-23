@@ -10,6 +10,7 @@ struct MarkdownEditor: NSViewRepresentable {
     let text: String
     let isEditable: Bool
     let header: Header
+    var takesFocus = false
     let onEdit: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -25,6 +26,9 @@ struct MarkdownEditor: NSViewRepresentable {
         view.header = header
         view.restyle()
         scroll.documentView = view
+        if takesFocus {
+            DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+        }
         return scroll
     }
 

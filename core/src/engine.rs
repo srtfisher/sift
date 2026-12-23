@@ -220,10 +220,11 @@ impl Engine {
 
     /// A transcript of what has been said so far. Other people are not told apart until the end.
     pub fn live_lines(&self, mic: Vec<Word>, call: Vec<Word>) -> Vec<LiveLine> {
-        transcript::build(&self.owner, &mic, &call, &[], true)
+        let owner = self.owner();
+        transcript::build(&owner, &mic, &call, &[], true)
             .into_iter()
             .map(|u| LiveLine {
-                is_owner: u.speaker == self.owner,
+                is_owner: u.speaker == owner,
                 speaker: u.speaker,
                 start: u.start,
                 text: u.text,

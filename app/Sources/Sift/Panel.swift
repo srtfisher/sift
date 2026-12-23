@@ -157,7 +157,7 @@ extension PanelContent {
     var detail: String {
         switch self {
         case .ask: "Want Sift to take notes?"
-        case .recording: "You can forget about it. Notes come after the call."
+        case .recording: "Your notes come after the call. Jot down anything you want in them."
         case .writing: "They'll be ready in a minute or two."
         case .ready: "Your notes are ready."
         case .nothingSaid: "Nobody said anything Sift could hear."
@@ -169,6 +169,7 @@ extension PanelContent {
     var primaryLabel: String? {
         switch self {
         case .ask: "Start Sift"
+        case .recording: "Open Notepad"
         case .ready: "Open Notes"
         case .problem(_, let action): action
         default: nil
@@ -197,8 +198,8 @@ extension PanelContent {
     var announcement: String { "\(title). \(detail)" }
 }
 
-/// The system styles look disabled here, because the panel never becomes the active window.
-private struct PanelButtonStyle: ButtonStyle {
+/// The system styles look disabled in the panel, and in any window while the call app is in front.
+struct AlwaysActiveButtonStyle: ButtonStyle {
     let isPrimary: Bool
 
     func makeBody(configuration: Configuration) -> some View {
@@ -273,11 +274,11 @@ struct PanelView: View {
                     HStack(spacing: 8) {
                         if let label = content.primaryLabel {
                             Button(label, action: panel.primary)
-                                .buttonStyle(PanelButtonStyle(isPrimary: true))
+                                .buttonStyle(AlwaysActiveButtonStyle(isPrimary: true))
                         }
                         if let label = content.secondaryLabel {
                             Button(label, action: panel.dismiss)
-                                .buttonStyle(PanelButtonStyle(isPrimary: false))
+                                .buttonStyle(AlwaysActiveButtonStyle(isPrimary: false))
                         }
                     }
                     .padding(.top, 10)

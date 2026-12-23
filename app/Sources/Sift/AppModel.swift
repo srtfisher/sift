@@ -42,6 +42,7 @@ final class AppModel {
         setup = SetupModel(services: .live(engine))
         preferences = engine.preferences()
         library.retry = { [weak self] in self?.processWaiting() }
+        library.stopRecording = { [weak self] in self?.stop() }
     }
 
     func launch() {
@@ -68,6 +69,7 @@ final class AppModel {
         case .stop: stop()
         case .toggle: active == nil ? start(app: currentCall) : stop()
         case .library: openLibrary()
+        case .notepad: openNotepad()
         }
     }
 
@@ -196,7 +198,10 @@ final class AppModel {
             hasCheckedCallAudio = false
             if let app { settledCalls.insert(app) }
             panel.withdraw(call: panel.askingCall)
-            panel.show(.recording, actions: .init(), for: .seconds(3))
+            library.beginLive(LiveModel(engine: engine, recording: recording))
+            panel.show(
+                .recording,
+                actions: .init(primary: { [weak self] in self?.openNotepad() }), for: .seconds(8))
         } catch {
             if let begun { try? engine.discard(id: begun.id) }
             panel.show(
@@ -216,7 +221,7 @@ final class AppModel {
     }
 
     func discard() {
-        guard let recording = endRecording() else { return }
+        guard let recording = endRecording(discarding: true) else { return }
         do { try engine.discard(id: recording.id) } catch { report(error) }
         offerToRecord()
     }
@@ -226,9 +231,10 @@ final class AppModel {
         let finish: () throws -> Void
     }
 
-    private func endRecording() -> Ended? {
+    private func endRecording(discarding: Bool = false) -> Ended? {
         guard let active else { return nil }
         let onSpeakers = active.recorder.stop()
+        library.endLive(discarded: discarding)
         ProcessInfo.processInfo.endActivity(active.activity)
         self.active = nil
         minutesRecorded = nil
@@ -250,7 +256,9 @@ final class AppModel {
             var failed: Set<String> = []
             while let next = refreshWaiting().first(where: { !failed.contains($0.id) }) {
                 do {
-                    announce(try await NotesPipeline(engine: engine).run(next))
+                    let done = try await NotesPipeline(engine: engine).run(next)
+                    library.finished(done)
+                    announce(done)
                 } catch {
                     failed.insert(next.id)
                     panel.show(
@@ -294,6 +302,10 @@ final class AppModel {
     }
 
     // MARK: Windows
+
+    func openNotepad() {
+        openLibrary(selecting: active == nil ? nil : LibraryModel.liveID)
+    }
 
     func openLibrary(selecting folder: String? = nil) {
         library.refresh()
