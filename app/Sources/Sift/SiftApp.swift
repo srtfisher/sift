@@ -89,7 +89,7 @@ struct MenuBarLabel: View {
     var body: some View {
         if let minutes = model?.minutesRecorded {
             HStack {
-                Image(systemName: "record.circle.fill")
+                ListeningMark()
                 Text("\(minutes)m").monospacedDigit()
             }
             .accessibilityLabel("Sift, recording for \(minutes) minutes")

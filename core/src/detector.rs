@@ -4,8 +4,6 @@ use std::collections::HashMap;
 
 const JOIN_AFTER_MS: u64 = 3_000;
 const LEAVE_AFTER_MS: u64 = 15_000;
-// A call tab left open while music plays would otherwise keep a recording going forever.
-const BROWSER_MIC_IDLE_LIMIT_MS: u64 = 600_000;
 
 struct App {
     name: &'static str,
@@ -103,7 +101,7 @@ pub enum DetectorEvent {
 
 enum Call {
     Joining { since: u64 },
-    Joined { last_active: u64, last_input: u64, page: Option<String> },
+    Joined { last_active: u64, page: Option<String> },
 }
 
 #[derive(Default)]
@@ -161,25 +159,15 @@ impl Detector {
                     } else if now_ms.saturating_sub(*since) >= JOIN_AFTER_MS {
                         self.calls.insert(
                             app.name,
-                            Call::Joined {
-                                last_active: now_ms,
-                                last_input: now_ms,
-                                page: best_page(pages),
-                            },
+                            Call::Joined { last_active: now_ms, page: best_page(pages) },
                         );
                         events.push(DetectorEvent::Joined { app: app.name.to_owned() });
                     }
                 }
-                Some(Call::Joined { last_active, last_input, .. }) => {
-                    if input {
-                        *last_input = now_ms;
-                    }
-                    let mic_abandoned = app.browser
-                        && now_ms.saturating_sub(*last_input) >= BROWSER_MIC_IDLE_LIMIT_MS;
-                    if active && !mic_abandoned {
+                Some(Call::Joined { last_active, .. }) => {
+                    if active {
                         *last_active = now_ms;
-                    } else if mic_abandoned || now_ms.saturating_sub(*last_active) >= LEAVE_AFTER_MS
-                    {
+                    } else if now_ms.saturating_sub(*last_active) >= LEAVE_AFTER_MS {
                         self.calls.remove(app.name);
                         events.push(DetectorEvent::Left { app: app.name.to_owned() });
                     }
@@ -328,14 +316,16 @@ mod tests {
     }
 
     #[test]
-    fn a_call_tab_left_open_with_music_playing_eventually_ends() {
+    fn only_listening_in_a_browser_is_still_on_the_call() {
         let mut d = Detector::default();
         let call = [process("com.google.Chrome.helper", true, true)];
         d.observe(&call, &chrome(MEET), 0);
         d.observe(&call, &chrome(MEET), 3_000);
-        let music = [process("com.google.Chrome.helper", false, true)];
-        assert!(d.observe(&music, &chrome(MEET), 602_000).is_empty());
-        assert_eq!(d.observe(&music, &chrome(MEET), 603_000), left("Chrome"));
+        let muted = [process("com.google.Chrome.helper", false, true)];
+        for now in (4_000..7_200_000).step_by(2_000) {
+            assert!(d.observe(&muted, &chrome(MEET), now).is_empty());
+        }
+        assert_eq!(d.observe(&[], &chrome(MEET), 7_220_000), left("Chrome"));
     }
 
     #[test]
