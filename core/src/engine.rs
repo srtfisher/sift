@@ -8,10 +8,11 @@ use crate::config::{self, Config};
 use crate::detector::{self, AudioProcess, BrowserTabs, Detector, DetectorEvent};
 use crate::error::{PathContext, Result, SiftError};
 use crate::library::{Library, Meeting, Stage};
-use crate::notes;
+use crate::notes::{self, Habits, Source};
 use crate::relocate;
 use crate::revise::{self, Versions};
 use crate::tags;
+use crate::templates::{Template, Templates};
 use crate::transcript::{self, Turn, Word};
 use jiff::Timestamp;
 use std::path::{Path, PathBuf};
@@ -31,6 +32,7 @@ pub struct Engine {
     config_path: PathBuf,
     archive: RwLock<Archive>,
     versions: Versions,
+    templates: Templates,
     claude: Claude,
     /// Kept apart so that canceling a sign-in does not stop notes being written.
     claude_setup: Claude,
@@ -85,6 +87,7 @@ impl Engine {
             library: Library::open(data_dir)?,
             archive: RwLock::new(Archive::new(&config.notes_dir)),
             versions: Versions::new(data_dir),
+            templates: Templates::open(data_dir)?,
             claude: Claude::new(config.claude_path.clone(), data_dir, CLAUDE_TIMEOUT),
             claude_setup: Claude::new(config.claude_path.clone(), data_dir, CLAUDE_TIMEOUT),
             config: RwLock::new(config),
@@ -270,10 +273,14 @@ impl Engine {
                 &self.claude,
                 &self.config().notes_model,
                 &self.owner(),
-                &meeting,
-                &transcript,
-                &jottings,
-                &self.archive().tags()?,
+                &Source {
+                    title: meeting.title.as_deref(),
+                    started_at: Some(meeting.started_at),
+                    attendees: &meeting.attendees,
+                    transcript: &transcript,
+                    jottings: &jottings,
+                },
+                &self.habits(None)?,
             )?;
             let title = meeting.title.get_or_insert_with(|| notes.title.trim().to_owned());
             meeting.folder = Some(self.archive().create(&NewMeeting {
@@ -384,6 +391,50 @@ impl Engine {
         self.archive().read(&folder)
     }
 
+    /// Writes a meeting's notes again with a template. Can be undone like any other revision.
+    pub fn rewrite(&self, folder: String, template: String) -> Result<MeetingText> {
+        let archive = self.archive();
+        let current = archive.read(&folder)?;
+        let transcript = current.transcript.clone().unwrap_or_default();
+        let jottings = current.jottings.clone().unwrap_or_default();
+        if transcript.trim().is_empty() && jottings.trim().is_empty() {
+            return Err(SiftError::Meeting(
+                "This meeting has no transcript to write notes from.".into(),
+            ));
+        }
+        let meeting = archive.list()?.into_iter().find(|m| m.folder == folder);
+        let source = Source {
+            title: meeting.as_ref().map(|m| m.title.as_str()),
+            started_at: meeting
+                .as_ref()
+                .and_then(|m| Timestamp::from_millisecond(m.started_at?).ok()),
+            attendees: meeting.as_ref().map_or(&[], |m| &m.attendees),
+            transcript: &transcript,
+            jottings: &jottings,
+        };
+        let notes = notes::write(
+            &self.claude,
+            &self.config().notes_model,
+            &self.owner(),
+            &source,
+            &self.habits(Some(template))?,
+        )?;
+        revise::apply(&archive, &self.versions, &folder, current, notes.markdown())?;
+        archive.read(&folder)
+    }
+
+    pub fn templates(&self) -> Result<Vec<Template>> {
+        self.templates.list()
+    }
+
+    pub fn save_template(&self, replacing: Option<String>, template: Template) -> Result<()> {
+        self.templates.save(replacing.as_deref(), template)
+    }
+
+    pub fn delete_template(&self, name: String) -> Result<()> {
+        self.templates.delete(&name)
+    }
+
     pub fn can_undo(&self, folder: String) -> bool {
         revise::can_undo(&self.archive(), &self.versions, &folder).unwrap_or(false)
     }
@@ -431,6 +482,10 @@ impl Engine {
 
     fn config(&self) -> Config {
         self.config.read().unwrap().clone()
+    }
+
+    fn habits(&self, template: Option<String>) -> Result<Habits> {
+        Ok(Habits { tags: self.archive().tags()?, templates: self.templates.list()?, template })
     }
 
     fn owner(&self) -> String {
@@ -551,6 +606,20 @@ mod tests {
         let lines = engine.live_lines(mic, call);
         let lines: Vec<_> = lines.iter().map(|l| (l.is_owner, l.text.as_str())).collect();
         assert_eq!(lines, [(false, "ship it friday"), (true, "agreed")]);
+    }
+
+    #[test]
+    fn rewriting_uses_the_chosen_template_and_can_be_undone() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "cat notes.json");
+        let folder = engine.write_notes(transcribed(&engine)).unwrap().folder.unwrap();
+        let revision = engine.read(folder.clone()).unwrap().revision;
+        engine.save(folder.clone(), "my edits".into(), revision).unwrap();
+        let rewritten = engine.rewrite(folder.clone(), "Standup".into()).unwrap();
+        assert!(rewritten.notes.starts_with("The launch moves to Friday."));
+        let input = std::fs::read_to_string(dir.path().join("input")).unwrap();
+        assert!(input.contains(r#""use_template":"Standup""#) && input.contains("Blocked"));
+        assert_eq!(engine.undo(folder).unwrap().notes, "my edits");
     }
 
     #[test]

@@ -102,6 +102,10 @@ Tags are a `tags` list in the front matter of `Notes.md`, in the form Obsidian r
 
 **Ask Your Meetings** in the sidebar answers questions from the notes folder. Every meeting's notes are sent when they fit in about 60,000 tokens. Otherwise Sift sends the ones that share words with the question, then the latest, and tells Claude that some were left out. The full transcripts of up to four related meetings go along. Claude has no tools, is told to answer only from the meetings, and returns the ones it used, which Sift shows as links. A conversation is kept in memory until Sift quits.
 
+### Templates
+
+A template says when to use it and which sections to add to the usual notes. Each is a Markdown file in `~/Library/Application Support/Sift/templates/`, edited in Settings. Sift starts with five and does not bring back ones the owner deletes. Claude gets all of them with each call and follows the one that clearly fits, or none. **Rewrite Notes** writes a meeting's notes again from its transcript with a chosen template. It replaces hand edits, and can be undone like any other change Claude makes.
+
 ### Deleting
 
 **Move to Trash** is the default, from the toolbar, the context menu, or the Delete key in the sidebar. It moves the meeting's notes folder, and any recording and earlier versions Sift still keeps, to the macOS Trash, and offers **Undo**. **Delete Immediately** is only in the context menu, and asks for confirmation first.
