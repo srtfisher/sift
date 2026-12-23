@@ -29,6 +29,24 @@ struct PanelTests {
         #expect(panel.content == nil)
     }
 
+    @Test func askingAgainAboutTheSameCallLeavesOneOffer() {
+        ask("Zoom")
+        ask("Zoom")
+        panel.dismiss()
+        #expect(panel.content == nil && !panel.isAsking)
+
+        ask("Zoom")
+        panel.show(.ready(title: "Earlier"), actions: .init())
+        ask("Zoom")
+        panel.dismiss()
+        #expect(panel.content == nil && !panel.isAsking)
+    }
+
+    @Test func aLinkHasToBeConfirmed() {
+        #expect(PanelContent.askForLink.primaryLabel == "Start Sift")
+        #expect(PanelContent.askForLink.secondaryLabel == "Not Now")
+    }
+
     @Test func aFailedStartGoesAwayWhenTheCallEnds() {
         panel.show(.problem("No microphone", action: "Try Again"), actions: .init(), call: "Zoom")
         panel.withdraw(call: "Slack")
