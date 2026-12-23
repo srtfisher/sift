@@ -102,6 +102,13 @@ Tags are a `tags` list in the front matter of `Notes.md`, in the form Obsidian r
 
 **Ask Your Meetings** in the sidebar answers questions from the notes folder. Every meeting's notes are sent when they fit in about 60,000 tokens. Otherwise Sift sends the ones that share words with the question, then the latest, and tells Claude that some were left out. The full transcripts of up to four related meetings go along. Claude has no tools, is told to answer only from the meetings, and returns the ones it used, which Sift shows as links. A conversation is kept in memory until Sift quits.
 
+### People
+
+Attendees are stored in the front matter as `Name <email>`, or one of the two when that is all the calendar gives, with the event's `location` and an `event` link. Rooms and people who declined are left out. A link is kept only if it really goes to Google Calendar. When there is only an address, the name shown is made from it.
+
+The people button under the title opens a card with the event and everyone in it, by organization. Choosing someone shows their address, the meetings they share with the owner, and a question to ask Claude about them. People are matched across meetings by email, or by name when either meeting has no address.
+||||||| 295dcf5
+
 ### Past meetings in other apps
 
 `sift-mcp`, a separate program inside the app bundle, serves past meetings over MCP on stdin and stdout: `search_meetings`, `read_notes`, `read_transcript` and `list_tags`. It uses the core's archive and reads `config.toml` on every call, so it works while Sift is closed and follows the notes folder when it moves.

@@ -239,10 +239,15 @@ private struct MeetingDetail: View {
                 .animation(.easeOut(duration: 0.25), value: isRevising)
                 .safeAreaInset(edge: .bottom) { askBar }
             case .jottings:
-                MarkdownEditor(text: model.jottings ?? "", isEditable: false, header: header) { _ in }
+                MarkdownEditor(
+                    text: model.jottings ?? "", isEditable: false, header: header,
+                    accessory: AnyView(PeopleButton(model: model))
+                ) { _ in }
                     .id(model.selection)
             case .transcript:
-                TranscriptView(transcript: model.transcript, title: title, subtitle: subtitle)
+                TranscriptView(
+                    transcript: model.transcript, title: title, subtitle: subtitle,
+                    people: PeopleButton(model: model))
             }
         }
         .onAppear(perform: model.loadTemplates)
@@ -287,10 +292,7 @@ private struct MeetingDetail: View {
     private var title: String { model.meeting?.title ?? model.selection ?? "" }
 
     private var subtitle: String {
-        let date = model.meeting?.date?.formatted(date: .complete, time: .shortened)
-        let people = model.meeting?.attendees ?? []
-        let names = people.isEmpty ? nil : people.formatted(.list(type: .and))
-        return [date, names].compactMap(\.self).joined(separator: "\n")
+        model.meeting?.date?.formatted(date: .complete, time: .shortened) ?? ""
     }
 
     private var header: MarkdownEditor.Header { .init(title: title, subtitle: subtitle) }
@@ -348,10 +350,12 @@ private struct TranscriptView: View {
 
     let title: String
     let subtitle: String
+    let people: PeopleButton
     private let lines: [Line]
     private let plain: String?
 
-    init(transcript: String?, title: String, subtitle: String) {
+    init(transcript: String?, title: String, subtitle: String, people: PeopleButton) {
+        self.people = people
         self.title = title
         self.subtitle = subtitle
         let pattern = /^\*\*(.+?)\*\* (\S+)(?: \(may be echo\))?\n([\s\S]+)$/
@@ -369,6 +373,7 @@ private struct TranscriptView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title).font(.system(size: 28, weight: .bold))
                     Text(subtitle).foregroundStyle(.secondary)
+                    people.padding(.top, 4)
                 }
                 .padding(.bottom, 8)
                 if let plain { Text(plain) }

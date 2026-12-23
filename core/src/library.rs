@@ -30,6 +30,10 @@ pub struct Meeting {
     pub title: Option<String>,
     #[serde(default)]
     pub attendees: Vec<String>,
+    #[serde(default)]
+    pub location: Option<String>,
+    #[serde(default)]
+    pub event_link: Option<String>,
     /// The meeting's folder name inside the notes folder, once its notes are written.
     pub folder: Option<String>,
 }
@@ -62,6 +66,8 @@ impl Library {
                         on_speakers: false,
                         title: None,
                         attendees: Vec::new(),
+                        location: None,
+                        event_link: None,
                         folder: None,
                     };
                     self.save(&meeting)?;

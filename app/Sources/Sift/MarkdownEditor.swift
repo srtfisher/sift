@@ -180,6 +180,12 @@ final class MarkdownTextView: NSTextView {
         super.layout()
     }
 
+    /// A text view reports only its text, which would hide the header and the accessory from VoiceOver.
+    override func accessibilityChildren() -> [Any]? {
+        let header: [NSView] = [titleField, subtitleField] + [accessory?.view].compactMap(\.self)
+        return header.filter { !$0.isHidden } + (super.accessibilityChildren() ?? [])
+    }
+
     // MARK: Styling
 
     func restyleIfLineChanged() {
