@@ -20,15 +20,16 @@ struct SetupView: View {
                         .accessibilityFocused($titleIsFocused)
                         .padding(.top, 16)
                     Text(setup.explanation)
+                        .font(.title3)
                         .foregroundStyle(.secondary)
                         .padding(.top, 8)
                     detail.padding(.top, 24)
                 }
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 400)
+                .frame(maxWidth: 420)
                 .frame(maxWidth: .infinity)
-                .padding(.top, 28)
+                .padding(.top, 32)
                 .padding(.bottom, 16)
                 .id(setup.step)
                 .transition(.opacity)
@@ -125,7 +126,7 @@ struct SetupView: View {
         case .checking: waiting("Checking for Claude…")
         case .notInstalled:
             VStack(spacing: 14) {
-                Text("Install Claude Code downloads Anthropic's free app from claude.ai, about 340 MB, and puts it in your home folder. Using it takes a paid Claude plan.")
+                Text("Sift can install Claude Code for you. It is made by Anthropic, downloads from claude.ai (about 340 MB) and goes in your home folder. Using it takes a paid Claude plan.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 Link("See Claude Plans", destination: URL(string: "https://claude.com/pricing")!)
@@ -201,7 +202,6 @@ struct SetupView: View {
 
     private var finish: some View {
         VStack(spacing: 20) {
-            MenuBarPicture()
             if !setup.missing.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(setup.missing, id: \.self) { step in
@@ -217,6 +217,12 @@ struct SetupView: View {
                 }
                 .padding(.horizontal, 14)
                 .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+            }
+            VStack(spacing: 10) {
+                MenuBarPicture()
+                Text("Look for Sift here, at the top right of your screen.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -244,7 +250,8 @@ struct SetupView: View {
     // MARK: Footer
 
     private var footer: some View {
-        ZStack {
+        VStack(spacing: 14) {
+            dots
             HStack {
                 if setup.step != .welcome {
                     Button("Back") { setup.goBack() }
@@ -261,7 +268,6 @@ struct SetupView: View {
                     .disabled(setup.action == .wait)
             }
             .controlSize(.large)
-            if setup.action == .advance { dots }
         }
         .padding(20)
     }
@@ -325,7 +331,7 @@ extension SetupModel {
 
     fileprivate var title: String {
         switch step {
-        case .welcome: "Notes from every call, without thinking about it"
+        case .welcome: "Notes from every call"
         case .microphone: "Let Sift hear you"
         case .callAudio: "Let Sift hear everyone else"
         case .speech: "Transcribed on your Mac"
@@ -357,8 +363,8 @@ extension SetupModel {
             "Sift can only offer to take notes while it's open. It stays out of the way in the menu bar."
         case .finish:
             missing.isEmpty
-                ? "Sift lives at the top right of your screen. Join a call and it will ask whether to take notes."
-                : "Sift lives at the top right of your screen. It still needs a hand with this:"
+                ? "Join a call and Sift will ask whether to take notes. There's nothing else to do."
+                : "Sift still needs a hand with this. You can also come back to it from Settings."
         }
     }
 
@@ -375,7 +381,7 @@ extension SetupModel {
         case .testCallAudio: "Test Call Audio"
         case .downloadSpeech: "Try Again"
         case .installClaude: "Install Claude Code"
-        case .signIn: "Sign In…"
+        case .signIn: "Sign In"
         case .checkClaude: "Check Again"
         case .wait: "Continue"
         }

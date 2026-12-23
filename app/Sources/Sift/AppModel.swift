@@ -307,7 +307,7 @@ final class AppModel {
     func showSetup() {
         if isSetUp { setup.opensAtLogin = opensAtLogin }
         setup.refresh()
-        let window = open("setup", title: "Set Up Sift", size: NSSize(width: 520, height: 540)) {
+        let window = open("setup", title: "Set Up Sift", size: NSSize(width: 540, height: 560)) {
             SetupView(setup: setup, model: self)
         }
         window.styleMask.remove(.resizable)
@@ -323,7 +323,7 @@ final class AppModel {
 
     func showSettings() {
         setup.refresh()
-        let window = open("settings", title: "Sift Settings", size: NSSize(width: 540, height: 640)) {
+        let window = open("settings", title: "Sift Settings", size: NSSize(width: 540, height: 720)) {
             SettingsView(model: self)
         }
         window.minSize = NSSize(width: 480, height: 360)

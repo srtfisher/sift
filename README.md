@@ -4,13 +4,13 @@ A self-hosted meeting assistant for the Mac. Sift lives in the menu bar, notices
 
 ## Install
 
-You need a Mac with Apple silicon, macOS 26 or later, Xcode, [Rust](https://rustup.rs), and [Claude Code](https://claude.com/claude-code) signed in.
+You need a Mac with Apple silicon, macOS 26 or later, Xcode and [Rust](https://rustup.rs) to build Sift, and a paid Claude plan.
 
 ```sh
 scripts/build-app.sh --install
 ```
 
-Sift opens a short setup window the first time. It asks for the microphone and system audio, and downloads the speech models.
+The first time it opens, Sift walks you through setup: the microphone, call audio, the speech model, and Claude, which it can install and help you sign in to. You can skip a step and finish it later.
 
 ## Use
 
@@ -32,12 +32,16 @@ Good to know:
 
 | What | Where |
 | --- | --- |
-| Notes and transcripts | `~/Sift/`, one folder per meeting. Pick another with **Change Notes Folder…** in the menu, which can move your meetings too |
-| Recordings and unfinished work | `~/Library/Application Support/Sift/`, with audio deleted after 7 days |
+| Notes and transcripts | `~/Sift/`, one folder per meeting. Pick another in Settings, which can move your meetings too |
+| Recordings and unfinished work | `~/Library/Application Support/Sift/`, with audio deleted after 7 days unless you choose otherwise |
 
 Audio never leaves your Mac. The transcript is sent to Claude through your own Claude Code login, and Sift asks your Google Calendar connector in Claude for the meeting's title and attendees.
 
-To change the defaults, create `~/Library/Application Support/Sift/config.toml`:
+## Settings
+
+Choose **Settings…** in Sift's menu, or press ⌘, in any Sift window. You can change the notes folder, your name, which Claude model writes the notes, the calendar lookup, how long audio is kept, and whether Sift opens at login or shows in the Dock and app switcher. **Run Setup Again…** is there too. Changes apply right away.
+
+If you prefer a file, most of these are also in `~/Library/Application Support/Sift/config.toml`. Sift keeps your comments when it changes a setting, and reads your own edits the next time it opens:
 
 ```toml
 notes_dir = "~/Sift"
@@ -45,6 +49,7 @@ owner_name = "Your Name"
 notes_model = "opus"
 use_calendar = true
 audio_retention_days = 7
+claude_path = ""   # empty to find it automatically
 ```
 
 ## Develop
