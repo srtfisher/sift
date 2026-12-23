@@ -24,6 +24,25 @@ nonisolated func offMain<T: Sendable>(_ work: @Sendable () throws -> T) async th
     try work()
 }
 
+extension URL {
+    var displayPath: String { (path as NSString).abbreviatingWithTildeInPath }
+}
+
+/// When Sift shows up in the Dock and app switcher. macOS does not offer one without the other.
+nonisolated enum AppPresence {
+    static func policy(showsInDock: Bool, hasOpenWindow: Bool) -> NSApplication.ActivationPolicy {
+        showsInDock || hasOpenWindow ? .regular : .accessory
+    }
+
+    /// Whether becoming the active app means the owner switched to Sift and expects to see it.
+    /// Opening Sift, a `sift://` link or a dialog also make it active.
+    static func opensWindow(
+        showsInDock: Bool, hasOpenWindow: Bool, activatedOtherwise: Bool
+    ) -> Bool {
+        showsInDock && !hasOpenWindow && !activatedOtherwise
+    }
+}
+
 /// Calls back shortly after anything inside a folder changes.
 nonisolated final class FolderWatcher: @unchecked Sendable {
     private var stream: FSEventStreamRef?

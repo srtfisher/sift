@@ -6,9 +6,22 @@ use serde_json::Value;
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::process::{Command, ExitStatus, Stdio};
+use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant};
+
+// Anthropic's documented installer, downloaded whole so a dropped connection cannot run half of it.
+const INSTALLER: &str =
+    r#"script=$(curl -fsSL https://claude.ai/install.sh) && exec bash -c "$script""#;
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(3600);
+const STATUS_TIMEOUT: Duration = Duration::from_secs(20);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ClaudeStatus {
+    NotInstalled,
+    SignedOut,
+    Ready,
+}
 
 pub enum Access<'a> {
     /// No tools, connectors or personal settings. Required whenever a transcript is in the input.
@@ -27,7 +40,7 @@ pub struct Request<'a> {
 }
 
 pub struct Claude {
-    path: Option<PathBuf>,
+    path: RwLock<Option<PathBuf>>,
     work_dir: PathBuf,
     timeout: Duration,
     running: Mutex<Vec<i32>>,
@@ -35,7 +48,55 @@ pub struct Claude {
 
 impl Claude {
     pub fn new(configured: Option<PathBuf>, work_dir: &Path, timeout: Duration) -> Self {
-        Self { path: configured, work_dir: work_dir.to_owned(), timeout, running: Mutex::default() }
+        Self {
+            path: RwLock::new(configured),
+            work_dir: work_dir.to_owned(),
+            timeout,
+            running: Mutex::default(),
+        }
+    }
+
+    pub fn set_path(&self, configured: Option<PathBuf>) {
+        *self.path.write().unwrap() = configured;
+    }
+
+    pub fn status(&self) -> Result<ClaudeStatus> {
+        let program = match self.locate() {
+            Ok(program) => program,
+            Err(e) if self.path.read().unwrap().is_some() => return Err(e),
+            Err(_) => return Ok(ClaudeStatus::NotInstalled),
+        };
+        let done =
+            self.execute(Command::new(program).args(["auth", "status"]), "", STATUS_TIMEOUT)?;
+        let answer: Option<Value> = serde_json::from_str(done.out.trim()).ok();
+        match answer.and_then(|answer| answer["loggedIn"].as_bool()) {
+            Some(true) => Ok(ClaudeStatus::Ready),
+            Some(false) => Ok(ClaudeStatus::SignedOut),
+            None => Err(SiftError::Claude(
+                "Sift couldn't tell whether Claude is signed in. Claude Code may need an update."
+                    .into(),
+            )),
+        }
+    }
+
+    /// Installs Claude Code for this user. Only call when the owner has just asked for it.
+    pub fn install(&self) -> Result<()> {
+        self.install_with(INSTALLER)
+    }
+
+    fn install_with(&self, script: &str) -> Result<()> {
+        let done =
+            self.execute(Command::new("/bin/bash").args(["-c", script]), "", INSTALL_TIMEOUT)?;
+        done.succeeded(
+            "Claude Code wasn't installed. Check your internet connection and try again.",
+        )
+    }
+
+    /// Opens Anthropic's sign-in page in the browser and waits for the owner to finish there.
+    pub fn sign_in(&self) -> Result<()> {
+        let mut command = Command::new(self.locate()?);
+        self.execute(command.args(["auth", "login"]), "", self.timeout)?
+            .succeeded("Claude isn't signed in yet. Try again when you're ready.")
     }
 
     pub fn ask<T: DeserializeOwned>(&self, request: Request) -> Result<T> {
@@ -75,6 +136,24 @@ impl Claude {
                 .args(["--setting-sources", "", "--tools", "ToolSearch"])
                 .args(["--allowedTools", tool]),
         };
+        let done = self.execute(&mut command, request.input, self.timeout)?;
+        match done.status {
+            None => Err(SiftError::Claude("Claude took too long to answer.".into())),
+            Some(status) if !status.success() => {
+                let reason = parse(&done.out).err().map(|e| e.to_string());
+                let reason = reason.filter(|_| !done.out.trim().is_empty()).unwrap_or(done.err);
+                let reason: String = reason.trim().chars().take(300).collect();
+                Err(SiftError::Claude(if reason.is_empty() {
+                    "Claude stopped before answering.".into()
+                } else {
+                    reason
+                }))
+            }
+            Some(_) => Ok(done.out),
+        }
+    }
+
+    fn execute(&self, command: &mut Command, input: &str, timeout: Duration) -> Result<Finished> {
         let mut child = command
             .current_dir(&self.work_dir)
             .env("PATH", search_path())
@@ -83,7 +162,9 @@ impl Claude {
             .stderr(Stdio::piped())
             .process_group(0)
             .spawn()
-            .map_err(|e| SiftError::Claude(format!("Could not run {}: {e}", program.display())))?;
+            .map_err(|e| {
+                SiftError::Claude(format!("Could not run {}: {e}", command.get_program().display()))
+            })?;
 
         let pid = child.id() as i32;
         self.running.lock().unwrap().push(pid);
@@ -92,10 +173,10 @@ impl Claude {
         let stderr = child.stderr.take().expect("stderr is piped");
 
         let (status, out, err) = std::thread::scope(|scope| {
-            scope.spawn(move || stdin.write_all(request.input.as_bytes()));
+            scope.spawn(move || stdin.write_all(input.as_bytes()));
             let out = scope.spawn(move || read_all(stdout));
             let err = scope.spawn(move || read_all(stderr));
-            let deadline = Instant::now() + self.timeout;
+            let deadline = Instant::now() + timeout;
             let status = loop {
                 match child.try_wait() {
                     Ok(Some(status)) => break Some(status),
@@ -111,36 +192,47 @@ impl Claude {
             (status, out.join().unwrap_or_default(), err.join().unwrap_or_default())
         });
         self.running.lock().unwrap().retain(|p| *p != pid);
-
-        match status {
-            None => Err(SiftError::Claude("Claude took too long to answer.".into())),
-            Some(status) if !status.success() => {
-                let reason = parse(&out).err().map(|e| e.to_string());
-                let reason = reason.filter(|_| !out.trim().is_empty()).unwrap_or(err);
-                let reason: String = reason.trim().chars().take(300).collect();
-                Err(SiftError::Claude(if reason.is_empty() {
-                    "Claude stopped before answering.".into()
-                } else {
-                    reason
-                }))
-            }
-            Some(_) => Ok(out),
-        }
+        Ok(Finished { status, out, err })
     }
 
     pub fn locate(&self) -> Result<PathBuf> {
-        let missing = || {
-            SiftError::Claude(
-                "Could not find the claude command. Install Claude Code, or set claude_path in config.toml.".into(),
-            )
-        };
-        match &self.path {
-            Some(path) => path.is_file().then(|| path.clone()).ok_or_else(missing),
+        match &*self.path.read().unwrap() {
+            Some(path) if path.is_file() => Ok(path.clone()),
+            Some(path) => Err(SiftError::Claude(format!(
+                "Claude is not at {}. Change where Sift looks for it in Sift's settings.",
+                path.display()
+            ))),
             None => std::env::split_paths(&search_path())
                 .map(|dir| dir.join("claude"))
                 .find(|path| path.is_file())
-                .ok_or_else(missing),
+                .ok_or_else(|| {
+                    SiftError::Claude(
+                        "Claude is not on this Mac yet. Open Sift's settings to add it.".into(),
+                    )
+                }),
         }
+    }
+}
+
+struct Finished {
+    /// Missing when the command was stopped for taking too long.
+    status: Option<ExitStatus>,
+    out: String,
+    err: String,
+}
+
+impl Finished {
+    fn succeeded(self, problem: &str) -> Result<()> {
+        if self.status.is_some_and(|status| status.success()) {
+            return Ok(());
+        }
+        let reason = self.err.trim().lines().next_back().unwrap_or_default();
+        let reason: String = reason.chars().take(200).collect();
+        Err(SiftError::Claude(if reason.is_empty() {
+            problem.into()
+        } else {
+            format!("{problem} ({reason})")
+        }))
     }
 }
 
@@ -173,7 +265,7 @@ fn parse(stdout: &str) -> Result<Value> {
     if result["is_error"].as_bool().unwrap_or(false) {
         let reason = result["result"].as_str().unwrap_or("Claude reported an error.");
         return Err(SiftError::Claude(if reason.contains("/login") {
-            "Claude is signed out. Run claude in Terminal, sign in, then try again.".into()
+            "Claude is signed out. Open Sift's settings to sign in, then try again.".into()
         } else {
             reason.to_owned()
         }));
@@ -313,6 +405,39 @@ pub mod tests {
         assert!(message("echo '{\"result\":\"plain text\"}'").contains("could not be read"));
 
         let missing = Claude::new(Some("/nope/claude".into()), dir.path(), Duration::from_secs(1));
-        assert!(ask(&missing).unwrap_err().to_string().contains("Install Claude Code"));
+        assert!(ask(&missing).unwrap_err().to_string().contains("Claude is not at /nope/claude"));
+    }
+
+    #[test]
+    fn status_tells_signed_out_from_ready() {
+        let dir = tempfile::tempdir().unwrap();
+        let status = |body| fake(dir.path(), body).status();
+        assert_eq!(status(r#"echo '{"loggedIn":true}'"#).unwrap(), ClaudeStatus::Ready);
+        let signed_out = r#"echo '{"loggedIn":false,"authMethod":"none"}'; exit 1"#;
+        assert_eq!(status(signed_out).unwrap(), ClaudeStatus::SignedOut);
+        assert_eq!(std::fs::read_to_string(dir.path().join("args")).unwrap(), "auth\nstatus\n");
+        assert!(status("echo \"unknown command 'auth'\" >&2; exit 1").is_err());
+    }
+
+    #[test]
+    fn a_wrong_configured_path_is_not_mistaken_for_a_missing_install() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude = Claude::new(Some("/nope/claude".into()), dir.path(), Duration::from_secs(1));
+        assert!(claude.status().is_err());
+        let working = fake(dir.path(), r#"echo '{"loggedIn":true}'"#);
+        claude.set_path(Some(working.locate().unwrap()));
+        assert_eq!(claude.status().unwrap(), ClaudeStatus::Ready);
+    }
+
+    #[test]
+    fn a_failed_install_or_sign_in_says_why() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude = fake(dir.path(), "exit 0");
+        claude.sign_in().unwrap();
+        assert_eq!(std::fs::read_to_string(dir.path().join("args")).unwrap(), "auth\nlogin\n");
+        claude.install_with("exit 0").unwrap();
+        let failed = claude.install_with("echo progress >&2; echo no network >&2; exit 6");
+        assert!(failed.unwrap_err().to_string().ends_with("try again. (no network)"));
+        assert!(fake(dir.path(), "exit 1").sign_in().is_err());
     }
 }

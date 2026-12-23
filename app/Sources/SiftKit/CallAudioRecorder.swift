@@ -7,7 +7,8 @@ final class CallAudioRecorder: @unchecked Sendable {
     // Core Audio waits for its callback while stopping, so stopping from this queue would deadlock.
     private let callback = DispatchQueue(label: "sift.call-audio.callback", qos: .userInteractive)
     private let writing = DispatchQueue(label: "sift.call-audio.writing")
-    private let writer: TrackWriter
+    private let writer: TrackWriter?
+    private var heardWithoutWriting = false
     private let includesSift: Bool
     private var tap = AudioObjectID(kAudioObjectUnknown)
     private var device = AudioObjectID(kAudioObjectUnknown)
@@ -18,12 +19,18 @@ final class CallAudioRecorder: @unchecked Sendable {
     private var stopped = false
     private var usedLoudspeaker = false
 
-    init(url: URL, start: TimeInterval, includesSift: Bool = false) throws {
+    init(url: URL, start: TimeInterval) throws {
         writer = try TrackWriter(url: url, start: start)
-        self.includesSift = includesSift
+        includesSift = false
     }
 
-    var heardSound: Bool { writing.sync { writer.heardSound } }
+    /// Only notices whether there is any sound, Sift's own included. Keeps none of it.
+    init() {
+        writer = nil
+        includesSift = true
+    }
+
+    var heardSound: Bool { writing.sync { writer?.heardSound ?? heardWithoutWriting } }
 
     func start() throws {
         try control.sync { try connect() }
@@ -142,7 +149,13 @@ final class CallAudioRecorder: @unchecked Sendable {
         memcpy(target.mData, source, Int(min(target.mDataByteSize, last.mDataByteSize)))
         let seconds = AVAudioTime.seconds(forHostTime: time.mHostTime)
         nonisolated(unsafe) let buffer = copy
-        writing.async { [writer] in try? writer.append(buffer, at: seconds) }
+        writing.async { [self] in
+            if let writer {
+                try? writer.append(buffer, at: seconds)
+            } else {
+                heardWithoutWriting = heardWithoutWriting || TrackWriter.hasSound(buffer)
+            }
+        }
     }
 
     private func disconnect() {

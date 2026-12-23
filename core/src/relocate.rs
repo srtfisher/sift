@@ -1,7 +1,8 @@
 //! Changes where notes are kept, moving either every existing meeting or none of them.
 
 use crate::archive::Archive;
-use crate::error::{PathContext, Result, SiftError, write_atomically};
+use crate::config::{self, Config};
+use crate::error::{PathContext, Result, SiftError};
 use std::path::{Path, PathBuf};
 
 struct Moved {
@@ -99,20 +100,11 @@ fn copy_folder(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Changes only `notes_dir`, keeping the owner's other settings and comments.
-pub fn save_setting(config: &Path, notes_dir: &Path) -> Result<()> {
-    let text = match std::fs::read_to_string(config) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        text => text.at("read", config)?,
-    };
-    let mut document: toml_edit::DocumentMut = text
-        .parse()
-        .map_err(|e| SiftError::Config(format!("{} is not valid: {e}", config.display())))?;
+pub fn save_setting(config: &Path, notes_dir: &Path) -> Result<Config> {
     let path = notes_dir
         .to_str()
         .ok_or_else(|| SiftError::Config("That folder's name can't be saved.".into()))?;
-    document["notes_dir"] = toml_edit::value(path);
-    write_atomically(config, &document.to_string())
+    config::edit(config, vec![("notes_dir", path.into())])
 }
 
 #[cfg(test)]

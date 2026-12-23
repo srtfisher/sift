@@ -36,6 +36,13 @@ struct TrackWriterTests {
         get throws { Double(try AVAudioFile(forReading: url).length) / 16_000 }
     }
 
+    @Test func tellsSoundFromSilence() {
+        let silence = tone(seconds: 0.1)
+        memset(silence.floatChannelData![0], 0, Int(silence.frameLength) * MemoryLayout<Float>.size)
+        #expect(!TrackWriter.hasSound(silence))
+        #expect(TrackWriter.hasSound(tone(seconds: 0.1)))
+    }
+
     @Test func fillsGapsWithSilenceSoLaterSoundStaysInPlace() throws {
         let writer = try TrackWriter(url: url, start: 100)
         try writer.append(tone(seconds: 1), at: 100)
