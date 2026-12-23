@@ -149,6 +149,7 @@ claude_path = ""   # empty to find it automatically
 | `app/` | Swift: recording, speech and the windows |
 | `mcp/` | Rust: the read-only MCP server |
 | `raycast/` | Raycast commands, which open `sift://` links |
+| `site/` | The website: plain HTML, CSS and JavaScript, with no build step |
 | `docs/` | The design and the reasons behind it |
 
 Speech is recognized by Apple's on-device model, and speakers are told apart by [FluidAudio](https://github.com/FluidInference/FluidAudio). Claude runs through [Claude Code](https://claude.com/claude-code). When Sift has it read a transcript it has no tools, so nothing said on a call can make it do anything but write.

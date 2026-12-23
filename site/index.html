@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sift: notes from every call, kept on your Mac</title>
+<meta name="claude:search" content="Marketing website for Sift, a Mac app that turns calls into notes. A light blue page with a large red S whose dots carry a call's voices through in single file and out as notes, then a red band where a whole transcript sifts down to what mattered. Covers how it works, privacy and how to get it. Product landing page, home page.">
+<meta name="description" content="Sift follows everything said on a call as one stream, then hands you the notes. It transcribes on your Mac, and no bot joins the call.">
+<meta property="og:title" content="Sift: the whole call, in one stream">
+<meta property="og:description" content="Notes from every call, kept on your Mac.">
+<meta name="theme-color" content="#CFE4EC">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top wrap">
+  <a class="logo" href="#main"><img src="images/sift.svg" alt="Sift" width="93" height="48"></a>
+  <nav aria-label="Main">
+    <a href="#how">How it works</a>
+    <a href="#privacy">Privacy</a>
+    <a href="#get">Get Sift</a>
+  </nav>
+</header>
+
+<main id="main">
+  <div class="run">
+  <section class="hero wrap">
+    <h1>The whole call, in one stream.</h1>
+    <div class="scene">
+      <div class="pitch">
+        <p>People interrupt, circle back and talk over each other. Sift turns it into one transcript on your Mac, and Claude writes the notes when you hang up.</p>
+        <a class="button" href="#get">Get Sift for Mac</a>
+      </div>
+
+      <ul class="voices" aria-label="What people said on the call">
+        <li class="you"><i></i><span><b>You</b> Friday works, if testing is done</span></li>
+        <li class="marcus filler"><i></i><span><b>Marcus</b> sorry, I was on mute</span></li>
+        <li class="marcus"><i></i><span><b>Marcus</b> it will be, by Thursday</span></li>
+        <li class="priya"><i></i><span><b>Priya</b> oh, and the revised budget</span></li>
+        <li class="marcus"><i></i><span><b>Marcus</b> who’s on call this weekend?</span></li>
+      </ul>
+
+      <svg class="mark" viewBox="0 0 18 18" aria-hidden="true">
+        <g fill="none" stroke="#C93321" stroke-linejoin="round" stroke-linecap="round">
+          <path stroke-width="4" d="M14 2.9H6.8a2.5 2.5 0 0 0 0 5H11.2a2.5 2.5 0 0 1 0 5H7"/>
+          <path stroke-width=".5" fill="#C93321" d="M5.4 12.6L4 16.3L8.8 14.7Z"/>
+        </g>
+        <g class="holes" fill="#CFE4EC">
+          <circle cx="13.6" cy="2.9" r=".85"/><circle cx="10.1" cy="2.9" r=".85"/><circle cx="6.6" cy="2.9" r=".85"/>
+          <circle cx="4.35" cy="5.4" r=".85"/><circle cx="6.9" cy="7.9" r=".85"/><circle cx="10.6" cy="7.9" r=".85"/>
+          <circle cx="13.65" cy="10.3" r=".85"/><circle cx="11.6" cy="12.9" r=".85"/><circle cx="8.1" cy="12.9" r=".85"/>
+          <circle cx="1.6" cy="16.7" r="1.1" fill="#14213A"/>
+        </g>
+      </svg>
+
+      <div class="result">
+        <p class="hint" aria-hidden="true" hidden>Scroll to sift this call</p>
+        <ul class="notes" aria-label="The notes Sift wrote">
+          <li><i></i><span>Launch on Friday</span></li>
+          <li><i></i><span>Testing done by Thursday</span></li>
+          <li><i></i><span>Send Priya the revised budget</span></li>
+          <li><i></i><span>Still open: weekend cover</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+  </div>
+
+  <section class="stream" aria-labelledby="stream-title">
+    <div class="stream-head">
+      <h2 id="stream-title">Everyone’s words run together. Then Sift strains them.</h2>
+      <div class="switch" role="group" aria-label="Show in the transcript">
+        <button type="button" data-view="all" aria-pressed="true">Everything said</button>
+        <button type="button" data-view="kept" aria-pressed="false">What mattered</button>
+      </div>
+    </div>
+    <p class="talk">okay I think everyone’s here <i></i> hi, sorry, my other call ran over <i></i> no worries, so <mark>I want to leave with a launch date</mark> <i></i> right, so Friday? <i></i> <mark>I’m fine with Friday if testing is finished</mark> <i></i> sorry, I was on mute, it will be, <mark>I’ll have it done Thursday afternoon</mark> <i></i> great, <mark>let’s launch on Friday</mark> then, that gives support a quiet weekend <i></i> wait, this Friday? <i></i> this Friday, yes <i></i> and the old homepage? <i></i> <mark>keep it at a hidden address for two weeks</mark>, just in case <i></i> good idea <i></i> oh, and I still need the revised budget <i></i> <mark>I’ll send you the budget tomorrow</mark> <i></i> perfect <i></i> and <mark>who’s on call over the weekend?</mark> <i></i> hmm, let me get back to you <i></i> okay, I think that’s everything, thanks all <i></i> bye <i></i> bye, bye</p>
+  </section>
+
+  <section class="how" id="how">
+    <div class="wrap">
+      <div class="how-head">
+        <h2>Type two words. Get the whole note.</h2>
+        <div>
+          <img src="images/panel.webp" width="662" height="218" loading="lazy" alt="A small panel: You’re in a call on Zoom. Want Sift to take notes? The buttons are Start Sift and Not Now.">
+          <p>Sift asks when you join a call on Zoom, Slack, Teams, FaceTime or the web. Nothing is recorded until you say so.</p>
+        </div>
+      </div>
+      <ul class="jots">
+        <li><b>Launch</b> on <b>Friday</b>, so support has a quiet weekend.</li>
+        <li><b>Marcus</b> will finish <b>testing</b> by Thursday afternoon.</li>
+        <li>Send the revised <b>budget</b> to <b>Priya</b> tomorrow.</li>
+      </ul>
+      <p class="key"><b>Your words</b> stay. Claude writes the rest from what was said.</p>
+      <div class="after">
+        <p>Didn’t type anything? You still get notes, a minute or two after you hang up. Your action items come first.</p>
+        <p>No bot joins the call, so tell people you’re recording. Some places require everyone’s consent.</p>
+      </div>
+      <img class="app" src="images/library.webp" width="1960" height="1360" loading="lazy" alt="Finished notes for the website launch meeting in Sift, with action items, decisions and tags.">
+    </div>
+  </section>
+
+  <section class="ask" aria-labelledby="ask-title">
+    <div class="wrap">
+      <h2 id="ask-title">What did I promise Priya?</h2>
+      <div class="answer">
+        <p>The revised budget, by Wednesday.</p>
+        <p class="source">From your call on Tuesday, Northwind website launch</p>
+      </div>
+      <p class="lead">Ask your past meetings anything. Claude answers from your notes and transcripts, and says so when the answer isn’t there.</p>
+      <dl>
+        <div><dt>Change notes by asking</dt><dd>Press ⌘K and say “shorter, and move the budget item to Priya”. You can undo it.</dd></div>
+        <div><dt>Fit the kind of call</dt><dd>One-on-ones, client calls and interviews each get their own template. Edit them or add yours.</dd></div>
+        <div><dt>Open them anywhere</dt><dd>Every meeting is a folder of Markdown files. Use Obsidian or any text editor.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="privacy" id="privacy">
+    <div class="wrap">
+      <h2>The audio never leaves your Mac</h2>
+      <div class="sides">
+        <div>
+          <h3>Stays with you</h3>
+          <p>Your Mac does the transcribing. The recording is deleted after 7&nbsp;days, or when you choose. Notes and transcripts are saved as files in a folder you pick.</p>
+        </div>
+        <div>
+          <h3>Goes to Claude</h3>
+          <p>The transcript and anything you typed, so Claude can write the notes and answer your questions. It goes through your own Claude account. Sift has no server.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="get" id="get">
+    <svg class="giant" viewBox="0 0 18 18" aria-hidden="true">
+      <g fill="none" stroke="#C93321" stroke-linejoin="round" stroke-linecap="round">
+        <path stroke-width="4" d="M14 2.9H6.8a2.5 2.5 0 0 0 0 5H11.2a2.5 2.5 0 0 1 0 5H7"/>
+        <path stroke-width=".5" fill="#C93321" d="M5.4 12.6L4 16.3L8.8 14.7Z"/>
+      </g>
+      <path stroke="#CFE4EC" stroke-width="1.7" stroke-linecap="round" d="M13.6 2.9h0M10.1 2.9h0M6.6 2.9h0M4.35 5.4h0M6.9 7.9h0M10.6 7.9h0M13.65 10.3h0M11.6 12.9h0M8.1 12.9h0"/>
+      <circle cx="1.6" cy="16.7" r="1.1" fill="#14213A"/>
+    </svg>
+    <div class="wrap">
+      <h2>Catch what matters.</h2>
+      <div>
+        <p>Sift is free. You need a Mac with Apple silicon, macOS&nbsp;26 or later, and a paid Claude plan.</p>
+        <p>There’s no ready-made download yet. For now you build it on your Mac, and the steps are on GitHub.</p>
+        <a class="button" href="https://github.com/srtfisher/sift#install">Get Sift on GitHub</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>The meeting and people shown here are made up.</p>
+  <a href="https://github.com/srtfisher/sift">Sift on GitHub</a>
+</footer>
+<script src="script.js"></script>
+</body>
+</html>
