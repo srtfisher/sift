@@ -2,12 +2,14 @@
 # Builds dist/Sift.app. With --install, also replaces the copy in /Applications and opens it.
 set -eu
 cd "$(dirname "$0")/.."
-scripts/build-core.sh
+scripts/build-core.sh --release
 target=aarch64-apple-darwin
-cargo build --quiet --release -p sift-mcp --target $target
+cargo build --quiet --release -p sift-mcp --target $target &
+server=$!
 # Without --disable-keychain, a build can hang on a keychain prompt while fetching packages.
 swift build --package-path app --configuration release --disable-keychain
 products=$(swift build --package-path app --configuration release --disable-keychain --show-bin-path)
+wait $server
 
 app=dist/Sift.app
 rm -rf "$app"
