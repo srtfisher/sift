@@ -130,6 +130,7 @@ claude_path = ""   # empty to find it automatically
 | `core/` | Rust: noticing calls, transcripts, notes, search and files |
 | `app/` | Swift: recording, speech and the windows |
 | `raycast/` | Raycast commands, which open `sift://` links |
+| `site/` | The website: plain HTML, CSS and JavaScript, with no build step |
 | `docs/` | The design and the reasons behind it |
 
 Speech is recognized by Apple's on-device model, and speakers are told apart by [FluidAudio](https://github.com/FluidInference/FluidAudio). Claude runs through [Claude Code](https://claude.com/claude-code). When it reads a transcript it has no tools, so nothing said on a call can make it do anything but write.
