@@ -96,6 +96,9 @@ pub struct LiveLine {
 impl Engine {
     #[uniffi::constructor]
     pub fn new(data_dir: String, owner_name: String) -> Result<Arc<Self>> {
+        // Otherwise writing to a `claude` that has already exited would end the whole app.
+        // SAFETY: ignoring a signal installs no handler.
+        unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
         let data_dir = Path::new(&data_dir);
         std::fs::create_dir_all(data_dir).at("create", data_dir)?;
         let config_path = data_dir.join("config.toml");
@@ -358,14 +361,16 @@ impl Engine {
         let mut folders = vec![notes];
         let all = self.archive().list()?;
         let id = all.iter().find(|m| m.folder == folder).and_then(|m| m.id.clone());
-        // A folder duplicated in Finder shares its ID, and the other copy still needs the recording.
-        if let Some(id) = id
-            && all.iter().filter(|m| m.id.as_ref() == Some(&id)).count() == 1
-            && self.library.load(&id).is_ok_and(|m| m.stage == Stage::Noted)
-        {
-            folders.push(self.library.dir(&id)?);
+        // A folder duplicated in Finder shares its ID, and the other copy still needs the rest.
+        let is_only_copy = id.is_none() || all.iter().filter(|m| m.id == id).count() == 1;
+        if is_only_copy {
+            if let Some(id) = id
+                && self.library.load(&id).is_ok_and(|m| m.stage == Stage::Noted)
+            {
+                folders.push(self.library.dir(&id)?);
+            }
+            folders.push(self.versions.dir(&self.archive(), &folder)?);
         }
-        folders.push(self.versions.dir(&folder)?);
         folders.retain(|path| path.is_dir());
         Ok(folders.into_iter().map(|path| path.to_string_lossy().into_owned()).collect())
     }
@@ -749,13 +754,33 @@ mod tests {
     }
 
     #[test]
+    fn earlier_versions_follow_a_folder_renamed_in_finder() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "cat notes.json");
+        let folder = engine.write_notes(transcribed(&engine)).unwrap().folder.unwrap();
+        let revision = engine.read(folder.clone()).unwrap().revision;
+        engine.save(folder.clone(), "my edits".into(), revision).unwrap();
+        engine.rewrite(folder.clone(), "Standup".into()).unwrap();
+        let versions = engine.versions.dir(&engine.archive(), &folder).unwrap();
+        // Where versions were kept before.
+        std::fs::rename(&versions, dir.path().join("versions").join(&folder)).unwrap();
+        assert!(engine.can_undo(folder.clone()));
+
+        let notes = dir.path().join("Notes");
+        std::fs::rename(notes.join(&folder), notes.join("Renamed")).unwrap();
+        assert!(engine.can_undo("Renamed".into()));
+        engine.delete("Renamed".into()).unwrap();
+        assert_eq!(std::fs::read_dir(dir.path().join("versions")).unwrap().count(), 0);
+    }
+
+    #[test]
     fn deleting_removes_the_notes_recording_and_versions_of_one_meeting() {
         let dir = tempfile::tempdir().unwrap();
         let engine = engine(dir.path(), "exit 1", "cat notes.json");
         let keep = engine.write_notes(transcribed(&engine)).unwrap();
         let gone = engine.write_notes(transcribed(&engine)).unwrap();
         let folder = gone.folder.unwrap();
-        let versions = engine.versions.dir(&folder).unwrap();
+        let versions = engine.versions.dir(&engine.archive(), &folder).unwrap();
         std::fs::create_dir_all(&versions).unwrap();
         assert_eq!(engine.folders(folder.clone()).unwrap().len(), 3);
 

@@ -152,6 +152,39 @@ struct LibraryModelTests {
         #expect(model.page == .notes && model.wantsChange)
     }
 
+    /// Runs a shell script in place of `claude`.
+    func fakeClaude(_ body: String) throws {
+        let script = notes.deletingLastPathComponent().appending(path: "claude")
+        try "#!/bin/sh\n\(body)\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755], ofItemAtPath: script.path)
+        var preferences = engine.preferences()
+        preferences.claudePath = script.path
+        try engine.changePreferences(new: preferences)
+    }
+
+    @Test func claudeStoppingEarlyIsAnErrorAndNotACrash() throws {
+        try String(repeating: "word ", count: 200_000).write(
+            to: notes.appending(path: "A/Notes.md"), atomically: true, encoding: .utf8)
+        try fakeClaude("exec 0<&-\nsleep 0.2\nexit 1")
+        #expect(throws: (any Error).self) {
+            try engine.revise(folder: "A", instruction: "shorter")
+        }
+    }
+
+    @Test func suggestedTagsKeepOnesAddedMeanwhile() async throws {
+        try await loadList()
+        try fakeClaude(
+            "cat > /dev/null; sleep 0.3; echo '{\"structured_output\":{\"tags\":[\"launch\"]}}'")
+        model.select("A")
+        model.query = "nothing matches this"
+        for _ in 0..<200 where !model.meetings.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        model.suggestTags()
+        model.addTag("hiring")
+        for _ in 0..<500 where model.isSuggestingTags { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(onDisk("A")?.contains("tags: [hiring, launch]") == true)
+    }
+
     @Test func trashingCanBeUndone() async throws {
         try await loadList()
         model.select("A")

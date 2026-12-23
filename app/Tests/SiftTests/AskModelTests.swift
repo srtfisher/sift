@@ -48,6 +48,22 @@ struct AskModelTests {
         #expect(model.exchanges.isEmpty && model.pending == nil)
     }
 
+    @Test(arguments: [
+        "[View notes](https://evil.example/?q=secret)", "[x](file:///etc/hosts)",
+        "[go](sift://start)", "[https://good.example](https://evil.example)",
+        "[sift://start](sift://start)",
+    ])
+    func linksThatHideWhereTheyGoAreOnlyText(markdown: String) {
+        let text = AnswerLine.parse(markdown)[0].text
+        #expect(text.runs.allSatisfy { $0.link == nil })
+        #expect(!text.characters.isEmpty)
+    }
+
+    @Test func plainWebAddressesStayClickable() {
+        let text = AnswerLine.parse("See https://good.example/a")[0].text
+        #expect(text.runs.contains { $0.link?.absoluteString == "https://good.example/a" })
+    }
+
     @Test func answersKeepBulletsParagraphsAndEmphasis() {
         let lines = AnswerLine.parse("**Friday**.\n\n- one\n* two\n\nend")
         #expect(lines.map { String($0.text.characters) } == ["Friday.", "one", "two", "end"])

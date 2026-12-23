@@ -34,25 +34,35 @@ impl Versions {
         Self { root: data_dir.join("versions") }
     }
 
-    pub fn dir(&self, folder: &str) -> Result<PathBuf> {
-        Ok(self.root.join(single_component(folder)?))
+    /// Kept under the meeting's ID, because the owner can rename its folder in Finder.
+    pub fn dir(&self, archive: &Archive, folder: &str) -> Result<PathBuf> {
+        let by_folder = self.root.join(single_component(folder)?);
+        let Some(id) = archive.id(folder).filter(|id| single_component(id).is_ok()) else {
+            return Ok(by_folder);
+        };
+        let by_id = self.root.join(id);
+        // Versions used to be kept under the folder's name.
+        if by_folder.is_dir() && !by_id.exists() {
+            std::fs::rename(&by_folder, &by_id).at("move", &by_folder)?;
+        }
+        Ok(by_id)
     }
 
-    fn numbers(&self, folder: &str) -> Result<Vec<u32>> {
-        let mut numbers: Vec<u32> = std::fs::read_dir(self.dir(folder)?)
+    fn numbers(dir: &Path) -> Vec<u32> {
+        let mut numbers: Vec<u32> = std::fs::read_dir(dir)
             .into_iter()
             .flatten()
             .flatten()
             .filter_map(|e| e.file_name().to_str()?.strip_suffix(".json")?.parse().ok())
             .collect();
         numbers.sort();
-        Ok(numbers)
+        numbers
     }
 
-    fn push(&self, folder: &str, version: &Version) -> Result<PathBuf> {
-        let dir = self.dir(folder)?;
+    fn push(&self, archive: &Archive, folder: &str, version: &Version) -> Result<PathBuf> {
+        let dir = self.dir(archive, folder)?;
         std::fs::create_dir_all(&dir).at("create", &dir)?;
-        let next = self.numbers(folder)?.last().map_or(1, |n| n + 1);
+        let next = Self::numbers(&dir).last().map_or(1, |n| n + 1);
         let path = dir.join(format!("{next}.json"));
         let json = serde_json::to_string(version).expect("a version is always valid JSON");
         write_atomically(&path, &json)?;
@@ -61,9 +71,15 @@ impl Versions {
 
     /// The last revision, if the notes have not been touched since. Undoing anything older would
     /// throw away what the owner typed afterward.
-    fn undoable(&self, folder: &str, current: &str) -> Result<Option<(PathBuf, Version)>> {
-        let Some(last) = self.numbers(folder)?.pop() else { return Ok(None) };
-        let path = self.dir(folder)?.join(format!("{last}.json"));
+    fn undoable(
+        &self,
+        archive: &Archive,
+        folder: &str,
+        current: &str,
+    ) -> Result<Option<(PathBuf, Version)>> {
+        let dir = self.dir(archive, folder)?;
+        let Some(last) = Self::numbers(&dir).pop() else { return Ok(None) };
+        let path = dir.join(format!("{last}.json"));
         let version = std::fs::read_to_string(&path)
             .ok()
             .and_then(|text| serde_json::from_str::<Version>(&text).ok())
@@ -120,19 +136,19 @@ pub fn apply(
         return Err(SiftError::Conflict);
     }
     let saved_version =
-        versions.push(folder, &Version { before: current.notes, after: after.clone() })?;
+        versions.push(archive, folder, &Version { before: current.notes, after: after.clone() })?;
     replace(archive, folder, &after, &current.revision).inspect_err(|_| {
         let _ = std::fs::remove_file(&saved_version);
     })
 }
 
 pub fn can_undo(archive: &Archive, versions: &Versions, folder: &str) -> Result<bool> {
-    Ok(versions.undoable(folder, &archive.read(folder)?.notes)?.is_some())
+    Ok(versions.undoable(archive, folder, &archive.read(folder)?.notes)?.is_some())
 }
 
 pub fn undo(archive: &Archive, versions: &Versions, folder: &str) -> Result<()> {
     let current = archive.read(folder)?.notes;
-    let Some((path, version)) = versions.undoable(folder, &current)? else {
+    let Some((path, version)) = versions.undoable(archive, folder, &current)? else {
         return Err(SiftError::Meeting("The notes have changed since that edit.".into()));
     };
     replace(archive, folder, &version.before, &revision(&current))?;

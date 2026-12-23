@@ -97,7 +97,8 @@ fn copy_folder(from: &Path, to: &Path) -> Result<()> {
             std::fs::copy(&source, &target).at("copy", &source)?;
         }
     }
-    Ok(())
+    let permissions = std::fs::metadata(from).at("read", from)?.permissions();
+    std::fs::set_permissions(to, permissions).at("copy", from)
 }
 
 pub fn save_setting(config: &Path, notes_dir: &Path) -> Result<Config> {
@@ -171,7 +172,11 @@ mod tests {
     fn copies_whole_folders_for_other_disks() {
         let (_dir, old, new) = folders();
         std::os::unix::fs::symlink("Notes.md", old.join("A/link")).unwrap();
+        let private = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+        std::fs::set_permissions(old.join("A"), private).unwrap();
         copy_folder(&old.join("A"), &new.join("A")).unwrap();
+        let permissions = |dir: &Path| std::fs::metadata(dir.join("A")).unwrap().permissions();
+        assert_eq!(permissions(&new), permissions(&old));
         assert_eq!(names(&new.join("A")), ["Files", "Notes.md", "link"]);
         assert!(new.join("A/link").symlink_metadata().unwrap().is_symlink());
     }
