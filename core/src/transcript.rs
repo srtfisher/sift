@@ -4,6 +4,8 @@ const NEW_UTTERANCE_GAP: f64 = 1.5;
 const MERGE_GAP: f64 = 10.0;
 /// Echo reaches the microphone almost at once; the rest allows for uneven word timing.
 const ECHO_DELAY: f64 = 0.9;
+/// Comparing takes time and memory in proportion to the square of this.
+const LONGEST_STRETCH: usize = 150;
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Word {
@@ -130,7 +132,10 @@ fn without_echo<'a>(mic: &'a [Word], call: &[Word]) -> Vec<&'a Word> {
     let mut start = 0;
     while start < mic.len() {
         let mut end = start + 1;
-        while end < mic.len() && mic[end].start - mic[end - 1].end <= NEW_UTTERANCE_GAP {
+        while end < mic.len()
+            && end - start < LONGEST_STRETCH
+            && mic[end].start - mic[end - 1].end <= NEW_UTTERANCE_GAP
+        {
             end += 1;
         }
         let said = &mic[start..end];
@@ -366,7 +371,7 @@ mod tests {
         let mic: Vec<Word> = (0..720).flat_map(|i| words(f64::from(i) * 5.0 + 0.1, line)).collect();
         let started = std::time::Instant::now();
         assert!(build("Sean", &mic, &call, &[], true).iter().all(|u| u.speaker == "Them"));
-        assert!(started.elapsed().as_secs() < 5);
+        assert!(started.elapsed().as_millis() < 1_500);
     }
 
     #[test]
