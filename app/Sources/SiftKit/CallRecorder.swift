@@ -21,6 +21,8 @@ public final class CallRecorder: Sendable {
         }
     }
 
+    public var hasHeardCall: Bool { call.heardSound }
+
     /// Returns whether the call was ever played through loudspeakers.
     public func stop() -> Bool {
         mic.stop()

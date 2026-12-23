@@ -23,6 +23,7 @@ final class AppModel {
     @ObservationIgnored private let tabs = TabReader()
     @ObservationIgnored private var windows: [String: NSWindow] = [:]
     @ObservationIgnored private var watching: Task<Void, Never>?
+    @ObservationIgnored private var hasCheckedCallAudio = false
     @ObservationIgnored private var noNap: NSObjectProtocol?
 
     init(engine: Engine) {
@@ -66,7 +67,9 @@ final class AppModel {
 
     private func watchForCalls() async {
         if let active {
-            minutesRecorded = Int(Date.now.timeIntervalSince(active.recording.date) / 60)
+            let elapsed = Date.now.timeIntervalSince(active.recording.date)
+            minutesRecorded = Int(elapsed / 60)
+            if elapsed > 120 && !hasCheckedCallAudio { checkCallAudio(active.recorder) }
         }
         let processes = ProcessMonitor.snapshot()
         var pages: [BrowserTabs] = []
@@ -85,6 +88,16 @@ final class AppModel {
             case .left(let app): left(app)
             }
         }
+    }
+
+    private func checkCallAudio(_ recorder: CallRecorder) {
+        hasCheckedCallAudio = true
+        guard !recorder.hasHeardCall else { return }
+        panel.show(
+            .problem(
+                "Sift hasn't heard the other side yet. If someone has been talking, allow System Audio Recording for Sift.",
+                action: "Open Settings"),
+            actions: .init(primary: { Self.openPrivacySettings("Privacy_ScreenCapture") }))
     }
 
     private func joined(_ app: String) {
@@ -129,6 +142,7 @@ final class AppModel {
                 options: [.userInitiated, .idleSystemSleepDisabled], reason: "Recording a call")
             active = Active(recording: recording, recorder: recorder, activity: activity)
             minutesRecorded = 0
+            hasCheckedCallAudio = false
             panel.show(.recording, actions: .init(), for: .seconds(3))
         } catch {
             if let begun { try? engine.discard(id: begun.id) }
@@ -230,11 +244,8 @@ final class AppModel {
 
     func showWelcome() {
         let window = open("welcome", title: "Set Up Sift", size: NSSize(width: 480, height: 560)) {
-            WelcomeView(
-                engine: engine,
-                opensAtLogin: Binding(
-                    get: { self.opensAtLogin }, set: { self.opensAtLogin = $0 })
-            ) { [weak self] in
+            WelcomeView(engine: engine) { [weak self] opensAtLogin in
+                self?.opensAtLogin = opensAtLogin
                 UserDefaults.standard.set(true, forKey: "isSetUp")
                 self?.windows["welcome"]?.close()
                 self?.processWaiting()
@@ -291,6 +302,7 @@ final class AppModel {
             return SMAppService.mainApp.status == .enabled
         }
         set {
+            guard newValue != opensAtLogin else { return }
             withMutation(keyPath: \.opensAtLogin) {
                 do {
                     if newValue {

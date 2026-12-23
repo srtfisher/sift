@@ -54,6 +54,11 @@ nonisolated final class FolderWatcher: @unchecked Sendable {
     }
 }
 
+extension Color {
+    /// Dark enough for white text in light and dark mode.
+    static let siftFill = Color(.sRGB, red: 0.16, green: 0.45, blue: 0.32)
+}
+
 extension ShapeStyle where Self == Color {
     static var sift: Color { .siftAccent }
 }

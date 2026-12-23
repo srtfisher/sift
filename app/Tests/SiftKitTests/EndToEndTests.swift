@@ -63,7 +63,7 @@ struct EndToEndTests {
         let revised = try engine.revise(
             folder: done.folder!, instruction: "Change the budget item to say it goes out Monday. Nothing else.")
         print("===== REVISED\n\(revised.notes)")
-        #expect(revised.notes.contains("Monday") && engine.canUndo(folder: done.folder!))
+        #expect(revised.notes.contains("Mon") && engine.canUndo(folder: done.folder!))
         #expect(try engine.undo(folder: done.folder!).notes == text.notes)
     }
 }

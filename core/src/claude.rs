@@ -164,7 +164,11 @@ fn parse(stdout: &str) -> Result<Value> {
     };
     if result["is_error"].as_bool().unwrap_or(false) {
         let reason = result["result"].as_str().unwrap_or("Claude reported an error.");
-        return Err(SiftError::Claude(reason.to_owned()));
+        return Err(SiftError::Claude(if reason.contains("/login") {
+            "Claude is signed out. Run claude in Terminal, sign in, then try again.".into()
+        } else {
+            reason.to_owned()
+        }));
     }
     match result["structured_output"].take() {
         Value::Null => Err(unexpected()),
@@ -283,7 +287,7 @@ pub mod tests {
         let dir = tempfile::tempdir().unwrap();
         let logged_out = r#"echo '{"is_error":true,"result":"Please run /login"}'; exit 1"#;
         let message = |body| ask(&fake(dir.path(), body)).unwrap_err().to_string();
-        assert_eq!(message(logged_out), "Please run /login");
+        assert!(message(logged_out).starts_with("Claude is signed out."));
         assert_eq!(message("echo broken >&2; exit 2"), "broken");
         assert!(message("echo not json").contains("could not be read"));
         assert!(message("echo '{\"result\":\"plain text\"}'").contains("could not be read"));

@@ -151,6 +151,25 @@ extension PanelContent {
     var announcement: String { "\(title). \(detail)" }
 }
 
+/// The system styles look disabled here, because the panel never becomes the active window.
+private struct PanelButtonStyle: ButtonStyle {
+    let isPrimary: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(.medium))
+            .foregroundStyle(isPrimary ? .white : .primary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(
+                isPrimary ? AnyShapeStyle(Color.siftFill) : AnyShapeStyle(.primary.opacity(0.1)),
+                in: .capsule
+            )
+            .contentShape(.capsule)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
 struct PanelView: View {
     let panel: PanelController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -207,13 +226,14 @@ struct PanelView: View {
                 if content.primaryLabel != nil || content.secondaryLabel != nil {
                     HStack(spacing: 8) {
                         if let label = content.primaryLabel {
-                            Button(label, action: panel.primary).buttonStyle(.glassProminent)
+                            Button(label, action: panel.primary)
+                                .buttonStyle(PanelButtonStyle(isPrimary: true))
                         }
                         if let label = content.secondaryLabel {
-                            Button(label, action: panel.dismiss).buttonStyle(.glass)
+                            Button(label, action: panel.dismiss)
+                                .buttonStyle(PanelButtonStyle(isPrimary: false))
                         }
                     }
-                    .controlSize(.large)
                     .padding(.top, 10)
                 }
             }

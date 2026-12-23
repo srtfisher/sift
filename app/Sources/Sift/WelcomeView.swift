@@ -5,9 +5,9 @@ struct WelcomeView: View {
     enum Step { case waiting, working, done, failed(String) }
 
     let engine: Engine
-    @Binding var opensAtLogin: Bool
-    let finish: () -> Void
+    let finish: (_ opensAtLogin: Bool) -> Void
 
+    @State private var opensAtLogin = true
     @State private var microphone = Step.waiting
     @State private var callAudio = Step.waiting
     @State private var models = Step.waiting
@@ -44,7 +44,7 @@ struct WelcomeView: View {
             HStack {
                 Toggle("Open Sift at login", isOn: $opensAtLogin)
                 Spacer()
-                Button("Done", action: finish)
+                Button("Done") { finish(opensAtLogin) }
                     .buttonStyle(.glassProminent)
                     .controlSize(.large)
                     .keyboardShortcut(.defaultAction)
@@ -57,6 +57,7 @@ struct WelcomeView: View {
         .task {
             if Permissions.microphone == .authorized { microphone = .done }
             checkClaude()
+            downloadModels()
         }
     }
 
