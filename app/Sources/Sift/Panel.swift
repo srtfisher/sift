@@ -3,6 +3,8 @@ import SwiftUI
 
 enum PanelContent: Equatable {
     case ask(app: String)
+    /// Something other than Sift's own buttons wants to record.
+    case askForLink
     case recording
     case writing
     case ready(title: String)
@@ -42,7 +44,8 @@ final class PanelController {
         for duration: Duration? = nil
     ) {
         timer?.cancel()
-        if let current = self.content, case .ask = current {
+        if covered?.content == content { covered = nil }
+        if let current = self.content, case .ask = current, current != content {
             covered = (current, self.actions, self.call)
         }
         self.actions = actions
@@ -146,6 +149,7 @@ extension PanelContent {
     var title: String {
         switch self {
         case .ask(let app): "You're in a call on \(app)"
+        case .askForLink: "Start taking notes?"
         case .recording: "Sift is listening"
         case .writing: "Writing your notes"
         case .ready(let title): title
@@ -159,6 +163,7 @@ extension PanelContent {
     var detail: String {
         switch self {
         case .ask: "Want Sift to take notes?"
+        case .askForLink: "A link or another app asked Sift to record."
         case .recording: "Your notes come after the call. Jot down anything you want in them."
         case .writing: "They'll be ready in a few minutes."
         case .ready: "Your notes are ready."
@@ -171,7 +176,7 @@ extension PanelContent {
 
     var primaryLabel: String? {
         switch self {
-        case .ask: "Start Sift"
+        case .ask, .askForLink: "Start Sift"
         case .recording: "Open Notepad"
         case .ready: "Open Notes"
         case .problem(_, let action): action
@@ -181,7 +186,7 @@ extension PanelContent {
 
     var secondaryLabel: String? {
         switch self {
-        case .ask: "Not Now"
+        case .ask, .askForLink: "Not Now"
         case .ready, .problem: "Dismiss"
         default: nil
         }
@@ -189,7 +194,7 @@ extension PanelContent {
 
     var image: Image {
         switch self {
-        case .ask, .ready: Image(nsImage: SiftMark.image(size: 24))
+        case .ask, .askForLink, .ready: Image(nsImage: SiftMark.image(size: 24))
         case .recording: Image(systemName: "waveform")
         case .writing: Image(systemName: "text.append")
         case .nothingSaid: Image(systemName: "moon.zzz")

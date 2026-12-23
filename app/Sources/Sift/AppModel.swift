@@ -85,9 +85,9 @@ final class AppModel {
 
     func perform(_ command: Command) {
         switch command {
-        case .start: start(app: currentCall)
+        case .start: askToStart()
         case .stop: stop()
-        case .toggle: active == nil ? start(app: currentCall) : stop()
+        case .toggle: active == nil ? askToStart() : stop()
         case .library: openLibrary()
         case .notepad: openNotepad()
         }
@@ -180,6 +180,23 @@ final class AppModel {
         guard active == nil, !panel.isAsking,
             let app = calls.last(where: { !settledCalls.contains($0) })
         else { return }
+        ask(about: app)
+    }
+
+    /// Any app or web page can open a `sift://` link, so a link alone never starts a recording.
+    private func askToStart() {
+        guard active == nil else { return }
+        if let currentCall {
+            ask(about: currentCall)
+        } else {
+            panel.show(
+                .askForLink,
+                actions: .init(primary: { [weak self] in self?.start(app: self?.currentCall) }),
+                for: .seconds(20))
+        }
+    }
+
+    private func ask(about app: String) {
         panel.show(
             .ask(app: app),
             actions: .init(

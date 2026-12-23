@@ -11,6 +11,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - scripts/build-*.sh
+      - scripts/sign-app.sh
       - app/Resources/**
       - raycast/**
 
@@ -24,12 +25,50 @@ concurrency:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup update stable && rustup default stable && rustup target add aarch64-apple-darwin
+
+      - name: Build
+        env:
+          SIFT_SIGNING_IDENTITY: '-'
+          SIFT_BUILD: ${{ github.run_number }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            export SIFT_VERSION=${GITHUB_REF_NAME#v}
+          else
+            export SIFT_COMMIT=${GITHUB_SHA::7}
+          fi
+          scripts/build-app.sh
+          # An artifact on its own would lose the files' permissions.
+          tar -cf Sift.app.tar -C dist Sift.app
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-app
+          path: Sift.app.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  # Apart from the build, so that no dependency's code runs where the signing key is.
+  sign:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
     outputs:
       signed: ${{ steps.certificate.outputs.signed || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup update stable && rustup default stable && rustup target add aarch64-apple-darwin
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name unsigned-app
+          mkdir dist
+          tar -xf Sift.app.tar -C dist
 
       - name: Load the signing certificate
         id: certificate
@@ -61,17 +100,11 @@ jobs:
           echo "identity=$identity" >> "$GITHUB_OUTPUT"
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Build
+      - name: Sign
         env:
           SIFT_SIGNING_IDENTITY: ${{ steps.certificate.outputs.identity || '-' }}
-          SIFT_BUILD: ${{ github.run_number }}
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            export SIFT_VERSION=${GITHUB_REF_NAME#v}
-          else
-            export SIFT_COMMIT=${GITHUB_SHA::7}
-          fi
-          scripts/build-app.sh
+          scripts/sign-app.sh
           codesign --verify --strict --verbose=2 dist/Sift.app
           scripts/build-dmg.sh
 
@@ -104,7 +137,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: sign
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -117,7 +150,7 @@ jobs:
     steps:
       - run: gh run download "$GITHUB_RUN_ID" --name Sift
       - env:
-          SIGNED: ${{ needs.build.outputs.signed }}
+          SIGNED: ${{ needs.sign.outputs.signed }}
         run: |
           options=(--verify-tag)
           # Left to itself, GitHub could list only the changes since the last build from main.
@@ -133,8 +166,8 @@ jobs:
           gh release create "$GITHUB_REF_NAME" Sift.dmg --title "Sift ${GITHUB_REF_NAME#v}" "${options[@]}"
 
   main-build:
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.signed == 'true'
+    needs: sign
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.sign.outputs.signed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -157,8 +190,8 @@ jobs:
           fi
 
   homebrew:
-    needs: [build, publish]
-    if: needs.build.outputs.signed == 'true'
+    needs: [sign, publish]
+    if: needs.sign.outputs.signed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
