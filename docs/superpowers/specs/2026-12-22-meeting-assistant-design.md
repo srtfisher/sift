@@ -102,6 +102,12 @@ Tags are a `tags` list in the front matter of `Notes.md`, in the form Obsidian r
 
 **Ask Your Meetings** in the sidebar answers questions from the notes folder. Every meeting's notes are sent when they fit in about 60,000 tokens. Otherwise Sift sends the ones that share words with the question, then the latest, and tells Claude that some were left out. The full transcripts of up to four related meetings go along. Claude has no tools, is told to answer only from the meetings, and returns the ones it used, which Sift shows as links. A conversation is kept in memory until Sift quits.
 
+### People
+
+Attendees are stored in the front matter as `Name <email>`, or one of the two when that is all the calendar gives, with the event's `location` and an `event` link. Rooms and people who declined are left out. A link is kept only if it really goes to Google Calendar. When there is only an address, the name shown is made from it.
+
+The people button under the title opens a card with the event and everyone in it, by organization. Choosing someone shows their address, the meetings they share with the owner, and a question to ask Claude about them. People are matched across meetings by email, or by name when either meeting has no address.
+
 ### Templates
 
 A template says when to use it and which sections to add to the usual notes. Each is a Markdown file in `~/Library/Application Support/Sift/templates/`, edited in Settings. Sift starts with five and does not bring back ones the owner deletes. Claude gets all of them with each call and follows the one that clearly fits, or none. **Rewrite Notes** writes a meeting's notes again from its transcript with a chosen template. It replaces hand edits, and can be undone like any other change Claude makes.

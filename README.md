@@ -34,6 +34,7 @@ No bot joins the call, and the audio never leaves your Mac.
 - **Edit them** by typing, or press ⌘K and tell Claude what to change, such as "shorter, and move the budget item to Priya". You can undo what Claude did.
 - **Shape them.** Claude follows the template that fits the call, such as a one-on-one, a client call or an interview. Change the templates or add your own in Settings, or use the **Rewrite Notes** button to try another one.
 - **Find them.** Search covers notes, transcripts and people. Claude adds tags and reuses the ones you have. Click a tag, or type `#` in the search field, to filter.
+- **See who was there.** Click the people under a meeting's title to see everyone, grouped by organization. Choose someone for their email, the other meetings you've had with them, and a shortcut to ask Claude what you've discussed.
 - **Use them anywhere.** Every meeting is a folder of Markdown files that opens in Obsidian or any text editor. Changes you make there show up in Sift.
 - **Delete them.** Meetings go to the Trash, with Undo. **Delete Immediately** is in the right-click menu. Both also remove the recording.
 - **Use the keyboard.** ⌘F searches, ⌘K asks Claude to change the notes, ⇧⌘A asks your meetings, and ⇧⌘R starts or stops recording. The rest are in the **Meeting** menu.
@@ -57,7 +58,7 @@ Choose **Ask Your Meetings** and type a question, such as "What did I promise Pr
 | **Your own typed notes** | Saved with your notes | Yes, to write the notes and answer your questions |
 | **Finished notes** | Saved as files | When you ask Claude to change or tag them, or ask a question |
 
-Sift talks to Claude through your own Claude account and has no server of its own. If Google Calendar is connected to your Claude account, Sift also asks Claude for the event's title and guests. You can turn that off in Settings.
+Sift talks to Claude through your own Claude account and has no server of its own. If Google Calendar is connected to your Claude account, Sift also asks Claude for the event's title, location and guests, and saves the guests' names and email addresses with the notes. You can turn that off in Settings.
 
 **Ask before you record.** Sift does not tell the other people on the call that it is recording, and some places require everyone's consent.
 

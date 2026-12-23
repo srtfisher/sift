@@ -10,6 +10,7 @@ pub mod engine;
 pub mod error;
 pub mod library;
 pub mod notes;
+pub mod people;
 pub mod relocate;
 pub mod revise;
 pub mod tags;
