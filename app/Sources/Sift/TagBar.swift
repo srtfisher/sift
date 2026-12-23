@@ -37,6 +37,9 @@ struct TagBar: View {
                 }
             }
         }
+        .background {
+            GeometryReader { Color.clear.preference(key: AccessoryWidth.self, value: $0.size.width) }
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: model.selection) { close() }
     }
@@ -86,6 +89,14 @@ struct TagBar: View {
     }
 }
 
+/// How far across the notes the row under the title reaches.
+struct AccessoryWidth: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 struct QuietChipStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -121,7 +132,7 @@ private struct TagChip: View {
             Button("Remove \(tag)", systemImage: "xmark", action: remove)
                 .labelStyle(.iconOnly)
                 .font(.system(size: 8, weight: .bold))
-                .foregroundStyle(.secondary)
+                .opacity(0.7)
                 .help("Remove this tag")
         }
         .buttonStyle(.plain)
@@ -129,7 +140,8 @@ private struct TagChip: View {
         .padding(.leading, 9)
         .padding(.trailing, 7)
         .padding(.vertical, 4)
-        .background(.quaternary.opacity(0.7), in: .capsule)
+        .foregroundStyle(Color(nsColor: .siftNavy))
+        .background(Color(nsColor: .siftButter), in: .capsule)
     }
 }
 

@@ -146,10 +146,7 @@ impl Server {
         let archive = self.archive()?;
         let text = archive.read(&meeting).map_err(|e| e.to_string())?;
         let summary = archive
-            .list()
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .find(|m| m.folder == meeting)
+            .meeting(&meeting)
             .ok_or_else(|| format!("\"{meeting}\" is not a meeting."))?
             .into();
         Ok(Json(MeetingNotes {

@@ -182,8 +182,8 @@ fn parse(stdout: &str) -> Result<Value> {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use crate::tool::tests::write_script;
     use serde_json::json;
-    use std::os::unix::fs::PermissionsExt;
     use std::time::Instant;
 
     /// Writes a stand-in `claude` that saves its arguments and input beside itself.
@@ -193,8 +193,7 @@ pub mod tests {
             "#!/bin/sh\ncd '{}'\nprintf '%s\\n' \"$@\" > args\ncat > input\necho run >> runs\n{body}\n",
             dir.display()
         );
-        std::fs::write(&path, script).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        write_script(&path, &script);
         Claude::new(Some(path), dir, Duration::from_secs(20))
     }
 
@@ -296,8 +295,7 @@ pub mod tests {
     fn input_that_is_never_read_is_not_an_error() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("claude");
-        std::fs::write(&path, "#!/bin/sh\necho '{\"structured_output\":{\"ok\":true}}'\n").unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        write_script(&path, "#!/bin/sh\necho '{\"structured_output\":{\"ok\":true}}'\n");
         let claude = Claude::new(Some(path), dir.path(), Duration::from_secs(20));
         let input = "y".repeat(2_000_000);
         assert!(claude.answer(&request(&input)).is_ok());

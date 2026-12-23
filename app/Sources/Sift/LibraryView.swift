@@ -18,29 +18,12 @@ struct LibraryView: View {
                     } else {
                         WritingView(model: model)
                     }
+                } else if model.selection == LibraryModel.trashID {
+                    TrashView(model: model)
                 } else if model.selection != nil {
                     MeetingDetail(model: model)
-                } else if !model.hasLoaded {
-                    Color.clear
-                } else if let message = model.message {
-                    ContentUnavailableView(
-                        "That meeting can't be opened", systemImage: "doc.questionmark",
-                        description: Text(message))
-                } else if model.meetings.isEmpty && model.query.isEmpty {
-                    ContentUnavailableView {
-                        Label {
-                            Text("Your notes will appear here")
-                        } icon: {
-                            Image(nsImage: SiftMark.image(size: 48))
-                        }
-                    } description: {
-                        Text("Join a call and Sift will offer to take notes. To see how it works first, record yourself saying a few sentences.")
-                    } actions: {
-                        Button("Try It Now", action: model.tryRecording)
-                            .buttonStyle(AlwaysActiveButtonStyle(isPrimary: true))
-                    }
                 } else {
-                    ContentUnavailableView("Pick a meeting", systemImage: "sidebar.left")
+                    nothingSelected.navigationTitle("Sift")
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -70,6 +53,31 @@ struct LibraryView: View {
         }
     }
 
+    @ViewBuilder private var nothingSelected: some View {
+        if !model.hasLoaded {
+            Color.clear
+        } else if let message = model.message, model.undoTrash == nil {
+            ContentUnavailableView(
+                "That meeting can't be opened", systemImage: "doc.questionmark",
+                description: Text(message))
+        } else if model.meetings.isEmpty && model.query.isEmpty {
+            ContentUnavailableView {
+                Label {
+                    Text("Your notes will appear here")
+                } icon: {
+                    Image(nsImage: SiftMark.image(size: 48))
+                }
+            } description: {
+                Text("Join a call and Sift will offer to take notes. To see how it works first, record yourself saying a few sentences.")
+            } actions: {
+                Button("Try It Now", action: model.tryRecording)
+                    .buttonStyle(AlwaysActiveButtonStyle(isPrimary: true))
+            }
+        } else {
+            ContentUnavailableView("Pick a meeting", systemImage: "sidebar.left")
+        }
+    }
+
     @ViewBuilder private var banner: some View {
         if let message = model.message {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -94,7 +102,19 @@ private struct Sidebar: View {
     var body: some View {
         List(selection: Binding(get: { model.selection }, set: { model.select($0) })) {
             if !model.known.isEmpty {
-                Label("Ask Your Meetings", systemImage: "text.bubble").tag(LibraryModel.askID)
+                Label {
+                    Text("Ask Your Meetings").fontWeight(.medium)
+                } icon: {
+                    Image(nsImage: SiftMark.image(size: 22))
+                        .foregroundStyle(Color(nsColor: .siftTomato))
+                }
+                .tag(LibraryModel.askID)
+                .listRowBackground(rowBackground(LibraryModel.askID))
+            }
+            if !model.trashed.isEmpty || model.selection == LibraryModel.trashID {
+                Label("Trash", systemImage: "trash")
+                    .badge(model.trashed.count)
+                    .tag(LibraryModel.trashID)
             }
             if let live = model.live {
                 Section("Now") {
@@ -109,7 +129,9 @@ private struct Sidebar: View {
                             .accessibilityLabel("Recording")
                     }
                     .padding(.vertical, 2)
+                    .marked(by: MeetingDot(kind: .selected))
                     .tag(LibraryModel.liveID)
+                    .listRowBackground(rowBackground(LibraryModel.liveID))
                 }
             }
             if !model.waiting.isEmpty {
@@ -127,6 +149,7 @@ private struct Sidebar: View {
                             Spacer()
                             if model.isWriting { ProgressView().controlSize(.small) }
                         }
+                        .marked(by: MeetingDot(kind: .writing))
                         .selectionDisabled()
                         .contextMenu {
                             Button("Delete Recording…", role: .destructive) {
@@ -144,6 +167,8 @@ private struct Sidebar: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color(nsColor: .siftSidebar), ignoresSafeAreaEdges: .all)
         .onDeleteCommand { if let meeting = model.meeting { model.trash(meeting) } }
         .searchable(text: $model.query, placement: .sidebar, prompt: "Search, or # for tags")
         .searchFocused($isSearching)
@@ -180,7 +205,11 @@ private struct Sidebar: View {
             .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
+        .marked(by: dot(for: meeting))
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(meeting.hasOpenItems ? "Has open action items" : "")
         .tag(meeting.folder)
+        .listRowBackground(rowBackground(meeting.folder))
         .contextMenu {
             Button("Show in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([
@@ -193,6 +222,19 @@ private struct Sidebar: View {
             Button("Delete Immediately…", role: .destructive) { model.confirmingDelete = meeting }
                 .disabled(!model.canDelete(meeting.folder))
         }
+    }
+
+    private func dot(for meeting: ArchivedMeeting) -> MeetingDot {
+        MeetingDot(
+            kind: model.selection == meeting.folder
+                ? .selected : meeting.hasOpenItems ? .open : .plain,
+            isArriving: model.arriving != nil && model.arriving == meeting.id)
+    }
+
+    private func rowBackground(_ id: String) -> some View {
+        RoundedRectangle(cornerRadius: 10)
+            .fill(Color(nsColor: .siftSelection).opacity(model.selection == id ? 1 : 0))
+            .padding(.horizontal, 10)
     }
 
     private var days: [(title: String, meetings: [ArchivedMeeting])] {
@@ -222,6 +264,7 @@ private struct Sidebar: View {
 private struct MeetingDetail: View {
     @Bindable var model: LibraryModel
     @State private var instruction = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isAsking: Bool
 
     private var isRevising: Bool { model.selection.map(model.revising.contains) ?? false }
@@ -232,7 +275,8 @@ private struct MeetingDetail: View {
             case .notes:
                 MarkdownEditor(
                     text: model.notes, isEditable: !isRevising, header: header,
-                    accessory: AnyView(TagBar(model: model).tint(.sift))
+                    accessory: AnyView(TagBar(model: model).tint(.sift)),
+                    isArriving: model.arriving != nil && model.arriving == model.meeting?.id
                 ) {
                     [folder = model.selection] in
                     if let folder { model.edit($0, in: folder) }
@@ -249,9 +293,13 @@ private struct MeetingDetail: View {
                     .id(model.selection)
             case .transcript:
                 TranscriptView(
-                    transcript: model.transcript, title: title, subtitle: subtitle,
+                    transcript: model.transcript, lines: model.transcriptLines, title: title,
+                    subtitle: subtitle,
                     people: PeopleButton(model: model))
             }
+        }
+        .onChange(of: model.awaitsArrival, initial: true) {
+            if model.awaitsArrival { model.beginArrival(animated: !reduceMotion) }
         }
         .onAppear(perform: model.loadTemplates)
         .navigationTitle(title)
@@ -345,36 +393,19 @@ private struct MeetingDetail: View {
 }
 
 private struct TranscriptView: View {
-    private struct Line {
-        let speaker: String
-        let time: String
-        let text: String
-    }
-
+    let transcript: String?
+    let lines: [TranscriptLine]
     let title: String
     let subtitle: String
     let people: PeopleButton
-    private let lines: [Line]
-    private let plain: String?
 
-    init(transcript: String?, title: String, subtitle: String, people: PeopleButton) {
-        self.people = people
-        self.title = title
-        self.subtitle = subtitle
-        let pattern = /^\*\*(.+?)\*\* (\S+)(?: \(may be echo\))?\n([\s\S]+)$/
-        lines = (transcript ?? "").split(separator: "\n\n").compactMap {
-            (try? pattern.wholeMatch(in: $0)).map {
-                Line(speaker: String($0.1), time: String($0.2), text: String($0.3).trimmingCharacters(in: .newlines))
-            }
-        }
-        plain = lines.isEmpty ? transcript : nil
-    }
+    private var plain: String? { lines.isEmpty ? transcript : nil }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(.system(size: 28, weight: .bold))
+                    Text(title).font(Font(BrandFont.title(size: 30)))
                     Text(subtitle).foregroundStyle(.secondary)
                     people.padding(.top, 4)
                 }

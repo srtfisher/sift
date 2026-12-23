@@ -6,9 +6,12 @@ use crate::people::Person;
 use crate::tags;
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use serde::Deserialize;
+use std::collections::{BTreeMap, HashMap};
+use std::fs::DirEntry;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 pub const NOTES: &str = "Notes.md";
 pub const TRANSCRIPT: &str = "Transcript.md";
@@ -29,7 +32,17 @@ pub struct ArchivedMeeting {
     pub location: Option<String>,
     pub event_link: Option<String>,
     pub tags: Vec<String>,
+    /// Whether the owner has action items left to check off.
+    pub has_open_items: bool,
     pub snippet: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Listing {
+    /// Newest first.
+    pub meetings: Vec<ArchivedMeeting>,
+    /// Every tag in use, most used first, whatever was searched for.
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -74,14 +87,27 @@ pub struct NewMeeting<'a> {
     pub jottings: &'a str,
 }
 
+/// Changes whenever a file does, even when the new contents are just as long.
+#[derive(Clone, Copy, PartialEq)]
+struct Stamp {
+    inode: u64,
+    size: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+type Known = HashMap<String, (Stamp, ArchivedMeeting)>;
+
 #[derive(Clone)]
 pub struct Archive {
     root: PathBuf,
+    /// What the last listing read, so the next one only reads notes that changed.
+    known: Arc<Mutex<Arc<Known>>>,
 }
 
 impl Archive {
     pub fn new(root: &Path) -> Self {
-        Self { root: root.to_owned() }
+        Self { root: root.to_owned(), known: Arc::default() }
     }
 
     pub fn root(&self) -> &Path {
@@ -117,7 +143,12 @@ impl Archive {
     }
 
     pub fn id(&self, folder: &str) -> Option<String> {
-        self.entry(folder, &[])?.id
+        self.meeting(folder)?.id
+    }
+
+    pub fn meeting(&self, folder: &str) -> Option<ArchivedMeeting> {
+        let dir = self.resolve(folder).ok()?;
+        summarize(folder, &dir, read_lossy(&dir.join(NOTES)).as_deref())
     }
 
     pub fn list(&self) -> Result<Vec<ArchivedMeeting>> {
@@ -126,9 +157,14 @@ impl Archive {
 
     /// Newest first. Matches meetings that contain every word of the query, and have every `#tag`.
     pub fn search(&self, query: &str) -> Result<Vec<ArchivedMeeting>> {
-        let entries = match std::fs::read_dir(&self.root) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            entries => entries.at("read", &self.root)?,
+        Ok(self.browse(query)?.meetings)
+    }
+
+    /// What `search` finds, along with every tag, from reading the folder once.
+    pub fn browse(&self, query: &str) -> Result<Listing> {
+        let entries: Vec<DirEntry> = match std::fs::read_dir(&self.root) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            entries => entries.at("read", &self.root)?.flatten().collect(),
         };
         let (wanted, terms): (Vec<String>, Vec<String>) = query
             .split_whitespace()
@@ -136,61 +172,75 @@ impl Archive {
             .filter(|word| word != "#")
             .partition(|word| word.starts_with('#'));
         let wanted = tags::normalize_all(wanted.iter().map(String::as_str));
-        let mut found: Vec<ArchivedMeeting> = entries
-            .flatten()
-            .filter_map(|entry| self.entry(entry.file_name().to_str()?, &terms))
-            .filter(|meeting| wanted.iter().all(|tag| meeting.tags.contains(tag)))
+
+        let known = self.known.lock().unwrap().clone();
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let chunk = entries.len().div_ceil(threads).max(16);
+        let looked: Vec<Looked> = std::thread::scope(|scope| {
+            let workers: Vec<_> = entries
+                .chunks(chunk)
+                .map(|entries| {
+                    let look = |entry| self.look(entry, &known, &wanted, &terms);
+                    scope.spawn(move || entries.iter().filter_map(look).collect::<Vec<_>>())
+                })
+                .collect();
+            workers.into_iter().flat_map(|worker| worker.join().unwrap()).collect()
+        });
+
+        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+        for tag in looked.iter().flat_map(|l| &l.meeting.tags) {
+            *counts.entry(tag).or_default() += 1;
+        }
+        let mut tags: Vec<(&str, usize)> = counts.into_iter().collect();
+        tags.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        let tags = tags.into_iter().map(|(tag, _)| tag.to_owned()).collect();
+
+        let mut meetings: Vec<ArchivedMeeting> =
+            looked.iter().filter_map(|l| l.found.clone()).collect();
+        meetings
+            .sort_by(|a, b| b.started_at.cmp(&a.started_at).then_with(|| b.folder.cmp(&a.folder)));
+        let known = looked
+            .into_iter()
+            .filter_map(|l| Some((l.meeting.folder.clone(), (l.stamp?, l.meeting))))
             .collect();
-        found.sort_by(|a, b| b.started_at.cmp(&a.started_at).then_with(|| b.folder.cmp(&a.folder)));
-        Ok(found)
+        *self.known.lock().unwrap() = Arc::new(known);
+        Ok(Listing { meetings, tags })
     }
 
-    fn entry(&self, folder: &str, terms: &[String]) -> Option<ArchivedMeeting> {
-        let dir = self.resolve(folder).ok()?;
-        let notes = read_lossy(&dir.join(NOTES));
-        let transcript = if notes.is_none() || !terms.is_empty() {
-            read_lossy(&dir.join(TRANSCRIPT))
+    fn look(
+        &self,
+        entry: &DirEntry,
+        known: &Known,
+        wanted: &[String],
+        terms: &[String],
+    ) -> Option<Looked> {
+        let name = entry.file_name();
+        let folder = single_component(name.to_str()?).ok()?;
+        let kind = entry.file_type().ok()?;
+        let dir = if kind.is_symlink() {
+            self.resolve(folder).ok()?
+        } else if kind.is_dir() {
+            entry.path()
         } else {
+            return None;
+        };
+        // Taken before reading, so a change made meanwhile is noticed next time.
+        let stamp = stamp(&dir.join(NOTES));
+        let known = known.get(folder).filter(|(old, _)| Some(*old) == stamp);
+        let notes =
+            (known.is_none() || !terms.is_empty()).then(|| read_lossy(&dir.join(NOTES))).flatten();
+        let meeting = match known {
+            Some((_, meeting)) => meeting.clone(),
+            None => summarize(folder, &dir, notes.as_deref())?,
+        };
+        let found = if !wanted.iter().all(|tag| meeting.tags.contains(tag)) {
             None
+        } else if terms.is_empty() {
+            Some(meeting.clone())
+        } else {
+            matching(&meeting, &dir, notes.as_deref(), terms)
         };
-        let (front, body) = split(notes.as_deref().or(transcript.as_deref())?);
-        let header: Header = serde_yaml_ng::from_str(yaml(front)).unwrap_or_default();
-        let mut meeting = ArchivedMeeting {
-            folder: folder.to_owned(),
-            id: header.id.and_then(text),
-            title: header
-                .title
-                .and_then(text)
-                .or_else(|| heading(body))
-                .unwrap_or_else(|| folder.to_owned()),
-            started_at: header.date.and_then(text).and_then(|d| parse_date(&d)),
-            app: header.app.and_then(text),
-            people: Vec::new(),
-            attendees: header.attendees.map(texts).unwrap_or_default(),
-            location: header.location.and_then(text),
-            event_link: header.event.and_then(text).filter(|link| link.starts_with("https://")),
-            tags: tags::normalize_all(
-                header.tags.map(texts).unwrap_or_default().iter().map(String::as_str),
-            ),
-            snippet: None,
-        };
-        meeting.people = meeting.attendees.iter().filter_map(|a| Person::parse(a)).collect();
-        if !terms.is_empty() {
-            let transcript = split(transcript.as_deref().unwrap_or_default()).1;
-            let jottings = read_lossy(&dir.join(JOTTINGS)).unwrap_or_default();
-            let jottings = split(&jottings).1;
-            let people = [meeting.attendees.join(" "), meeting.tags.join(" ")].join("\n");
-            let all = [meeting.title.as_str(), &people, body, jottings, transcript]
-                .join("\n")
-                .to_lowercase();
-            if !terms.iter().all(|term| all.contains(term)) {
-                return None;
-            }
-            meeting.snippet = snippet(body, terms)
-                .or_else(|| snippet(jottings, terms))
-                .or_else(|| snippet(transcript, terms));
-        }
-        Some(meeting)
+        Some(Looked { stamp, meeting, found })
     }
 
     pub fn read(&self, folder: &str) -> Result<MeetingText> {
@@ -242,13 +292,7 @@ impl Archive {
 
     /// Every tag in use, most used first.
     pub fn tags(&self) -> Result<Vec<String>> {
-        let mut counts: std::collections::BTreeMap<String, usize> = Default::default();
-        for tag in self.list()?.into_iter().flat_map(|meeting| meeting.tags) {
-            *counts.entry(tag).or_default() += 1;
-        }
-        let mut tags: Vec<(String, usize)> = counts.into_iter().collect();
-        tags.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
-        Ok(tags.into_iter().map(|(tag, _)| tag).collect())
+        Ok(self.browse("")?.tags)
     }
 
     pub fn resolve(&self, folder: &str) -> Result<PathBuf> {
@@ -258,6 +302,90 @@ impl Archive {
         let root = self.root.canonicalize().map_err(|_| gone())?;
         if real.parent() == Some(&root) && real.is_dir() { Ok(path) } else { Err(gone()) }
     }
+}
+
+struct Looked {
+    stamp: Option<Stamp>,
+    meeting: ArchivedMeeting,
+    /// The meeting with its snippet, if it matches the search.
+    found: Option<ArchivedMeeting>,
+}
+
+fn stamp(path: &Path) -> Option<Stamp> {
+    let file = std::fs::metadata(path).ok()?;
+    Some(Stamp {
+        inode: file.ino(),
+        size: file.size(),
+        modified: (file.mtime(), file.mtime_nsec()),
+        changed: (file.ctime(), file.ctime_nsec()),
+    })
+}
+
+/// Reads a meeting's details from its notes, or from its transcript if it has no notes.
+fn summarize(folder: &str, dir: &Path, notes: Option<&str>) -> Option<ArchivedMeeting> {
+    let transcript = if notes.is_none() { read_lossy(&dir.join(TRANSCRIPT)) } else { None };
+    let (front, body) = split(notes.or(transcript.as_deref())?);
+    let header: Header = serde_yaml_ng::from_str(yaml(front)).unwrap_or_default();
+    let attendees = header.attendees.map(texts).unwrap_or_default();
+    Some(ArchivedMeeting {
+        folder: folder.to_owned(),
+        id: header.id.and_then(text),
+        title: header
+            .title
+            .and_then(text)
+            .or_else(|| heading(body))
+            .unwrap_or_else(|| folder.to_owned()),
+        started_at: header.date.and_then(text).and_then(|d| parse_date(&d)),
+        app: header.app.and_then(text),
+        people: attendees.iter().filter_map(|a| Person::parse(a)).collect(),
+        attendees,
+        location: header.location.and_then(text),
+        event_link: header.event.and_then(text).filter(|link| link.starts_with("https://")),
+        tags: tags::normalize_all(
+            header.tags.map(texts).unwrap_or_default().iter().map(String::as_str),
+        ),
+        has_open_items: notes.is_some() && has_open_items(body),
+        snippet: None,
+    })
+}
+
+fn matching(
+    meeting: &ArchivedMeeting,
+    dir: &Path,
+    notes: Option<&str>,
+    terms: &[String],
+) -> Option<ArchivedMeeting> {
+    let transcript = read_lossy(&dir.join(TRANSCRIPT)).unwrap_or_default();
+    let jottings = read_lossy(&dir.join(JOTTINGS)).unwrap_or_default();
+    let (transcript, jottings) = (split(&transcript).1, split(&jottings).1);
+    let body = notes.map_or(transcript, |notes| split(notes).1);
+    let people = [meeting.attendees.join(" "), meeting.tags.join(" ")].join("\n");
+    let all =
+        [meeting.title.as_str(), &people, body, jottings, transcript].join("\n").to_lowercase();
+    if !terms.iter().all(|term| all.contains(term)) {
+        return None;
+    }
+    let snippet = snippet(body, terms)
+        .or_else(|| snippet(jottings, terms))
+        .or_else(|| snippet(transcript, terms));
+    Some(ArchivedMeeting { snippet, ..meeting.clone() })
+}
+
+fn has_open_items(notes: &str) -> bool {
+    let mut is_owners = false;
+    let mut in_code = false;
+    for line in notes.lines().map(str::trim) {
+        if line.starts_with("```") {
+            in_code = !in_code;
+        } else if in_code {
+            continue;
+        } else if line.starts_with('#') {
+            is_owners = line.trim_matches(['#', ' ']).eq_ignore_ascii_case("your action items");
+        } else if is_owners && (line.starts_with("- [ ] ") || line.starts_with("* [ ] ")) {
+            return true;
+        }
+    }
+    false
 }
 
 pub fn revision(text: &str) -> String {
@@ -426,6 +554,22 @@ mod tests {
     fn put(archive: &Archive, folder: &str, contents: &[u8]) {
         std::fs::create_dir_all(archive.root.join(folder)).unwrap();
         std::fs::write(archive.root.join(folder).join(NOTES), contents).unwrap();
+    }
+
+    #[test]
+    fn open_items_are_only_the_owners() {
+        let (_dir, archive) = archive();
+        let is_open = |id: &str, notes: &str| {
+            add(&archive, id, id, 1, notes);
+            archive.list().unwrap().into_iter().find(|m| m.id.as_deref() == Some(id)).unwrap()
+        };
+        let yours = "Summary.\n\n## Your action items\n\n- [x] Done\n- [ ] Send it\n";
+        assert!(is_open("yours", yours).has_open_items);
+        let done = "## Your action items\n\n- [x] Done\n\n## Everyone else\n\n- [ ] **Al:** Ship\n";
+        assert!(!is_open("done", done).has_open_items);
+        assert!(!is_open("renamed", "## To do\n\n- [ ] Send it\n").has_open_items);
+        let code = "## Your action items\n\n```\n- [ ] sample\n```\n";
+        assert!(!is_open("code", code).has_open_items);
     }
 
     #[test]
@@ -627,6 +771,41 @@ mod tests {
             assert!(archive.read(folder).is_err(), "{folder}");
         }
         assert_eq!(archive.list().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_listing_notices_every_kind_of_change() {
+        let (_dir, archive) = archive();
+        let titles = || -> Vec<String> {
+            let mut titles: Vec<String> =
+                archive.list().unwrap().into_iter().map(|m| m.title).collect();
+            titles.sort();
+            titles
+        };
+        put(&archive, "A", b"# One");
+        put(&archive, "B", b"# Two");
+        assert_eq!(titles(), ["One", "Two"]);
+        // The same length, written in place and then by replacing the file.
+        put(&archive, "A", b"# Six");
+        assert_eq!(titles(), ["Six", "Two"]);
+        write_atomically(&archive.root.join("A").join(NOTES), "# Ten").unwrap();
+        assert_eq!(titles(), ["Ten", "Two"]);
+        std::fs::rename(archive.root.join("B"), archive.root.join("C")).unwrap();
+        assert!(archive.list().unwrap().iter().any(|m| m.folder == "C" && m.title == "Two"));
+        std::fs::remove_dir_all(archive.root.join("C")).unwrap();
+        assert_eq!(titles(), ["Ten"]);
+    }
+
+    #[test]
+    fn browsing_gives_every_tag_whatever_the_search() {
+        let (_dir, archive) = archive();
+        put(&archive, "A", b"---\ntags: [launch, budget]\n---\nzebra");
+        put(&archive, "B", b"---\ntags: [launch]\n---\ngiraffe");
+        for query in ["", "zebra", "#budget", "nothing"] {
+            assert_eq!(archive.browse(query).unwrap().tags, ["launch", "budget"], "{query}");
+        }
+        assert_eq!(archive.browse("zebra").unwrap().meetings.len(), 1);
+        assert_eq!(archive.browse("").unwrap().meetings[0].snippet, None);
     }
 
     #[test]

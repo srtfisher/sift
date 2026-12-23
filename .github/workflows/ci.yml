@@ -14,6 +14,7 @@ concurrency:
 
 env:
   CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   changes:
@@ -38,8 +39,8 @@ jobs:
           affects() {
             if grep -qvE "$1" <<< "$files"; then echo true; else echo false; fi
           }
-          echo "core=$(affects '^(app/|docs/|raycast/|[^/]+\.md$|$)')" >> "$GITHUB_OUTPUT"
-          echo "app=$(affects '^(docs/|[^/]+\.md$|$)')" >> "$GITHUB_OUTPUT"
+          echo "core=$(affects '^(app/|docs/|raycast/|site/|[^/]+\.md$|$)')" >> "$GITHUB_OUTPUT"
+          echo "app=$(affects '^(docs/|mcp/|raycast/|site/|[^/]+\.md$|$)')" >> "$GITHUB_OUTPUT"
 
   core:
     needs: changes
@@ -51,16 +52,26 @@ jobs:
       - run: rustup update stable && rustup default stable && rustup component add clippy rustfmt
       - id: toolchain
         run: echo "rust=$(rustc -V | tr ' ' '-')" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
-          key: cargo-${{ runner.os }}-${{ steps.toolchain.outputs.rust }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+          key: cargo-debug-${{ runner.os }}-${{ steps.toolchain.outputs.rust }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: cargo-debug-${{ runner.os }}-${{ steps.toolchain.outputs.rust }}-
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      - if: github.ref == 'refs/heads/main' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
 
   app:
     needs: changes
@@ -74,20 +85,37 @@ jobs:
         run: |
           echo "rust=$(rustc -V | tr ' ' '-')" >> "$GITHUB_OUTPUT"
           echo "swift=$(xcodebuild -version | tr -d ' ' | paste -sd- -)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
-          key: cargo-${{ runner.os }}-${{ steps.toolchain.outputs.rust }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          key: cargo-debug-${{ runner.os }}-${{ steps.toolchain.outputs.rust }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: cargo-debug-${{ runner.os }}-${{ steps.toolchain.outputs.rust }}-
+      - id: swift-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: app/.build
-          key: swiftpm-${{ steps.toolchain.outputs.swift }}-${{ hashFiles('app/Package.swift', 'app/Package.resolved') }}
-      # This also builds the Rust core, which swift test links against.
-      - run: SIFT_SIGNING_IDENTITY=- scripts/build-app.sh
+          key: swiftpm-debug-${{ steps.toolchain.outputs.swift }}-${{ hashFiles('app/Package.swift', 'app/Package.resolved') }}
+          restore-keys: swiftpm-debug-${{ steps.toolchain.outputs.swift }}-
+      # The Release workflow builds the optimized app, which takes minutes and runs no tests.
+      - run: scripts/build-core.sh
       - run: swift test --package-path app --disable-keychain
+      - if: github.ref == 'refs/heads/main' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.swift-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/.build
+          key: ${{ steps.swift-cache.outputs.cache-primary-key }}
 
   tests:
     needs: [changes, core, app]

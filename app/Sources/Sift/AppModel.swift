@@ -46,9 +46,10 @@ final class AppModel {
 
     init(engine: Engine) {
         self.engine = engine
-        library = LibraryModel(engine: engine)
+        library = LibraryModel(engine: engine, dataFolder: AppDelegate.dataFolder)
         let preferences = engine.preferences()
         self.preferences = preferences
+        appearance = Appearance(stored: UserDefaults.standard.string(forKey: "appearance"))
         setup = SetupModel(services: .live(engine), provider: preferences.provider)
         library.provider = preferences.provider
         library.retry = { [weak self] in self?.tryAgain() }
@@ -58,6 +59,7 @@ final class AppModel {
     }
 
     func launch() {
+        NSApp.appearance = appearance.nsAppearance
         // App Nap would delay noticing a call by up to a minute.
         noNap = ProcessInfo.processInfo.beginActivity(
             options: .userInitiatedAllowingIdleSystemSleep, reason: "Noticing calls")
@@ -75,7 +77,7 @@ final class AppModel {
         library.refresh()
         watching = Task { [weak self] in
             repeat {
-                self?.watchForCalls()
+                await self?.watchForCalls()
             } while (try? await Task.sleep(for: .seconds(2), tolerance: .seconds(0.5))) != nil
         }
         if isSetUp { processWaiting() } else { showSetup() }
@@ -100,12 +102,12 @@ final class AppModel {
 
     var currentCall: String? { calls.last }
 
-    private func watchForCalls() {
+    private func watchForCalls() async {
         if Date.now.timeIntervalSince(lastCleanup) > 86_400 {
             lastCleanup = .now
             try? engine.deleteOldAudio()
         }
-        let processes = ProcessMonitor.snapshot()
+        let processes = await ProcessMonitor.snapshot()
         if let active {
             let elapsed = Date.now.timeIntervalSince(active.recording.date)
             minutesRecorded = Int(elapsed / 60)
@@ -297,7 +299,8 @@ final class AppModel {
             let pipeline = NotesPipeline(engine: engine)
             while let next = refreshWaiting().first(where: { !failed.contains($0.id) }) {
                 do {
-                    let transcribed = try await pipeline.transcribe(next)
+                    let transcribed = try await pipeline.transcribe(
+                        next, findingEvent: library.isOnline)
                     guard library.isOnline || transcribed.stage != .transcribed else {
                         failed.insert(next.id)
                         if reported.insert(next.id).inserted {
@@ -426,6 +429,13 @@ final class AppModel {
         window.minSize = NSSize(width: 480, height: 360)
     }
 
+    func showAbout() {
+        expectActivation()
+        NSApp.activate()
+        NSApp.orderFrontStandardAboutPanel(
+            options: About.options(info: Bundle.main.infoDictionary ?? [:]))
+    }
+
     /// Opens the window someone looking for Sift most likely wants.
     func openMainWindow() {
         if isSetUp { openLibrary() } else { showSetup() }
@@ -454,6 +464,16 @@ final class AppModel {
             NotificationCenter.default.addObserver(
                 forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main
             ) { [weak self] _ in MainActor.assumeIsolated { self?.cameToFront(id) } }
+            if id == "library" {
+                NotificationCenter.default.addObserver(
+                    forName: NSWindow.didChangeOcclusionStateNotification, object: window,
+                    queue: .main
+                ) { [weak self, weak window] _ in
+                    MainActor.assumeIsolated {
+                        self?.library.isInView = window?.occlusionState.contains(.visible) ?? false
+                    }
+                }
+            }
             windows[id] = window
             return window
         }()
@@ -524,6 +544,13 @@ final class AppModel {
                 preferences = oldValue
                 settingsProblem = error.localizedDescription
             }
+        }
+    }
+
+    var appearance: Appearance {
+        didSet {
+            UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
+            NSApp.appearance = appearance.nsAppearance
         }
     }
 

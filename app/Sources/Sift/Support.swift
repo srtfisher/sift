@@ -73,6 +73,55 @@ nonisolated final class FolderWatcher: @unchecked Sendable {
     }
 }
 
+/// How Sift's windows look, whatever the menu bar is doing.
+nonisolated enum Appearance: String, CaseIterable {
+    case system, light, dark
+
+    init(stored: String?) {
+        self = stored.flatMap(Appearance.init) ?? .system
+    }
+
+    var label: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
+extension NSColor {
+    nonisolated convenience init(hex: Int) {
+        self.init(
+            srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+
+    nonisolated static func dynamic(light: Int, dark: Int) -> NSColor {
+        NSColor(name: nil) { appearance in
+            NSColor(
+                hex: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
+        }
+    }
+
+    nonisolated static let siftButter = NSColor(hex: 0xFFD35C)
+    /// Butter alone is too faint on white.
+    nonisolated static let siftButterEdge = dynamic(light: 0xD69A12, dark: 0xFFD35C)
+    nonisolated static let siftNavy = NSColor(hex: 0x14213A)
+    nonisolated static let siftTomato = dynamic(light: 0xC93321, dark: 0xF0533F)
+    nonisolated static let siftSidebar = dynamic(light: 0xDFEBF0, dark: 0x1B2436)
+    nonisolated static let siftSelection = dynamic(light: 0xFFFFFF, dark: 0x34425F)
+    nonisolated static let siftDot = dynamic(light: 0x14213A, dark: 0xCFE4EC)
+}
+
 extension Color {
     /// Dark enough for white text in light and dark mode.
     static let siftFill = Color(.sRGB, red: 0.79, green: 0.2, blue: 0.13)

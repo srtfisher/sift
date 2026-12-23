@@ -5,6 +5,13 @@ import Testing
 @testable import Sift
 
 struct SettingsTests {
+    @Test func appearanceFollowsTheSystemUnlessChosen() {
+        #expect(Appearance(stored: nil) == .system && Appearance(stored: "sepia") == .system)
+        #expect(Appearance.system.nsAppearance == nil)
+        #expect(Appearance(stored: "light").nsAppearance?.name == .aqua)
+        #expect(Appearance(stored: "dark").nsAppearance?.name == .darkAqua)
+    }
+
     @Test func aValueSetByHandStaysAChoice() {
         #expect(NotesModel.choices(for: .claude, including: "opus") == ["opus", "sonnet", "haiku"])
         #expect(

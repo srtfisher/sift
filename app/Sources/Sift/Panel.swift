@@ -269,13 +269,16 @@ struct PanelView: View {
 
     private func card(_ content: PanelContent) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            content.image
-                .font(.title3.weight(.medium))
-                .foregroundStyle(.sift)
-                .symbolEffect(
-                    .variableColor.iterative, isActive: content == .recording && !reduceMotion)
-                .frame(width: 26, height: 26)
-                .accessibilityHidden(true)
+            VStack(spacing: 8) {
+                content.image
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(.sift)
+                    .symbolEffect(
+                        .variableColor.iterative, isActive: content == .recording && !reduceMotion)
+                    .frame(width: 26, height: 26)
+                    .accessibilityHidden(true)
+                if case .ready = content, !reduceMotion { SettlingDots() }
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(content.title).font(.headline).lineLimit(2)
                 Text(content.detail)

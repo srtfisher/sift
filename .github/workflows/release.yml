@@ -12,8 +12,6 @@ on:
       - .github/workflows/release.yml
       - scripts/build-*.sh
       - scripts/sign-app.sh
-      - app/Resources/**
-      - raycast/**
 
 permissions:
   contents: read
@@ -54,6 +52,8 @@ jobs:
   # Apart from the build, so that no dependency's code runs where the signing key is.
   sign:
     needs: build
+    # Pull requests have no certificate, and macOS machines are scarce.
+    if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
@@ -72,7 +72,6 @@ jobs:
 
       - name: Load the signing certificate
         id: certificate
-        if: github.event_name != 'pull_request'
         env:
           CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
           PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
@@ -122,6 +121,10 @@ jobs:
           credentials=(--key "$key" --key-id "$KEY_ID" --issuer "$ISSUER_ID")
           xcrun notarytool submit dist/Sift.dmg "${credentials[@]}" --wait --timeout 30m \
             --output-format json | tee result.json
+          if [ ! -s result.json ]; then
+            echo "::error::Apple did not finish checking this build in time. Rerun the failed job later."
+            exit 1
+          fi
           # notarytool can exit 0 even when Apple rejects the build.
           if [ "$(jq -r .status result.json)" != Accepted ]; then
             xcrun notarytool log "$(jq -r .id result.json)" "${credentials[@]}"
