@@ -37,13 +37,18 @@ pub fn set(front: &str, tags: &[String]) -> String {
     }
     let mut out = String::new();
     let mut in_old_entry = false;
+    let mut in_open_list = false;
     let mut placed = tags.is_empty();
     for (i, line) in front.split_inclusive('\n').enumerate() {
         let continues = line.starts_with([' ', '\t', '-']) && !line.starts_with("---");
-        if in_old_entry && continues {
+        if in_open_list || (in_old_entry && continues) {
+            in_open_list = in_open_list && !line.contains(']');
             continue;
         }
-        in_old_entry = line.starts_with("tags:");
+        let old_entry = line.strip_prefix("tags:");
+        in_old_entry = old_entry.is_some();
+        in_open_list =
+            old_entry.is_some_and(|old| old.trim_start().starts_with('[') && !old.contains(']'));
         if in_old_entry || (i > 0 && line.trim_end() == "---") {
             if !placed {
                 out.push_str(&entry);
@@ -104,6 +109,13 @@ mod tests {
             );
             assert_eq!(set(&front, &[]), "---\nid: 1\napp: Zoom\n---\n\n");
         }
+    }
+
+    #[test]
+    fn replaces_a_list_that_closes_on_its_own_line() {
+        let front = "---\nid: 1\ntags: [\n  x,\n  y\n]\napp: Zoom\n---\n\n";
+        assert_eq!(set(front, &tags(&["a"])), "---\nid: 1\ntags: [a]\napp: Zoom\n---\n\n");
+        assert_eq!(set(front, &[]), "---\nid: 1\napp: Zoom\n---\n\n");
     }
 
     #[test]
