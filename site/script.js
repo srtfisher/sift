@@ -33,7 +33,7 @@
   let width = 0;
   let height = 0;
   let playing = 0;
-  let near = true;
+  let near = false;
 
   const paint = (now) => {
     const seconds = now / 1000;
@@ -88,13 +88,14 @@
     canvas.height = height * sharp;
     ctx.setTransform(sharp, 0, 0, sharp, 0, 0);
     cancelAnimationFrame(playing);
-    paint(performance.now());
+    playing = 0;
+    if (near) paint(performance.now());
   };
   size();
   new IntersectionObserver(([entry]) => {
     near = entry.isIntersecting;
     if (near && !playing) paint(performance.now());
-  }, { rootMargin: '100% 0px' }).observe(band);
+  }, { rootMargin: '25% 0px' }).observe(band);
   addEventListener('resize', size);
   still.addEventListener('change', size);
 
@@ -121,7 +122,8 @@
     jot.packed.forEach((move) => { move.y += lift; });
   });
 
-  const unfold = () => jots.forEach(({ line, typed, rest, packed }) => {
+  let reading = false;
+  const unfold = () => reading && jots.forEach(({ line, typed, rest, packed }) => {
     const open = still.matches ? 1 : clamp((innerHeight * 0.82 - line.getBoundingClientRect().top) / (innerHeight * 0.42));
     const spread = part(open, 0.1, 0.65);
     typed.forEach((word, i) => {
@@ -133,8 +135,11 @@
   });
 
   const repack = () => { pack(); unfold(); };
-  repack();
-  document.fonts.ready.then(repack);
+  new IntersectionObserver(([entry]) => {
+    reading = entry.isIntersecting;
+    if (reading) repack();
+  }, { rootMargin: '50% 0px' }).observe($('.jots'));
+  document.fonts.ready.then(() => reading && repack());
   addEventListener('scroll', unfold, { passive: true });
   addEventListener('resize', repack);
   still.addEventListener('change', unfold);
