@@ -53,7 +53,7 @@ struct TagBar: View {
                     .onExitCommand(perform: close)
                     .onChange(of: text) { if text.hasSuffix(",") { add(String(text.dropLast())) } }
                     .onChange(of: isFocused) { if !isFocused { finish() } }
-                    .onAppear { isFocused = true }
+                    .task { isFocused = true }
             }
             .lineLimit(1)
             .font(.caption)
