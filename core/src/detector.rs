@@ -78,6 +78,10 @@ impl App {
     }
 }
 
+pub fn browsers() -> Vec<String> {
+    APPS.iter().filter(|app| app.browser).map(|app| app.bundle_id.to_owned()).collect()
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct AudioProcess {
     pub bundle_id: String,

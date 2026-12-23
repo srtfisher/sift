@@ -2,9 +2,9 @@
 
 use crate::archive::{Archive, ArchivedMeeting, MeetingText, NewMeeting, Saved};
 use crate::calendar;
-use crate::claude::Claude;
-use crate::config::Config;
-use crate::detector::{AudioProcess, BrowserTabs, Detector, DetectorEvent};
+use crate::claude::{Claude, ClaudeStatus};
+use crate::config::{self, Config};
+use crate::detector::{self, AudioProcess, BrowserTabs, Detector, DetectorEvent};
 use crate::error::{PathContext, Result, SiftError};
 use crate::library::{Library, Meeting, Stage};
 use crate::notes;
@@ -20,8 +20,8 @@ const CLAUDE_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(uniffi::Object)]
 pub struct Engine {
-    config: Config,
-    owner: String,
+    config: RwLock<Config>,
+    account_name: String,
     clock: Instant,
     detector: Mutex<Detector>,
     processing: Mutex<()>,
@@ -30,6 +30,20 @@ pub struct Engine {
     archive: RwLock<Archive>,
     versions: Versions,
     claude: Claude,
+    /// Kept apart so that canceling a sign-in does not stop notes being written.
+    claude_setup: Claude,
+}
+
+/// What the owner can change in Settings. Kept in config.toml.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Preferences {
+    /// Empty to use the name of the Mac account.
+    pub owner_name: String,
+    pub notes_model: String,
+    pub use_calendar: bool,
+    pub audio_retention_days: u32,
+    /// Empty to look in the usual places.
+    pub claude_path: String,
 }
 
 /// A recording and how far it has come on its way to being notes.
@@ -54,7 +68,7 @@ impl Engine {
         let config_path = data_dir.join("config.toml");
         let config = Config::load(&config_path)?;
         Ok(Arc::new(Self {
-            owner: config.owner_name.clone().unwrap_or(owner_name),
+            account_name: owner_name,
             clock: Instant::now(),
             detector: Mutex::default(),
             processing: Mutex::default(),
@@ -62,7 +76,8 @@ impl Engine {
             archive: RwLock::new(Archive::new(&config.notes_dir)),
             versions: Versions::new(data_dir),
             claude: Claude::new(config.claude_path.clone(), data_dir, CLAUDE_TIMEOUT),
-            config,
+            claude_setup: Claude::new(config.claude_path.clone(), data_dir, CLAUDE_TIMEOUT),
+            config: RwLock::new(config),
             config_path,
         }))
     }
@@ -81,7 +96,11 @@ impl Engine {
         let new = Path::new(&path);
         let mut archive = self.archive.write().unwrap();
         relocate::check(archive.root(), new)?;
-        let save = || relocate::save_setting(&self.config_path, new);
+        let save = || {
+            let mut config = self.config.write().unwrap();
+            *config = relocate::save_setting(&self.config_path, new)?;
+            Ok(())
+        };
         if move_meetings {
             relocate::move_meetings(archive.root(), new, save)?;
         } else {
@@ -89,6 +108,54 @@ impl Engine {
         }
         *archive = Archive::new(new);
         Ok(())
+    }
+
+    pub fn preferences(&self) -> Preferences {
+        let config = self.config();
+        Preferences {
+            owner_name: config.owner_name.unwrap_or_default(),
+            notes_model: config.notes_model,
+            use_calendar: config.use_calendar,
+            audio_retention_days: config.audio_retention_days,
+            claude_path: config
+                .claude_path
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Saves whatever differs from the current preferences, and uses it from now on.
+    pub fn change_preferences(&self, new: Preferences) -> Result<()> {
+        let old = self.preferences();
+        let mut changes: Vec<(&str, toml_edit::Value)> = Vec::new();
+        if new.owner_name != old.owner_name {
+            changes.push(("owner_name", new.owner_name.into()));
+        }
+        if new.notes_model != old.notes_model {
+            changes.push(("notes_model", new.notes_model.into()));
+        }
+        if new.use_calendar != old.use_calendar {
+            changes.push(("use_calendar", new.use_calendar.into()));
+        }
+        if new.audio_retention_days != old.audio_retention_days {
+            changes.push(("audio_retention_days", i64::from(new.audio_retention_days).into()));
+        }
+        if new.claude_path != old.claude_path {
+            changes.push(("claude_path", new.claude_path.into()));
+        }
+        if changes.is_empty() {
+            return Ok(());
+        }
+        let mut config = self.config.write().unwrap();
+        *config = config::edit(&self.config_path, changes)?;
+        self.claude.set_path(config.claude_path.clone());
+        self.claude_setup.set_path(config.claude_path.clone());
+        Ok(())
+    }
+
+    /// Bundle IDs of the browsers Sift can notice calls in.
+    pub fn supported_browsers(&self) -> Vec<String> {
+        detector::browsers()
     }
 
     pub fn browsers_to_check(&self, processes: Vec<AudioProcess>) -> Vec<String> {
@@ -110,7 +177,7 @@ impl Engine {
     }
 
     pub fn delete_old_audio(&self) -> Result<()> {
-        self.library.purge_audio(self.config.audio_retention_days, Timestamp::now())
+        self.library.purge_audio(self.config().audio_retention_days, Timestamp::now())
     }
 
     pub fn begin(&self, app: Option<String>) -> Result<Recording> {
@@ -142,7 +209,7 @@ impl Engine {
         turns: Vec<Turn>,
     ) -> Result<Recording> {
         let on_speakers = self.library.load(&id)?.on_speakers;
-        let utterances = transcript::build(&self.owner, &mic, &call, &turns, on_speakers);
+        let utterances = transcript::build(&self.owner(), &mic, &call, &turns, on_speakers);
         self.recording(self.library.save_transcript(
             &id,
             &transcript::render(&utterances),
@@ -167,8 +234,8 @@ impl Engine {
             let transcript = self.library.transcript(&id)?;
             let notes = notes::write(
                 &self.claude,
-                &self.config.notes_model,
-                &self.owner,
+                &self.config().notes_model,
+                &self.owner(),
                 &meeting,
                 &transcript,
             )?;
@@ -231,7 +298,7 @@ impl Engine {
     pub fn revise(&self, folder: String, instruction: String) -> Result<MeetingText> {
         revise::revise(
             &self.claude,
-            &self.config.notes_model,
+            &self.config().notes_model,
             &self.archive(),
             &self.versions,
             &folder,
@@ -249,14 +316,34 @@ impl Engine {
         self.archive().read(&folder)
     }
 
-    /// Fails with an explanation when the `claude` command is not installed.
-    pub fn check_claude(&self) -> Result<()> {
-        self.claude.locate().map(|_| ())
+    pub fn claude_status(&self) -> Result<ClaudeStatus> {
+        self.claude_setup.status()
     }
 
-    /// Stops any request to Claude that is still running.
+    /// The full path of the `claude` command.
+    pub fn claude_command(&self) -> Result<String> {
+        self.claude_setup.locate().map(|path| path.to_string_lossy().into_owned())
+    }
+
+    /// Runs Anthropic's installer. Only call when the owner has just asked for it.
+    pub fn install_claude(&self) -> Result<()> {
+        self.claude_setup.install()
+    }
+
+    /// Opens Anthropic's sign-in page in the browser, and returns once the owner is done there.
+    pub fn sign_in_to_claude(&self) -> Result<()> {
+        self.claude_setup.sign_in()
+    }
+
+    /// Stops an install or sign-in that is still running.
+    pub fn cancel_claude_setup(&self) {
+        self.claude_setup.cancel();
+    }
+
+    /// Stops everything Claude is still doing.
     pub fn cancel(&self) {
         self.claude.cancel();
+        self.claude_setup.cancel();
     }
 }
 
@@ -265,9 +352,19 @@ impl Engine {
         self.archive.read().unwrap().clone()
     }
 
+    fn config(&self) -> Config {
+        self.config.read().unwrap().clone()
+    }
+
+    fn owner(&self) -> String {
+        let name = self.config().owner_name.unwrap_or_default();
+        let name = name.trim();
+        if name.is_empty() { self.account_name.clone() } else { name.to_owned() }
+    }
+
     /// A title and attendees are welcome extras, so failing to find them is not an error.
     fn look_up_event(&self, meeting: &mut Meeting) -> Result<()> {
-        if !self.config.use_calendar || meeting.title.is_some() {
+        if !self.config().use_calendar || meeting.title.is_some() {
             return Ok(());
         }
         if let Ok(Some(event)) = calendar::find_event(&self.claude, meeting.started_at) {
@@ -449,7 +546,57 @@ mod tests {
 
         let data = dir.path().to_string_lossy().into_owned();
         let reopened = Engine::new(data, "Someone".into()).unwrap();
-        assert_eq!((reopened.notes_dir(), reopened.owner.as_str()), (path("Third"), "Sean"));
+        assert_eq!((reopened.notes_dir(), reopened.owner().as_str()), (path("Third"), "Sean"));
+    }
+
+    #[test]
+    fn changed_preferences_apply_at_once_and_after_reopening() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "touch looked_up; exit 1", "cat notes.json");
+        let path = dir.path().join("config.toml");
+        let before = std::fs::read_to_string(&path).unwrap();
+        engine.change_preferences(engine.preferences()).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+
+        let new = Preferences {
+            owner_name: "Priya".into(),
+            notes_model: "haiku".into(),
+            use_calendar: false,
+            audio_retention_days: 30,
+            ..engine.preferences()
+        };
+        engine.change_preferences(new.clone()).unwrap();
+        let done = engine.write_notes(transcribed(&engine)).unwrap();
+        let text = engine.read(done.folder.unwrap()).unwrap();
+        assert!(text.transcript.unwrap().contains("**Priya** 0:02"));
+        assert!(!dir.path().join("looked_up").exists());
+        let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+        assert!(args.contains("--model\nhaiku\n"));
+
+        let data = dir.path().to_string_lossy().into_owned();
+        assert_eq!(Engine::new(data, "Someone".into()).unwrap().preferences(), new);
+    }
+
+    #[test]
+    fn a_blank_name_falls_back_to_the_account() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "exit 1");
+        let new = Preferences { owner_name: " ".into(), ..engine.preferences() };
+        engine.change_preferences(new).unwrap();
+        assert_eq!(engine.owner(), "Someone");
+    }
+
+    #[test]
+    fn a_new_claude_path_is_used_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", r#"echo '{"loggedIn":true}'"#);
+        assert_eq!(engine.claude_status().unwrap(), ClaudeStatus::Ready);
+        let working = engine.preferences();
+        let wrong = Preferences { claude_path: "/nope/claude".into(), ..working.clone() };
+        engine.change_preferences(wrong).unwrap();
+        assert!(engine.claude_status().is_err());
+        engine.change_preferences(working).unwrap();
+        assert_eq!(engine.claude_status().unwrap(), ClaudeStatus::Ready);
     }
 
     #[test]

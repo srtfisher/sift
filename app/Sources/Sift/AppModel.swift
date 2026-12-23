@@ -18,7 +18,10 @@ final class AppModel {
     private(set) var isWriting = false
     private(set) var waiting: [Recording] = []
     private(set) var blockedBrowser: String?
+    private(set) var isSetUp = UserDefaults.standard.bool(forKey: "isSetUp")
+    private(set) var settingsProblem: String?
     let library: LibraryModel
+    let setup: SetupModel
 
     @ObservationIgnored private let engine: Engine
     @ObservationIgnored private let panel = PanelController()
@@ -31,10 +34,13 @@ final class AppModel {
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var hasCheckedCallAudio = false
     @ObservationIgnored private var noNap: NSObjectProtocol?
+    @ObservationIgnored private var expectsActivationUntil = Date.distantPast
 
     init(engine: Engine) {
         self.engine = engine
         library = LibraryModel(engine: engine)
+        setup = SetupModel(services: .live(engine))
+        preferences = engine.preferences()
         library.retry = { [weak self] in self?.processWaiting() }
     }
 
@@ -53,11 +59,7 @@ final class AppModel {
                 self?.watchForCalls()
             } while (try? await Task.sleep(for: .seconds(2), tolerance: .seconds(0.5))) != nil
         }
-        if UserDefaults.standard.bool(forKey: "isSetUp") {
-            processWaiting()
-        } else {
-            showWelcome()
-        }
+        if isSetUp { processWaiting() } else { showSetup() }
     }
 
     func perform(_ command: Command) {
@@ -67,6 +69,11 @@ final class AppModel {
         case .toggle: active == nil ? start(app: currentCall) : stop()
         case .library: openLibrary()
         }
+    }
+
+    func follow(_ links: [URL]) {
+        expectActivation()
+        links.compactMap(Command.init).forEach(perform)
     }
 
     // MARK: Calls
@@ -121,6 +128,7 @@ final class AppModel {
 
     private func checkCallAudio(_ recorder: CallRecorder) {
         hasCheckedCallAudio = true
+        setup.callAudioHeard(recorder.hasHeardCall)
         guard !recorder.hasHeardCall else { return }
         panel.show(
             .problem(
@@ -296,16 +304,34 @@ final class AppModel {
         window.minSize = NSSize(width: 720, height: 460)
     }
 
-    func showWelcome() {
-        let window = open("welcome", title: "Set Up Sift", size: NSSize(width: 480, height: 560)) {
-            WelcomeView(engine: engine) { [weak self] opensAtLogin in
-                self?.opensAtLogin = opensAtLogin
-                UserDefaults.standard.set(true, forKey: "isSetUp")
-                self?.windows["welcome"]?.close()
-                self?.processWaiting()
-            }
+    func showSetup() {
+        if isSetUp { setup.opensAtLogin = opensAtLogin }
+        setup.refresh()
+        let window = open("setup", title: "Set Up Sift", size: NSSize(width: 540, height: 560)) {
+            SetupView(setup: setup, model: self)
         }
         window.styleMask.remove(.resizable)
+    }
+
+    func finishSetup() {
+        setup.finish()
+        isSetUp = true
+        UserDefaults.standard.set(true, forKey: "isSetUp")
+        windows["setup"]?.close()
+        processWaiting()
+    }
+
+    func showSettings() {
+        setup.refresh()
+        let window = open("settings", title: "Sift Settings", size: NSSize(width: 540, height: 720)) {
+            SettingsView(model: self)
+        }
+        window.minSize = NSSize(width: 480, height: 360)
+    }
+
+    /// Opens the window someone looking for Sift most likely wants.
+    func openMainWindow() {
+        if isSetUp { openLibrary() } else { showSetup() }
     }
 
     private func open(
@@ -334,21 +360,93 @@ final class AppModel {
             windows[id] = window
             return window
         }()
-        // A menu bar app is missing from the Dock and app switcher unless it asks for them.
-        NSApp.setActivationPolicy(.regular)
+        NSApp.setActivationPolicy(AppPresence.policy(showsInDock: showsInDock, hasOpenWindow: true))
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         return window
     }
 
-    private func closed(_ id: String) {
-        if id == "library" { library.saveNow() }
-        if !windows.contains(where: { $0.key != id && $0.value.isVisible }) {
-            NSApp.setActivationPolicy(.accessory)
+    private func isOpen(_ window: NSWindow) -> Bool { window.isVisible || window.isMiniaturized }
+
+    var hasOpenWindow: Bool { windows.values.contains(where: isOpen) }
+
+    func updatePresence() {
+        NSApp.setActivationPolicy(
+            AppPresence.policy(showsInDock: showsInDock, hasOpenWindow: hasOpenWindow))
+    }
+
+    func expectActivation() { expectsActivationUntil = .now + 1 }
+
+    func becameActive() {
+        if ["setup", "settings"].compactMap({ windows[$0] }).contains(where: isOpen) {
+            setup.refresh()
+        }
+        Task {
+            // A link that activated Sift can arrive just after the activation.
+            try? await Task.sleep(for: .seconds(0.2))
+            guard
+                AppPresence.opensWindow(
+                    showsInDock: showsInDock, hasOpenWindow: hasOpenWindow,
+                    activatedOtherwise: NSApp.modalWindow != nil || expectsActivationUntil > .now)
+            else { return }
+            openMainWindow()
         }
     }
 
+    private func closed(_ id: String) {
+        if id == "library" { library.saveNow() }
+        // The closing window still counts as visible here.
+        let hasOther = windows.contains { $0.key != id && isOpen($0.value) }
+        NSApp.setActivationPolicy(
+            AppPresence.policy(showsInDock: showsInDock, hasOpenWindow: hasOther))
+    }
+
     // MARK: Settings
+
+    var preferences: Preferences {
+        didSet {
+            guard preferences != oldValue else { return }
+            do {
+                try engine.changePreferences(new: preferences)
+                settingsProblem = nil
+                if preferences.claudePath != oldValue.claudePath { setup.checkClaude() }
+            } catch {
+                preferences = oldValue
+                settingsProblem = error.localizedDescription
+            }
+        }
+    }
+
+    var showsInDock = UserDefaults.standard.bool(forKey: "showsInDock") {
+        didSet {
+            UserDefaults.standard.set(showsInDock, forKey: "showsInDock")
+            updatePresence()
+        }
+    }
+
+    var canChangeNotesFolder: Bool { !isWriting && library.canChangeFolder }
+
+    func chooseClaude() {
+        let chooser = NSOpenPanel()
+        chooser.message = "Choose the claude command."
+        chooser.prompt = "Choose"
+        chooser.showsHiddenFiles = true
+        if chooser.runModal() == .OK, let file = chooser.url { preferences.claudePath = file.path }
+    }
+
+    /// For the rare sign-in that shows a code instead of returning to Sift.
+    func signInWithTerminal() {
+        setup.stopClaude()
+        do {
+            let command = try engine.claudeCommand().replacing("'", with: #"'\''"#)
+            let script = FileManager.default.temporaryDirectory.appending(path: "Sign in to Claude.command")
+            try "#!/bin/sh\nexec '\(command)' auth login\n".write(
+                to: script, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o700], ofItemAtPath: script.path)
+            NSWorkspace.shared.open(script)
+        } catch { report(error) }
+    }
 
     func showNotesFolder() {
         try? FileManager.default.createDirectory(
@@ -373,7 +471,7 @@ final class AppModel {
             let question = NSAlert()
             question.messageText = count == 1 ? "Move your meeting too?" : "Move your \(count) meetings too?"
             question.informativeText =
-                "They are in \(Self.displayPath(library.folderURL)). If you leave them there, Sift will stop listing them."
+                "They are in \(library.folderURL.displayPath). If you leave them there, Sift will stop listing them."
             question.addButton(withTitle: "Move")
             question.addButton(withTitle: "Leave Them There")
             question.addButton(withTitle: "Cancel")
@@ -394,13 +492,9 @@ final class AppModel {
                 }
                 library.folderChanged()
                 panel.show(
-                    .folderChanged(Self.displayPath(folder)), actions: .init(), for: .seconds(5))
+                    .folderChanged(folder.displayPath), actions: .init(), for: .seconds(5))
             } catch { report(error) }
         }
-    }
-
-    private static func displayPath(_ url: URL) -> String {
-        (url.path as NSString).abbreviatingWithTildeInPath
     }
 
     var opensAtLogin: Bool {
@@ -417,12 +511,13 @@ final class AppModel {
                     } else {
                         try SMAppService.mainApp.unregister()
                     }
+                    if newValue && SMAppService.mainApp.status == .requiresApproval {
+                        SMAppService.openSystemSettingsLoginItems()
+                    }
                 } catch { report(error) }
             }
         }
     }
-
-    func openAutomationSettings() { Self.openPrivacySettings("Privacy_Automation") }
 
     static func openPrivacySettings(_ pane: String) {
         let link = "x-apple.systempreferences:com.apple.preference.security?\(pane)"

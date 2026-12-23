@@ -1,0 +1,401 @@
+import SiftKit
+import SwiftUI
+
+struct SetupView: View {
+    let setup: SetupModel
+    let model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AccessibilityFocusState private var titleIsFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 0) {
+                    icon
+                        .frame(height: 72)
+                        .accessibilityHidden(true)
+                    Text(setup.title)
+                        .font(.title.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityFocused($titleIsFocused)
+                        .padding(.top, 16)
+                    Text(setup.explanation)
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 8)
+                    detail.padding(.top, 24)
+                }
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 420)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 32)
+                .padding(.bottom, 16)
+                .id(setup.step)
+                .transition(.opacity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            footer
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: setup.step)
+        .onChange(of: setup.step) { titleIsFocused = true }
+    }
+
+    @ViewBuilder private var icon: some View {
+        if let symbol = setup.symbol {
+            Image(systemName: symbol)
+                .font(.system(size: 44, weight: .medium))
+                .foregroundStyle(.sift)
+        } else {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 72, height: 72)
+        }
+    }
+
+    // MARK: What each step shows
+
+    @ViewBuilder private var detail: some View {
+        switch setup.step {
+        case .welcome: EmptyView()
+        case .microphone: microphone
+        case .callAudio: callAudio
+        case .speech: speech
+        case .claude: claude
+        case .browsers: browsers
+        case .notesFolder: notesFolder
+        case .login: login
+        case .finish: finish
+        }
+    }
+
+    @ViewBuilder private var microphone: some View {
+        switch setup.microphone {
+        case .done: done("The microphone is on")
+        case .blocked:
+            note("The microphone is off for Sift. In System Settings, turn on Sift under Microphone, then come back here.")
+        case .working: waiting("Choose Allow when your Mac asks.")
+        case .todo, .failed: EmptyView()
+        }
+    }
+
+    private var callAudio: some View {
+        VStack(spacing: 16) {
+            switch setup.callAudio {
+            case .done:
+                done("Sift can hear calls")
+                Button("Test Again") { setup.testCallAudio() }
+            case .blocked:
+                note("Sift heard only silence. In System Settings, turn on Sift under System Audio Recording Only, then come back here.")
+                Button("Test Again") { setup.testCallAudio() }
+            case .working: waiting("Choose Allow if your Mac asks. You'll hear a soft chime.")
+            case .todo, .failed:
+                Text("The test plays a soft chime and checks that Sift hears it. Nothing is recorded.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Text("Sift does not tell the other people on a call that it is recording. Some places require everyone's consent, so ask first.")
+                .font(.callout)
+                .padding(14)
+                .frame(maxWidth: .infinity)
+                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+        }
+    }
+
+    @ViewBuilder private var speech: some View {
+        switch setup.speech {
+        case .done: done("Ready to transcribe")
+        case .failed(let reason): note("The download didn't finish. \(reason)")
+        case .todo, .working, .blocked:
+            VStack(spacing: 12) {
+                if let progress = setup.speechDownload {
+                    ProgressView(progress).labelsHidden()
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+                Text("Getting it ready. You can carry on while it finishes.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private var claude: some View {
+        switch setup.claude {
+        case .ready: done("Claude is ready")
+        case .checking: waiting("Checking for Claude…")
+        case .notInstalled:
+            VStack(spacing: 14) {
+                Text("Sift can install Claude Code for you. It is made by Anthropic, downloads from claude.ai (about 340 MB) and goes in your home folder. Using it takes a paid Claude plan.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Link("See Claude Plans", destination: URL(string: "https://claude.com/pricing")!)
+            }
+        case .installing:
+            VStack(spacing: 14) {
+                waiting("Installing Claude Code. This can take a few minutes, and you can carry on.")
+                Button("Stop") { setup.stopClaude() }
+            }
+        case .signedOut:
+            Text("Sign in on Anthropic's page in your browser. Sift never sees your password.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        case .signingIn:
+            VStack(spacing: 14) {
+                waiting("Finish signing in with your browser, then come back here.")
+                HStack {
+                    Button("Start Over") { setup.stopClaude() }
+                    Button("My Browser Shows a Code") { model.signInWithTerminal() }
+                        .help("Opens Terminal, where you can paste the code")
+                }
+            }
+        case .problem(let reason): note(reason)
+        }
+    }
+
+    private var browsers: some View {
+        VStack(spacing: 0) {
+            ForEach(setup.browsers) { browser in
+                if browser != setup.browsers.first { Divider() }
+                HStack {
+                    Text(browser.name)
+                    Spacer()
+                    if browser.isAsking {
+                        ProgressView().controlSize(.small)
+                            .accessibilityLabel("Waiting for your answer")
+                    } else {
+                        switch browser.access {
+                        case .allowed:
+                            Label("Allowed", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.sift)
+                        case .denied:
+                            Button("Open System Settings") { setup.openAutomationSettings() }
+                                .accessibilityLabel("Allow \(browser.name) in System Settings")
+                        case .notAsked, .notRunning:
+                            Button("Allow") { setup.allowBrowser(browser.id) }
+                                .accessibilityLabel("Allow \(browser.name)")
+                        }
+                    }
+                }
+                .frame(minHeight: 40)
+            }
+        }
+        .padding(.horizontal, 14)
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+    }
+
+    private var notesFolder: some View {
+        VStack(spacing: 14) {
+            Label(model.library.folderURL.displayPath, systemImage: "folder")
+                .textSelection(.enabled)
+            Button("Choose Another Folder…") { model.changeNotesFolder() }
+                .disabled(!model.canChangeNotesFolder)
+        }
+    }
+
+    private var login: some View {
+        @Bindable var setup = setup
+        return Toggle("Open Sift when I log in", isOn: $setup.opensAtLogin)
+            .toggleStyle(.switch)
+            .tint(.siftFill)
+    }
+
+    private var finish: some View {
+        VStack(spacing: 20) {
+            if !setup.missing.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(setup.missing, id: \.self) { step in
+                        if step != setup.missing.first { Divider() }
+                        HStack {
+                            Text(step.reminder).multilineTextAlignment(.leading)
+                            Spacer()
+                            Button("Set Up") { setup.fix(step) }
+                                .accessibilityLabel("Set up: \(step.reminder)")
+                        }
+                        .frame(minHeight: 40)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+            }
+            VStack(spacing: 10) {
+                MenuBarPicture()
+                Text("Look for Sift here, at the top right of your screen.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func done(_ text: String) -> some View {
+        Label(text, systemImage: "checkmark.circle.fill")
+            .font(.headline)
+            .foregroundStyle(.sift)
+    }
+
+    private func note(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle")
+            .multilineTextAlignment(.leading)
+            .font(.callout)
+    }
+
+    private func waiting(_ text: String) -> some View {
+        VStack(spacing: 12) {
+            ProgressView().controlSize(.small)
+            Text(text).font(.callout).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Footer
+
+    private var footer: some View {
+        VStack(spacing: 14) {
+            dots
+            HStack {
+                if setup.step != .welcome {
+                    Button("Back") { setup.goBack() }
+                        .keyboardShortcut("[")
+                }
+                Spacer()
+                if setup.action != .advance {
+                    Button("Set Up Later") { setup.advance() }
+                }
+                Button(setup.actionLabel, action: primary)
+                    .buttonStyle(.glassProminent)
+                    .tint(.siftFill)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(setup.action == .wait)
+            }
+            .controlSize(.large)
+        }
+        .padding(20)
+    }
+
+    private var dots: some View {
+        let steps = SetupModel.Step.allCases
+        return HStack(spacing: 6) {
+            ForEach(steps, id: \.self) { step in
+                Circle()
+                    .fill(step == setup.step ? AnyShapeStyle(.sift) : AnyShapeStyle(.quaternary))
+                    .frame(width: 6, height: 6)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Step \(steps.firstIndex(of: setup.step)! + 1) of \(steps.count)")
+    }
+
+    private func primary() {
+        if setup.step == .login { model.opensAtLogin = setup.opensAtLogin }
+        if setup.step == .finish { model.finishSetup() } else { setup.perform(setup.action) }
+    }
+}
+
+/// The right end of the menu bar, with Sift's icon picked out.
+private struct MenuBarPicture: View {
+    var body: some View {
+        HStack(spacing: 16) {
+            Image(systemName: "line.3.horizontal.decrease")
+                .fontWeight(.semibold)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.siftFill, in: .capsule)
+            Image(systemName: "wifi")
+            Image(systemName: "battery.75percent")
+            Image(systemName: "switch.2")
+            Text(Date.now, format: .dateTime.weekday().hour().minute())
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Sift's icon is three short lines, at the right end of the menu bar.")
+    }
+}
+
+extension SetupModel {
+    fileprivate var symbol: String? {
+        switch step {
+        case .welcome, .finish: nil
+        case .microphone: "mic"
+        case .callAudio: "speaker.wave.2"
+        case .speech: "waveform"
+        case .claude: "text.append"
+        case .browsers: "macwindow"
+        case .notesFolder: "folder"
+        case .login: "power"
+        }
+    }
+
+    fileprivate var title: String {
+        switch step {
+        case .welcome: "Notes from every call"
+        case .microphone: "Let Sift hear you"
+        case .callAudio: "Let Sift hear everyone else"
+        case .speech: "Transcribed on your Mac"
+        case .claude: "Claude writes your notes"
+        case .browsers: "Calls in your browser"
+        case .notesFolder: "Where your notes live"
+        case .login: "Ready when you are"
+        case .finish: missing.isEmpty ? "You're all set" : "Almost there"
+        }
+    }
+
+    fileprivate var explanation: String {
+        switch step {
+        case .welcome:
+            "When you join a call, Sift asks whether to take notes. Say yes and forget about it. Your notes are waiting shortly after the call ends."
+        case .microphone:
+            "Sift uses the microphone for your side of a call, and only after you say yes to that call."
+        case .callAudio:
+            "Sift listens to the sound your Mac plays during a call, so your notes cover what everyone said."
+        case .speech:
+            "Sift turns speech into text right here, so audio never leaves this Mac. It needs a speech model, downloaded once."
+        case .claude:
+            "After a call, Sift sends the transcript to Claude, using your own Claude account, and gets your notes back."
+        case .browsers:
+            "This one is optional. If you join calls in a browser, Sift can check whether a tab is a call page. It looks only while the browser is using your microphone."
+        case .notesFolder:
+            "Each call gets its own folder of plain text files. They're yours to read, move or back up."
+        case .login:
+            "Sift can only offer to take notes while it's open. It stays out of the way in the menu bar."
+        case .finish:
+            missing.isEmpty
+                ? "Join a call and Sift will ask whether to take notes. There's nothing else to do."
+                : "Sift still needs a hand with this. You can also come back to it from Settings."
+        }
+    }
+
+    fileprivate var actionLabel: String {
+        switch action {
+        case .advance:
+            switch step {
+            case .welcome: "Get Started"
+            case .finish: "Done"
+            default: "Continue"
+            }
+        case .allowMicrophone: "Allow Microphone"
+        case .openMicrophoneSettings, .openCallAudioSettings: "Open System Settings"
+        case .testCallAudio: "Test Call Audio"
+        case .downloadSpeech: "Try Again"
+        case .installClaude: "Install Claude Code"
+        case .signIn: "Sign In"
+        case .checkClaude: "Check Again"
+        case .wait: "Continue"
+        }
+    }
+}
+
+extension SetupModel.Step {
+    fileprivate var reminder: String {
+        switch self {
+        case .microphone: "Sift can't hear you yet"
+        case .callAudio: "Sift can't hear other people yet"
+        case .speech: "The speech model isn't downloaded"
+        case .claude: "Claude isn't ready to write notes"
+        default: ""
+        }
+    }
+}

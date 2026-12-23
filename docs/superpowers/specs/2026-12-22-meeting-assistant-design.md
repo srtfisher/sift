@@ -37,7 +37,8 @@ Rust `sift-core`, exposed through UniFFI as an xcframework:
 - **detector**: a pure state machine over snapshots of which processes use the mic and speaker.
 - **library**: one folder per meeting, a `meeting.json` with its stage, config, retention.
 - **transcript**: assigns words to speakers, removes speaker echo from the mic track, groups utterances, renders Markdown.
-- **claude**: runs the CLI with a timeout and parses its output.
+- **config**: reads `config.toml` and changes single keys in it, keeping comments.
+- **claude**: runs the CLI with a timeout and parses its output. Also reports whether it is missing, signed out or ready, and runs its installer and sign-in.
 - **notes**: prompt, JSON schema, Markdown rendering.
 - **calendar**: finds the matching event for title and attendees. Best effort.
 - **archive**: lists, reads and searches past meetings in the notes folder.
@@ -106,13 +107,28 @@ Mic through `AVAudioEngine`; call audio through a global Core Audio process tap 
 
 **Notes:** title, summary, your action items, other action items (with owner), decisions, takeaways, open questions. Empty sections are omitted, except that the owner's action items say "Nothing for you."
 
-**Files:** each meeting gets a folder in `~/Sift/`, named like `2026-12-22 1400 Weekly sync`, holding `Notes.md` and `Transcript.md`. The location is changed from the menu, which offers to move the existing meetings. Either all of them move or none do, and other files in the old folder are left alone. Audio and state live in `~/Library/Application Support/Sift/meetings/<id>/`, so audio is not synced if the owner points the notes at iCloud or Obsidian. Audio is deleted 7 days after transcription; transcripts and notes are kept.
+**Files:** each meeting gets a folder in `~/Sift/`, named like `2026-12-22 1400 Weekly sync`, holding `Notes.md` and `Transcript.md`. The location is changed from Settings or the menu, which offers to move the existing meetings. Either all of them move or none do, and other files in the old folder are left alone. Audio and state live in `~/Library/Application Support/Sift/meetings/<id>/`, so audio is not synced if the owner points the notes at iCloud or Obsidian. Audio is deleted 7 days after transcription by default; transcripts and notes are kept.
 
 **Security:** a transcript is untrusted text, so writing and revising notes run with no tools. The calendar lookup is given one read-only tool and never sees the transcript.
 
 ## Permissions and first run
 
-Signed with the owner's Apple Development certificate, so macOS remembers permissions across rebuilds. First run asks for the microphone, system audio and launch at login, each with its reason, and downloads the speech and speaker models so the first meeting is not delayed. Browser access is asked for by macOS the first time a browser uses the mic. Without the system audio permission macOS delivers silence and no error, so Sift warns when the call track stays silent while an app is playing sound.
+Signed with the owner's Apple Development certificate, so macOS remembers permissions across rebuilds.
+
+First run is a sequence of steps, one idea each, for someone who has never opened Terminal: what Sift does, microphone, call audio, speech model, Claude, browser tabs (optional), notes folder, open at login, and where Sift lives. What is already in place shows as done. Every step can be left for later, and the last one lists what is still missing. Setup resumes where it stopped, because macOS can ask to reopen an app when a permission changes. Permissions are checked again whenever Sift becomes active, so coming back from System Settings is enough.
+
+- **Call audio** has no permission API, so Sift plays a chime and listens for it. The sound is checked in memory and never written. The last result is remembered, and corrected by real calls.
+- **Claude** is one of not installed, signed out, or ready, from `claude auth status`. Installing runs Anthropic's own installer, only after a click on a button that names it. Signing in runs `claude auth login`, which opens Anthropic's page in the browser; Sift never sees a password or token. If the browser shows a code instead, the same command is opened in Terminal.
+- **Browser tabs** are allowed per browser. If skipped, macOS asks the first time that browser uses the mic.
+- **Consent:** the call audio step says once that Sift does not announce itself and that some places require everyone's consent.
+
+Without the system audio permission macOS delivers silence and no error, so Sift warns when the call track stays silent while an app is playing sound.
+
+## Settings
+
+A standard window (⌘,) covering every key in `config.toml`, plus open at login, showing in the Dock, and running setup again. Changes apply at once. Only the changed key is rewritten, so other keys and comments survive, and a change that would leave the file unreadable is refused. The file stays supported; edits made by hand are read at launch.
+
+**Show in the Dock and app switcher** is off by default. macOS ties the two together. With it off, Sift is there only while one of its windows is open. With it on, switching to Sift or clicking its Dock icon with nothing open shows the library; the panel, the menu bar menu and background links do not.
 
 ## Raycast
 
