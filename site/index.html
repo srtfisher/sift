@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sift: notes from every call, kept on your Mac</title>
-<meta name="claude:search" content="Marketing website for Sift, a Mac app that turns calls into notes. A light blue page with a large red S whose dots carry a call's voices through in single file and out as notes, then a red band where a whole transcript sifts down to what mattered. Covers how it works, privacy and how to get it. Product landing page, home page.">
-<meta name="description" content="Sift follows everything said on a call as one stream, then hands you the notes. It transcribes on your Mac, and no bot joins the call.">
-<meta property="og:title" content="Sift: the whole call, in one stream">
-<meta property="og:description" content="Notes from every call, kept on your Mac.">
+<meta name="claude:search" content="Marketing website for Sift, a Mac app that turns calls into notes. A light blue page that opens with what Sift does and a picture of finished notes, then a red band where a whole transcript sifts down to what mattered, and three steps on yellow. Covers how it works, asking past meetings, privacy and how to get it. Product landing page, home page.">
+<meta name="description" content="Sift is a Mac app that takes notes on your calls. It transcribes on your Mac, Claude or ChatGPT writes the notes, and no bot joins the call.">
+<meta property="og:title" content="Sift: notes from every call, kept on your Mac">
+<meta property="og:description" content="A Mac app that takes notes on your calls. No bot joins, and the audio never leaves your Mac.">
 <meta name="theme-color" content="#CFE4EC">
 <link rel="icon" href="images/icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
@@ -26,47 +26,38 @@
 </header>
 
 <main id="main">
-  <div class="run">
   <section class="hero wrap">
-    <h1>The whole call, in one stream.</h1>
+    <h1>Notes from every call, kept on your Mac.</h1>
     <div class="scene">
       <div class="pitch">
-        <p>People interrupt, circle back and talk over each other. Sift turns it into one transcript on your Mac, and Claude or ChatGPT writes the notes when you hang up.</p>
-        <a class="button" href="#get">Get Sift for Mac</a>
-      </div>
-
-      <ul class="voices" aria-label="What people said on the call">
-        <li class="you"><i></i><span><b>You</b> Friday works, if testing is done</span></li>
-        <li class="marcus filler"><i></i><span><b>Marcus</b> sorry, I was on mute</span></li>
-        <li class="marcus"><i></i><span><b>Marcus</b> it will be, by Thursday</span></li>
-        <li class="priya"><i></i><span><b>Priya</b> oh, and the revised budget</span></li>
-        <li class="marcus"><i></i><span><b>Marcus</b> who’s on call this weekend?</span></li>
-      </ul>
-
-      <svg class="mark" viewBox="0 0 18 18" aria-hidden="true">
-        <g fill="none" stroke="#C93321" stroke-linejoin="round" stroke-linecap="round">
-          <path stroke-width="4" d="M14 2.9H6.8a2.5 2.5 0 0 0 0 5H11.2a2.5 2.5 0 0 1 0 5H7"/>
-          <path stroke-width=".5" fill="#C93321" d="M5.4 12.6L4 16.3L8.8 14.7Z"/>
-        </g>
-        <g class="holes" fill="#CFE4EC">
-          <circle cx="13.6" cy="2.9" r=".85"/><circle cx="10.1" cy="2.9" r=".85"/><circle cx="6.6" cy="2.9" r=".85"/>
-          <circle cx="4.35" cy="5.4" r=".85"/><circle cx="6.9" cy="7.9" r=".85"/><circle cx="10.6" cy="7.9" r=".85"/>
-          <circle cx="13.65" cy="10.3" r=".85"/><circle cx="11.6" cy="12.9" r=".85"/><circle cx="8.1" cy="12.9" r=".85"/>
-          <circle cx="1.6" cy="16.7" r="1.1" fill="#14213A"/>
-        </g>
-      </svg>
-
-      <div class="result">
-        <p class="hint" aria-hidden="true" hidden>Scroll to sift this call</p>
-        <ul class="notes" aria-label="The notes Sift wrote">
-          <li><i></i><span>Launch on Friday</span></li>
-          <li><i></i><span>Testing done by Thursday</span></li>
-          <li><i></i><span>Send Priya the revised budget</span></li>
-          <li><i></i><span>Still open: weekend cover</span></li>
+        <p>Sift is a Mac app that takes notes on your calls. It asks when you join one, transcribes it on your Mac, and has Claude or ChatGPT write the notes when you hang up.</p>
+        <div class="actions">
+          <a class="button" href="#get">Get Sift for Mac</a>
+          <a class="more" href="#how">See how it works</a>
+        </div>
+        <ul class="facts">
+          <li><i></i>No bot joins the call</li>
+          <li><i></i>The audio never leaves your Mac</li>
+          <li><i></i>Free, with your own Claude or ChatGPT plan</li>
         </ul>
       </div>
+      <div class="shot">
+        <img class="window" src="images/library.webp" width="1960" height="1360" alt="Finished notes for a website launch meeting in Sift: a summary, your action items, decisions and what everyone else agreed to do.">
+        <img class="prompt" src="images/panel.webp" width="662" height="218" alt="A small panel: You’re in a call on Zoom. Want Sift to take notes? The buttons are Start Sift and Not Now.">
+      </div>
     </div>
+    <div class="strays" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
   </section>
+
+  <div class="sift" aria-hidden="true">
+    <canvas></canvas>
+    <svg class="mark" viewBox="0 0 18 18">
+      <g fill="none" stroke="#C93321" stroke-linejoin="round" stroke-linecap="round">
+        <path stroke-width="4" d="M14 2.9H6.8a2.5 2.5 0 0 0 0 5H11.2a2.5 2.5 0 0 1 0 5H7"/>
+        <path stroke-width=".5" fill="#C93321" d="M5.4 12.6L4 16.3L8.8 14.7Z"/>
+      </g>
+      <g class="holes" fill="#CFE4EC"><circle cx="13.6" cy="2.9" r=".85"/><circle cx="10.1" cy="2.9" r=".85"/><circle cx="6.6" cy="2.9" r=".85"/><circle cx="4.35" cy="5.4" r=".85"/><circle cx="6.9" cy="7.9" r=".85"/><circle cx="10.6" cy="7.9" r=".85"/><circle cx="13.65" cy="10.3" r=".85"/><circle cx="11.6" cy="12.9" r=".85"/><circle cx="8.1" cy="12.9" r=".85"/></g>
+    </svg>
   </div>
 
   <section class="stream" aria-labelledby="stream-title">
@@ -82,24 +73,38 @@
 
   <section class="how" id="how">
     <div class="wrap">
-      <div class="how-head">
-        <h2>Type two words. Get the whole note.</h2>
-        <div>
-          <img src="images/panel.webp" width="662" height="218" loading="lazy" alt="A small panel: You’re in a call on Zoom. Want Sift to take notes? The buttons are Start Sift and Not Now.">
-          <p>Sift asks when you join a call on Zoom, Slack, Teams, FaceTime or the web. Nothing is recorded until you say so.</p>
-        </div>
-      </div>
-      <ul class="jots">
-        <li><b>Launch</b> on <b>Friday</b>, so support has a quiet weekend.</li>
-        <li><b>Marcus</b> will finish <b>testing</b> by Thursday afternoon.</li>
-        <li>Send the revised <b>budget</b> to <b>Priya</b> tomorrow.</li>
-      </ul>
-      <p class="key"><b>Your words</b> stay. Sift writes the rest from what was said.</p>
-      <div class="after">
-        <p>Didn’t type anything? You still get notes, a minute or two after you hang up. Your action items come first.</p>
-        <p>No bot joins the call, so tell people you’re recording. Some places require everyone’s consent.</p>
-      </div>
-      <img class="app" src="images/library.webp" width="1960" height="1360" loading="lazy" alt="Finished notes for the website launch meeting in Sift, with action items, decisions and tags.">
+      <h2>Three steps. The second is optional.</h2>
+      <ol class="steps">
+        <li>
+          <div class="step">
+            <h3>Join a call</h3>
+            <p>Sift waits in the menu bar until you join a call in one of these apps, or on a meeting page in your browser. Nothing is recorded until you choose Start Sift.</p>
+          </div>
+          <ul class="apps" aria-label="Works with">
+            <li>Zoom</li><li>Slack</li><li>Teams</li><li>FaceTime</li><li>Chrome</li><li>Safari</li><li>Arc</li><li>Edge</li><li>Brave</li>
+          </ul>
+        </li>
+        <li>
+          <div class="step">
+            <h3>Jot down what matters, or don’t</h3>
+            <p>Type a few words during the call while a live transcript runs alongside. Didn’t type anything? You still get notes.</p>
+          </div>
+          <img src="images/live.webp" width="1960" height="1360" loading="lazy" alt="A call in progress in Sift: a notepad with three short notes, beside a live transcript.">
+        </li>
+        <li>
+          <div class="step">
+            <h3>Hang up</h3>
+            <p>The notes are ready within a few minutes: your action items first, then decisions, takeaways and open questions.</p>
+            <p class="key"><b>Your words</b> stay. Sift writes the rest from what was said.</p>
+          </div>
+          <ul class="jots">
+            <li><b>Launch</b> on <b>Friday</b>, so support has a quiet weekend.</li>
+            <li><b>Marcus</b> will finish <b>testing</b> by Thursday afternoon.</li>
+            <li>Send the revised <b>budget</b> to <b>Priya</b> tomorrow.</li>
+          </ul>
+        </li>
+      </ol>
+      <p class="consent">No bot joins the call, so tell people you’re recording. Some places require everyone’s consent.</p>
     </div>
   </section>
 
@@ -141,8 +146,8 @@
         <path stroke-width="4" d="M14 2.9H6.8a2.5 2.5 0 0 0 0 5H11.2a2.5 2.5 0 0 1 0 5H7"/>
         <path stroke-width=".5" fill="#C93321" d="M5.4 12.6L4 16.3L8.8 14.7Z"/>
       </g>
-      <path stroke="#CFE4EC" stroke-width="1.7" stroke-linecap="round" d="M13.6 2.9h0M10.1 2.9h0M6.6 2.9h0M4.35 5.4h0M6.9 7.9h0M10.6 7.9h0M13.65 10.3h0M11.6 12.9h0M8.1 12.9h0"/>
-      <circle cx="1.6" cy="16.7" r="1.1" fill="#14213A"/>
+      <g class="holes" fill="#CFE4EC"><circle cx="13.6" cy="2.9" r=".85"/><circle cx="10.1" cy="2.9" r=".85"/><circle cx="6.6" cy="2.9" r=".85"/><circle cx="4.35" cy="5.4" r=".85"/><circle cx="6.9" cy="7.9" r=".85"/><circle cx="10.6" cy="7.9" r=".85"/><circle cx="13.65" cy="10.3" r=".85"/><circle cx="11.6" cy="12.9" r=".85"/><circle cx="8.1" cy="12.9" r=".85"/></g>
+      <circle class="drop" cx="1.6" cy="16.7" r="1.1" fill="#14213A"/>
     </svg>
     <div class="wrap">
       <h2>Catch what matters.</h2>
@@ -157,7 +162,7 @@
 
 <footer class="wrap">
   <p>The meeting and people shown here are made up.</p>
-  <a href="https://github.com/srtfisher/sift">Sift on GitHub</a>
+  <p>Made by <a href="https://seanfisher.co">Sean Fisher</a>. <a href="https://github.com/srtfisher/sift">Sift on GitHub</a></p>
 </footer>
 <script src="script.js"></script>
 </body>

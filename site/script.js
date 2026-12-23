@@ -1,185 +1,102 @@
 {
-  const SVG = 'http://www.w3.org/2000/svg';
-  const ENAMEL = [207, 228, 236];
-  const NAVY = [20, 33, 58];
-  const SCREENS = 1.2;
-
   const $ = (selector) => document.querySelector(selector);
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  const run = $('.run');
-  const hero = $('.hero');
-  const mark = $('.mark');
-  const holes = $('.holes');
-  const hint = $('.hint');
-  const voices = [...document.querySelectorAll('.voices li:not(.filler)')];
-  const filler = $('.voices .filler');
-  const notes = [...document.querySelectorAll('.notes li')];
 
-  const mix = (a, b, t) => a + (b - a) * t;
   const clamp = (t) => Math.min(1, Math.max(0, t));
   const ease = (t) => t * t * (3 - 2 * t);
   const part = (t, from, to) => ease(clamp((t - from) / (to - from)));
-  const blend = (a, b, t) => a.map((c, i) => Math.round(mix(c, b[i], t)));
 
-  const track = document.createElementNS(SVG, 'path');
-  track.setAttribute('d', 'M16.4 2.9H6.8a2.5 2.5 0 0 0 0 5H11.2a2.5 2.5 0 0 1 0 5H7C5.6 12.9 5.2 14.6 1.6 16.7');
-  const length = track.getTotalLength();
+  const band = $('.sift');
+  const canvas = band.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  const strays = [...document.querySelectorAll('.strays i')];
+  const VOICES = ['#c93321', '#14213a', '#ffd35c', '#ffffff'];
+  const SPACING = 30;
 
-  const along = (x, y) => {
-    let best = 0;
-    let distance = Infinity;
-    for (let s = 0; s <= length; s += 0.05) {
-      const p = track.getPointAtLength(s);
-      const d = (p.x - x) ** 2 + (p.y - y) ** 2;
-      if (d < distance) [best, distance] = [s, d];
-    }
-    return best;
+  let seed = 7;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
   };
+  const crowd = Array.from({ length: 70 }, (_, i) => ({
+    base: random(),
+    speed: 0.6 + random() * 0.8,
+    off: random() * 2 - 1,
+    size: 4 + random() * 9,
+    pill: random() < 0.3,
+    spin: random() - 0.5,
+    phase: random() * 6.28,
+    pace: 0.5 + random(),
+    color: VOICES[i % VOICES.length],
+  }));
 
-  // Slot 0 is the logo's drop, 1 the hole nearest the tail, and the last is the hole at the mouth of the S.
-  const slots = [...holes.children].map((circle) => {
-    const [x, y, r] = ['cx', 'cy', 'r'].map((name) => Number(circle.getAttribute(name)));
-    const s = along(x, y);
-    const p = track.getPointAtLength(s);
-    return { x, y, r, s, dx: x - p.x, dy: y - p.y };
-  }).reverse();
+  let width = 0;
+  let height = 0;
+  let playing = 0;
+  let near = true;
 
-  const layer = document.createElementNS(SVG, 'g');
-  const dots = [...slots, ...voices].map((_, i) => {
-    const voice = voices[i - slots.length];
-    return {
-      circle: layer.appendChild(document.createElementNS(SVG, 'circle')),
-      start: i,
-      voice,
-      color: voice && getComputedStyle(voice.firstElementChild).backgroundColor.match(/\d+/g).slice(0, 3).map(Number),
-    };
-  });
+  const paint = (now) => {
+    const seconds = now / 1000;
+    const flow = seconds * 0.02 + scrollY * 0.0005;
+    const middle = width / 2;
+    const level = height / 2;
+    const count = Math.min(crowd.length, Math.max(22, Math.round(width / 20)));
+    ctx.clearRect(0, 0, width, height);
 
-  const centerOf = (element) => {
-    const box = element.getBoundingClientRect();
-    const matrix = mark.getScreenCTM();
-    const p = new DOMPoint(box.x + box.width / 2, box.y + box.height / 2).matrixTransform(matrix.inverse());
-    return { x: p.x, y: p.y, r: element.offsetWidth / 2 / matrix.a };
-  };
+    const wave = (x) => level + Math.sin((x - middle) / 140) * height * 0.07;
+    ctx.beginPath();
+    for (let x = middle; x <= width + 20; x += 10) ctx.lineTo(x, wave(x));
+    ctx.lineWidth = 24;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#fff';
+    ctx.stroke();
 
-  const between = (a, b, t) => {
-    const p = track.getPointAtLength(mix(a.s, b.s, t));
-    return { x: p.x + mix(a.dx, b.dx, t), y: p.y + mix(a.dy, b.dy, t), r: mix(a.r, b.r, t) };
-  };
-
-  const mouth = { s: 0, r: slots.at(-1).r, dx: 0, dy: 0 };
-
-  const locate = (dot, time) => {
-    const step = Math.min(Math.floor(time), voices.length - 1);
-    const u = time - step;
-    const slot = dot.start - step;
-
-    if (slot < 0) return { ...centerOf(notes[dot.start].firstElementChild), color: NAVY };
-    if (slot > slots.length) return null;
-
-    if (slot === slots.length) {
-      if (u === 0) return null;
-      const out = part(u, 0.2, 0.62);
-      if (out < 1) {
-        const from = centerOf(dot.voice.firstElementChild);
-        const to = between(mouth, mouth, 0);
-        return { x: mix(from.x, to.x, out), y: mix(from.y, to.y, out), r: mix(from.r, to.r, out), color: dot.color };
-      }
-      const into = part(u, 0.62, 1);
-      return { ...between(mouth, slots.at(-1), into), color: blend(dot.color, ENAMEL, clamp(into * 2)) };
+    const run = Math.ceil((width - middle + 60) / SPACING) * SPACING;
+    for (let d = 0; d < run; d += SPACING) {
+      const x = middle + ((d + flow * 900) % run);
+      ctx.beginPath();
+      ctx.arc(x, wave(x), 6, 0, 6.3);
+      ctx.fillStyle = VOICES[(d / SPACING) % 3];
+      ctx.fill();
     }
 
-    const delay = 0.45 * (slot / slots.length);
-    const t = part(u, delay, delay + 0.55);
-    if (slot === 0) {
-      const to = centerOf(notes[dot.start].firstElementChild);
-      const from = slots[0];
-      // Swings below the finished notes when they sit beside the S, so it never crosses their text.
-      const dip = to.y > from.y + 1 ? 0 : 1.7;
-      return {
-        x: mix(from.x, to.x, part(t, 0, 0.75)),
-        y: mix(from.y, to.y, part(t, 0.45, 1)) + dip * Math.sin(t * Math.PI),
-        r: mix(from.r, to.r, t),
-        color: NAVY,
-      };
-    }
-    return { ...between(slots[slot], slots[slot - 1], t), color: slot === 1 ? blend(ENAMEL, NAVY, part(t, 0.35, 0.7)) : ENAMEL };
-  };
-
-  const draw = (progress) => {
-    const time = clamp((progress - 0.04) / 0.88) * voices.length;
-
-    voices.forEach((voice, i) => {
-      const gone = part(time - i, 0.04, 0.24);
-      voice.lastElementChild.style.opacity = 1 - part(time - i, 0, 0.12);
-      const dot = voice.firstElementChild;
-      const x = dot.offsetLeft - voice.offsetLeft;
-      const y = dot.offsetTop - voice.offsetTop;
-      const size = dot.offsetWidth;
-      const edges = [y, voice.offsetWidth - x - size, voice.offsetHeight - y - size, x].map((edge) => `${edge * gone}px`);
-      voice.style.clipPath = gone ? `inset(${edges.join(' ')} round ${mix(24, size / 2, gone)}px)` : '';
-      voice.style.visibility = gone === 1 ? 'hidden' : '';
+    crowd.slice(0, count).forEach((one) => {
+      const p = (one.base + flow * one.speed) % 1;
+      const calm = part(p, 0.6, 1);
+      const size = one.size + (6 - one.size) * calm;
+      ctx.save();
+      ctx.globalAlpha = part(p, 0, 0.04) * (1 - part(p, 0.97, 1));
+      ctx.translate(-30 + (middle + 30) * p, level + (one.off * height * 0.42 + Math.sin(seconds * one.pace + one.phase) * 9) * (1 - calm));
+      ctx.rotate((one.phase + seconds * one.spin * 0.5) * (1 - calm));
+      ctx.beginPath();
+      if (one.pill) ctx.roundRect(-size * 1.6, -size * 0.75, size * 3.2 - size * 1.7 * calm, size * 1.5, size);
+      else ctx.arc(0, 0, size, 0, 6.3);
+      ctx.fillStyle = one.color;
+      ctx.fill();
+      ctx.restore();
     });
-    const fallen = part(time, 0.9, 1.7);
-    filler.style.transform = `translateY(${fallen * 9}rem) rotate(${fallen * 14}deg)`;
-    filler.style.opacity = 1 - fallen;
 
-    notes.forEach((note, i) => { note.style.opacity = part(time - i, 0.4, 0.6); });
-    hint.style.opacity = 1 - part(time, 0, 0.3);
-
-    dots.forEach((dot) => {
-      const at = locate(dot, time);
-      dot.circle.setAttribute('visibility', at ? 'visible' : 'hidden');
-      if (!at) return;
-      dot.circle.setAttribute('cx', at.x);
-      dot.circle.setAttribute('cy', at.y);
-      dot.circle.setAttribute('r', at.r);
-      dot.circle.setAttribute('fill', `rgb(${at.color})`);
-    });
+    strays.forEach((stray, i) => { stray.style.translate = `0 ${scrollY * (0.06 + 0.05 * i)}px`; });
+    playing = still.matches || !near ? 0 : requestAnimationFrame(paint);
   };
 
-  let frame = 0;
-  let shown = 0;
-
-  const target = () => {
-    const top = parseFloat(hero.style.top);
-    return clamp((top - run.getBoundingClientRect().top) / (run.offsetHeight - hero.offsetHeight));
+  const size = () => {
+    const sharp = Math.min(devicePixelRatio, 2);
+    width = band.clientWidth;
+    height = band.clientHeight;
+    canvas.width = width * sharp;
+    canvas.height = height * sharp;
+    ctx.setTransform(sharp, 0, 0, sharp, 0, 0);
+    cancelAnimationFrame(playing);
+    paint(performance.now());
   };
-
-  const follow = () => {
-    const goal = target();
-    shown = Math.abs(goal - shown) < 0.0005 ? goal : mix(shown, goal, 0.16);
-    draw(shown);
-    frame = shown === goal ? 0 : requestAnimationFrame(follow);
-  };
-  const wake = () => { if (!still.matches) frame ||= requestAnimationFrame(follow); };
-
-  const layout = () => {
-    const on = !still.matches;
-    run.classList.toggle('scrubbed', on);
-    hint.hidden = !on;
-    holes.style.display = on ? 'none' : '';
-    if (on) {
-      mark.append(layer);
-      hero.style.top = `${Math.min(0, innerHeight - hero.offsetHeight)}px`;
-      run.style.height = `${hero.offsetHeight + innerHeight * SCREENS}px`;
-      shown = target();
-      draw(shown);
-      return;
-    }
-    cancelAnimationFrame(frame);
-    frame = 0;
-    layer.remove();
-    run.style.height = '';
-    [...voices, filler, ...notes].forEach((element) => element.removeAttribute('style'));
-    voices.forEach((voice) => voice.lastElementChild.removeAttribute('style'));
-  };
-
-  layout();
-  document.fonts.ready.then(layout);
-  addEventListener('scroll', wake, { passive: true });
-  addEventListener('resize', layout);
-  still.addEventListener('change', layout);
+  size();
+  new IntersectionObserver(([entry]) => {
+    near = entry.isIntersecting;
+    if (near && !playing) paint(performance.now());
+  }, { rootMargin: '100% 0px' }).observe(band);
+  addEventListener('resize', size);
+  still.addEventListener('change', size);
 
   const jots = [...document.querySelectorAll('.jots li')].map((line) => {
     [...line.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).forEach((node) => {
@@ -221,6 +138,17 @@
   addEventListener('scroll', unfold, { passive: true });
   addEventListener('resize', repack);
   still.addEventListener('change', unfold);
+
+  document.documentElement.classList.add('js');
+  document.querySelectorAll('.holes circle, .apps li').forEach((one) => {
+    one.style.setProperty('--i', [...one.parentNode.children].indexOf(one));
+  });
+  const arrivals = new IntersectionObserver((entries) => entries.forEach((entry) => {
+    if (!entry.isIntersecting) return;
+    entry.target.classList.add('seen');
+    arrivals.unobserve(entry.target);
+  }), { rootMargin: '0px 0px -12% 0px', threshold: 0.2 });
+  document.querySelectorAll('.apps, .step, .steps img, .jots, .answer').forEach((one) => arrivals.observe(one));
 
   const talk = $('.talk');
   const buttons = [...document.querySelectorAll('.switch button')];
