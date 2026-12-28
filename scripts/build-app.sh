@@ -21,10 +21,17 @@ if [ -n "${SIFT_VERSION:-}" ]; then
 fi
 if [ -n "${SIFT_BUILD:-}" ]; then
     plutil -replace CFBundleVersion -string "$SIFT_BUILD" "$app/Contents/Info.plist"
+    # Updates are found by build number, which only builds from GitHub have.
+    plutil -insert SUFeedURL -string "https://github.com/srtfisher/sift/releases/latest/download/appcast.xml" \
+        "$app/Contents/Info.plist"
 fi
 if [ -n "${SIFT_COMMIT:-}" ]; then
     plutil -insert SiftCommit -string "$SIFT_COMMIT" "$app/Contents/Info.plist"
 fi
+ditto "$products/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+# Only sandboxed apps need these.
+rm -rf "$app/Contents/Frameworks/Sparkle.framework/XPCServices" \
+    "$app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices"
 cp app/Resources/AppIcon.icns "$app/Contents/Resources/"
 cp -R app/Resources/Fonts "$app/Contents/Resources/"
 cp -R raycast "$app/Contents/Resources/"

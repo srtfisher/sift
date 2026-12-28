@@ -10,4 +10,6 @@
 
 Sift uses your own Claude or ChatGPT account and has no server of its own. If Claude writes your notes and Google Calendar is connected to your Claude account, Sift also asks Claude for the event's title, location and guests, and saves the guests' names and email addresses with the notes. You can turn that off in Settings.
 
+To look for new versions, Sift downloads a small file from GitHub once a day. GitHub sees your IP address and which version of Sift you have, and nothing about your meetings. You can turn this off in Settings.
+
 **Ask before you record.** Sift does not tell the other people on the call that it is recording, and some places require everyone's consent.

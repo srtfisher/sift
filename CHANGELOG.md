@@ -1,0 +1,44 @@
+# What's new in Sift
+
+## 0.1.3
+
+Sift now keeps itself up to date.
+
+- **Updates come to you.** Sift checks once a day and shows you what's new before you install anything. You can also choose **Check for Updates…** in Sift's menu whenever you like.
+- **Your calls come first.** Sift won't bring up an update while you're on a call, and it won't restart until your recording is finished and the notes are written.
+- **Prefer not to be asked?** Turn on **Install updates automatically** in Settings → General. You can turn the daily check off there too.
+
+If you have an earlier version, install this one by hand. After that, Sift takes care of it.
+
+## 0.1.2
+
+- **Dark mode looks the way it was meant to.** The library is now charcoal throughout. Before, the sidebar was navy and the notes beside it were a mismatched gray.
+
+## 0.1.1
+
+A new look for your library, faster notes, and fixes for privacy and recording.
+
+**New**
+
+- **A library with its own style.** Meetings have a colorful sidebar and clearer titles, and a yellow dot marks the ones with action items you haven't checked off.
+- **Light or dark, your choice.** Pick one in Settings → General, or let Sift follow your Mac.
+- **A Trash you can look through.** Choose **Trash** in the sidebar to put a deleted meeting back, even after reopening Sift, or to delete it for good.
+- **See that Sift is listening.** The dots in the menu bar icon move from time to time while Sift is recording.
+
+**Better**
+
+- **Notes arrive sooner.** Sift looks up the calendar event while it transcribes the call, not afterward.
+- **Large libraries feel quick.** Browsing and searching hundreds of meetings is much faster.
+- **Links ask first.** A link or Raycast command that starts a recording now waits for you to confirm, so a web page can't start one by itself.
+
+**Fixed**
+
+- Browser calls where you mostly listen are recorded to the end. They used to stop after 10 minutes with your microphone off.
+- A recording you start just before Sift notices the call now stops when the call does.
+- Sift no longer crashes if Claude or ChatGPT stops unexpectedly.
+- Other accounts on your Mac can no longer read the meeting folders Sift creates.
+- Links in answers about your meetings always show the full address they go to.
+
+## 0.1.0
+
+The first release of Sift. It notices when you're on a call, asks before it records, and writes your notes when the call ends. The audio never leaves your Mac.

@@ -26,6 +26,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the release notes
+        if: github.ref_type == 'tag'
+        run: scripts/release-notes.sh "${GITHUB_REF_NAME#v}"
       - run: rustup update stable && rustup default stable && rustup target add aarch64-apple-darwin
 
       - name: Build
@@ -104,7 +107,7 @@ jobs:
           SIFT_SIGNING_IDENTITY: ${{ steps.certificate.outputs.identity || '-' }}
         run: |
           scripts/sign-app.sh
-          codesign --verify --strict --verbose=2 dist/Sift.app
+          codesign --verify --deep --strict --verbose=2 dist/Sift.app
           scripts/build-dmg.sh
 
       - name: Notarize
@@ -151,22 +154,31 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: gh run download "$GITHUB_RUN_ID" --name Sift
+      - name: Sign the update
+        if: needs.sign.outputs.signed == 'true'
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: scripts/make-appcast.sh "${GITHUB_REF_NAME#v}" "$GITHUB_RUN_NUMBER" Sift.dmg > appcast.xml
       - env:
           SIGNED: ${{ needs.sign.outputs.signed }}
         run: |
+          files=(Sift.dmg)
           options=(--verify-tag)
-          # Left to itself, GitHub could list only the changes since the last build from main.
+          if [ "$SIGNED" = true ]; then
+            files+=(appcast.xml)
+          else
+            options+=(--prerelease)
+            printf '%s\n\n' "This build isn't notarized by Apple, so macOS blocks it the first time. Try to open Sift, then go to System Settings → Privacy & Security and choose **Open Anyway**." > notes.md
+          fi
+          scripts/release-notes.sh "${GITHUB_REF_NAME#v}" >> notes.md
           previous=$(gh release list --exclude-pre-releases --limit 1 --json tagName --jq '.[].tagName')
           if [ -n "$previous" ]; then
-            options+=(--generate-notes --notes-start-tag "$previous")
-          else
-            options+=(--notes "The first release of Sift.")
+            printf '\n[Every code change since %s](https://github.com/%s/compare/%s...%s)\n' \
+              "${previous#v}" "$GH_REPO" "$previous" "$GITHUB_REF_NAME" >> notes.md
           fi
-          if [ "$SIGNED" != true ]; then
-            options+=(--prerelease --notes "This build isn't notarized by Apple, so macOS blocks it the first time. Try to open Sift, then go to System Settings → Privacy & Security and choose **Open Anyway**.")
-          fi
-          gh release create "$GITHUB_REF_NAME" Sift.dmg --title "Sift ${GITHUB_REF_NAME#v}" "${options[@]}"
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "Sift ${GITHUB_REF_NAME#v}" --notes-file notes.md "${options[@]}"
 
   main-build:
     needs: sign
@@ -217,6 +229,10 @@ jobs:
           git clone --depth 1 git@github.com:srtfisher/homebrew-sift.git tap
           cd tap
           sed -i -E "s/^  version \".*\"/  version \"$version\"/; s/^  sha256 \".*\"/  sha256 \"$checksum\"/" Casks/sift.rb
+          # Sift updates itself, so a plain `brew upgrade` can leave it alone.
+          if ! grep -qF auto_updates Casks/sift.rb; then
+            sed -i 's/^  depends_on arch:/  auto_updates true\n&/' Casks/sift.rb
+          fi
           grep -qF "version \"$version\"" Casks/sift.rb
           grep -qF "sha256 \"$checksum\"" Casks/sift.rb
           if git diff --quiet; then exit 0; fi
