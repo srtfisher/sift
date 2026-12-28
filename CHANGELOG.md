@@ -1,5 +1,9 @@
 # What's new in Sift
 
+## 0.1.4
+
+- **A hundred calls is a lot.** Sift has something to say when you get there.
+
 ## 0.1.3
 
 Sift now keeps itself up to date.

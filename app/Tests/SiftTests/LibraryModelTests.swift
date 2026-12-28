@@ -67,6 +67,31 @@ struct LibraryModelTests {
         #expect(model.arriving == nil && !model.awaitsArrival)
     }
 
+    @Test(arguments: [(97, nil), (98, 100), (140, 142)])
+    func theHundredthCallIsCelebratedOnce(more: Int, expected: Int?) async throws {
+        for number in 0..<more {
+            let folder = notes.appending(path: "Call \(number)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try "---\nid: \"\(number)\"\ntitle: \"\(number)\"\n---\n\nnotes"
+                .write(to: folder.appending(path: "Notes.md"), atomically: true, encoding: .utf8)
+        }
+        let defaults = UserDefaults(suiteName: "sift-tests-\(UUID().uuidString)")!
+        let model = LibraryModel(engine: engine, dataFolder: data, defaults: defaults)
+        model.refresh()
+        for _ in 0..<500 where model.known.count < more + 2 { try await Task.sleep(for: .milliseconds(10)) }
+        model.isInView = true
+        for (id, milestone) in [("A", expected), ("B", nil)] {
+            model.finished(
+                Recording(
+                    id: id, app: nil, title: id, startedAt: 0, stage: .noted, micPath: "", callPath: "",
+                    folder: id))
+            model.select(id)
+            model.beginArrival(animated: false)
+            #expect(model.milestone == milestone)
+            model.dismissMilestone()
+        }
+    }
+
     @Test func aLateEditFromAnotherMeetingIsIgnored() {
         model.select("A")
         model.select("B")

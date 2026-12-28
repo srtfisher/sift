@@ -38,6 +38,8 @@ final class LibraryModel {
     private var unopened: Set<String> = []
     /// The meeting whose new notes are being shown off right now, by id.
     private(set) var arriving: String?
+    /// How many calls there are, while the owner is being told they reached a hundred.
+    private(set) var milestone: Int?
     /// Whether any of the library window can be seen.
     var isInView = false
     var query = "" { didSet { if query != oldValue { list() } } }
@@ -63,6 +65,7 @@ final class LibraryModel {
     @ObservationIgnored var deleteRecording: (Recording) -> Void = { _ in }
     @ObservationIgnored private let engine: Engine
     @ObservationIgnored private let trashLog: TrashLog
+    @ObservationIgnored private let defaults: UserDefaults
     /// Nothing opens by itself after a deletion, until the owner picks something.
     @ObservationIgnored private var staysUnselected = false
     @ObservationIgnored private var revision = ""
@@ -73,8 +76,9 @@ final class LibraryModel {
     @ObservationIgnored private var needsListing = false
     @ObservationIgnored private var watcher: FolderWatcher?
 
-    init(engine: Engine, dataFolder: URL) {
+    init(engine: Engine, dataFolder: URL, defaults: UserDefaults = .standard) {
         self.engine = engine
+        self.defaults = defaults
         trashLog = TrashLog(file: dataFolder.appending(path: "trash.json"))
         ask = AskModel { try engine.ask(question: $0, conversation: $1) }
     }
@@ -198,13 +202,23 @@ final class LibraryModel {
     func beginArrival(animated: Bool) {
         guard awaitsArrival, let id = meeting?.id else { return }
         unopened.remove(id)
-        guard animated else { return }
+        guard animated else { return celebrateHundredthCall() }
         arriving = id
         Task {
             try? await Task.sleep(for: .seconds(ArrivalPath.duration + 0.4))
             if arriving == id { arriving = nil }
+            celebrateHundredthCall()
         }
     }
+
+    private func celebrateHundredthCall() {
+        let key = "hasCelebratedHundredthCall"
+        guard known.count >= 100, !defaults.bool(forKey: key) else { return }
+        defaults.set(true, forKey: key)
+        milestone = known.count
+    }
+
+    func dismissMilestone() { milestone = nil }
 
     func gaveUp(on recording: Recording) {
         guard awaited == recording.id else { return }
