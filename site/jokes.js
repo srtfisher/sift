@@ -53,4 +53,26 @@
       { duration: 500, delay: 250, fill: 'backwards', easing: 'cubic-bezier(.34, 1.56, .64, 1)' },
     );
   });
+
+  const head = 'font: 700 20px system-ui; color: #c93321';
+  const label = 'font-weight: 700';
+  console.log(
+    `%cNotes: your visit to Sift
+
+%cSummary%c
+You came to look at a website. You are now looking at how it was made.
+
+%cDecisions%c
+None.
+
+%cAction items%c
+You: close the inspector by end of day.
+Sift: pretend this never happened.
+
+%cOpen questions%c
+Is this what you do on calls?
+
+The rest is at https://github.com/srtfisher/sift`,
+    head, label, '', label, '', label, '', label, '',
+  );
 }
