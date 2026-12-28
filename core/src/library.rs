@@ -1,6 +1,7 @@
 //! Working state for each recording: its stage, audio and transcript, in Application Support.
 
 use crate::error::{PathContext, Result, SiftError, write_atomically};
+use crate::voices::Presence;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
@@ -142,6 +143,20 @@ impl Library {
 
     pub fn save_jottings(&self, id: &str, text: &str) -> Result<()> {
         write_atomically(&self.dir(id)?.join("jottings.md"), text)
+    }
+
+    pub fn presence(&self, id: &str) -> Result<Vec<Presence>> {
+        let path = self.dir(id)?.join("presence.json");
+        match std::fs::read(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            // Names are a welcome extra, so a damaged file must not hold up the transcript.
+            json => Ok(serde_json::from_slice(&json.at("read", &path)?).unwrap_or_default()),
+        }
+    }
+
+    pub fn save_presence(&self, id: &str, presence: &[Presence]) -> Result<()> {
+        let json = serde_json::to_string(presence).expect("presence is always valid JSON");
+        write_atomically(&self.dir(id)?.join("presence.json"), &json)
     }
 
     /// Oldest first. Folders that cannot be read are skipped.

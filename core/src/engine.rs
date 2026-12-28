@@ -17,6 +17,7 @@ use crate::revise::{self, Versions};
 use crate::tags;
 use crate::templates::{Template, Templates};
 use crate::transcript::{self, Turn, Word};
+use crate::voices::{self, Clues, Presence, VoiceName};
 use jiff::Timestamp;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -246,6 +247,7 @@ impl Engine {
     }
 
     pub fn finish(&self, id: String, on_speakers: bool) -> Result<Recording> {
+        let _saving = self.details.lock().unwrap();
         self.recording(self.library.finish(&id, on_speakers, Timestamp::now())?)
     }
 
@@ -271,10 +273,37 @@ impl Engine {
         self.library.save_jottings(&id, &text)
     }
 
-    /// A transcript of what has been said so far. Other people are not told apart until the end.
-    pub fn live_lines(&self, mic: Vec<Word>, call: Vec<Word>) -> Vec<LiveLine> {
+    /// Keeps who was unmuted when, for the finished transcript.
+    pub fn save_presence(&self, id: String, presence: Vec<Presence>) -> Result<()> {
+        self.library.save_presence(&id, &presence)
+    }
+
+    /// Names the voices on a call that is still going on, and returns every name known so far.
+    /// Slow when it has to ask the assistant.
+    pub fn name_voices(
+        &self,
+        id: String,
+        mic: Vec<Word>,
+        call: Vec<Word>,
+        clues: Clues,
+    ) -> Result<Vec<VoiceName>> {
         let owner = self.owner();
-        transcript::build(&owner, &mic, &call, &[], true)
+        let config = self.config();
+        let model = match config.provider {
+            Provider::Claude => "sonnet",
+            Provider::OpenAi => &config.openai_model,
+        };
+        let attendees = self.library.load(&id)?.attendees;
+        let details = voices::Call { owner: &owner, attendees: &attendees };
+        voices::name(self.assistant(), model, &details, &call, &clues, |labels| {
+            transcript::render(&transcript::build(&owner, &mic, &call, labels, true))
+        })
+    }
+
+    /// A transcript of what has been said so far.
+    pub fn live_lines(&self, mic: Vec<Word>, call: Vec<Word>, clues: Clues) -> Vec<LiveLine> {
+        let owner = self.owner();
+        transcript::build(&owner, &mic, &call, &voices::label(&call, &clues), true)
             .into_iter()
             .map(|u| LiveLine {
                 is_owner: u.speaker == owner,
@@ -293,7 +322,9 @@ impl Engine {
         turns: Vec<Turn>,
     ) -> Result<Recording> {
         let on_speakers = self.library.load(&id)?.on_speakers;
-        let utterances = transcript::build(&self.owner(), &mic, &call, &turns, on_speakers);
+        let clues = Clues { turns, presence: self.library.presence(&id)?, names: Vec::new() };
+        let labels = voices::label(&call, &clues);
+        let utterances = transcript::build(&self.owner(), &mic, &call, &labels, on_speakers);
         let _saving = self.details.lock().unwrap();
         self.recording(self.library.save_transcript(
             &id,
@@ -761,9 +792,60 @@ mod tests {
         let word = |text: &str, start| Word { text: text.into(), start, end: start + 0.3 };
         let call = vec![word("ship", 0.0), word("it", 0.4), word("friday", 0.8)];
         let mic = [call.clone(), vec![word("agreed", 5.0)]].concat();
-        let lines = engine.live_lines(mic, call);
+        let lines = engine.live_lines(mic, call, Clues::default());
         let lines: Vec<_> = lines.iter().map(|l| (l.is_owner, l.text.as_str())).collect();
         assert_eq!(lines, [(false, "ship it friday"), (true, "agreed")]);
+    }
+
+    fn said(voice: &str, start: f64) -> (Vec<Word>, Turn) {
+        let word = |i: u8| {
+            let start = start + f64::from(i);
+            Word { text: "word".into(), start, end: start + 0.9 }
+        };
+        ((0..5).map(word).collect(), Turn { speaker: voice.into(), start, end: start + 5.0 })
+    }
+
+    #[test]
+    fn voices_get_names_while_the_call_goes_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let reply = r#"echo '{"structured_output":{"speakers":[{"label":"Speaker 2","name":"Marcus"},{"label":"Speaker 1","name":"Sean"},{"label":"Speaker 9","name":"Jo"}]}}'"#;
+        let engine = engine(dir.path(), "exit 1", reply);
+        let id = engine.begin(None).unwrap().id;
+        let ((first, a), (second, b)) = (said("a", 0.0), said("b", 10.0));
+        let call = [first, second].concat();
+        let mut clues = Clues { turns: vec![a, b], ..Clues::default() };
+        clues.names = engine.name_voices(id, vec![], call.clone(), clues.clone()).unwrap();
+        assert_eq!(clues.names, [VoiceName { voice: "b".into(), name: "Marcus".into() }]);
+        let lines = engine.live_lines(vec![], call, clues);
+        let speakers: Vec<_> = lines.iter().map(|l| l.speaker.as_str()).collect();
+        assert_eq!(speakers, ["Speaker 1", "Marcus"]);
+        assert!(std::fs::read_to_string(dir.path().join("input")).unwrap().contains("Speaker 2"));
+    }
+
+    #[test]
+    fn the_only_guest_is_named_without_asking() {
+        let dir = tempfile::tempdir().unwrap();
+        let event = r#"echo '{"structured_output":{"found":true,"title":"1:1","location":"","link":"","attendees":[{"name":"Sean Fisher","email":""},{"name":"Priya","email":""}]}}'"#;
+        let engine = engine(dir.path(), event, "exit 1");
+        let id = engine.begin(None).unwrap().id;
+        engine.find_event(id.clone()).unwrap();
+        let (call, turn) = said("a", 0.0);
+        let clues = Clues { turns: vec![turn], ..Clues::default() };
+        let names = engine.name_voices(id, vec![], call, clues).unwrap();
+        assert_eq!(names, [VoiceName { voice: "a".into(), name: "Priya".into() }]);
+    }
+
+    #[test]
+    fn the_finished_transcript_uses_the_names_the_call_app_showed() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path(), "exit 1", "exit 1");
+        let id = engine.begin(Some("Zoom".into())).unwrap().id;
+        let shown = Presence { start: 0.0, unmuted: Some(vec!["Priya".into()]) };
+        engine.save_presence(id.clone(), vec![shown]).unwrap();
+        engine.finish(id.clone(), false).unwrap();
+        let (call, turn) = said("a", 1.0);
+        engine.save_transcript(id.clone(), vec![], call, vec![turn]).unwrap();
+        assert!(engine.library.transcript(&id).unwrap().starts_with("**Priya** 0:01"));
     }
 
     #[test]

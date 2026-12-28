@@ -20,3 +20,4 @@ pub mod tags;
 pub mod templates;
 pub mod tool;
 pub mod transcript;
+pub mod voices;
