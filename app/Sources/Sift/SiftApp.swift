@@ -12,7 +12,7 @@ struct SiftApp: App {
             } else {
                 Text(delegate.launchProblem ?? "Sift is starting…")
                 Button("Open Sift's Data Folder") { NSWorkspace.shared.open(AppDelegate.dataFolder) }
-                Button("Report a Problem…") { ProblemReporter.open(error: delegate.launchProblem) }
+                Button("Report a Problem…") { ProblemReporter.open() }
                 Button("Quit Sift") { NSApp.terminate(nil) }
             }
         } label: {
@@ -57,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model?.updatePresence()
         } catch {
             launchProblem = error.localizedDescription
+            ProblemReporter.note(error)
         }
     }
 

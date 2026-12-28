@@ -1,4 +1,5 @@
 import Foundation
+import SiftKit
 import Testing
 
 @testable import Sift
@@ -44,10 +45,20 @@ struct ProblemReporterTests {
         #expect(find(at: start.addingTimeInterval(8 * 86_400)) == nil)
     }
 
-    @Test func aReportFromTheMenuIncludesTheLastProblem() {
-        ProblemReporter.lastProblem = "No space left"
-        #expect(ProblemReporter.report().error == "No space left")
-        #expect(ProblemReporter.report(error: "Other").error == "Other")
-        ProblemReporter.lastProblem = nil
+    @Test func aReportNamesTheKindOfProblemAndNeverQuotesIt() {
+        let said = "Claude's answer was not in the right form: invalid type: string \"Priya is leaving in March\""
+        ProblemReporter.note(SiftError.Assistant(message: said))
+        let report = ProblemReporter.report()
+        #expect(report.error == "SiftError.Assistant")
+        #expect(!report.url.absoluteString.contains("Priya") && !report.body.contains("March"))
+
+        ProblemReporter.note(SiftError.Meeting(message: "\"2026-12-01 1400 Acme merger\" is no longer in the notes folder."))
+        #expect(ProblemReporter.report().error == "SiftError.Meeting")
+        ProblemReporter.note(CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: "/Users/ada/Acme.md"]))
+        #expect(ProblemReporter.report().error == "NSCocoaErrorDomain 4")
+        ProblemReporter.note(CancellationError())
+        #expect(ProblemReporter.report().error?.contains("CancellationError") == true)
+        ProblemReporter.note(nil)
+        #expect(ProblemReporter.report().error == nil)
     }
 }

@@ -403,7 +403,7 @@ final class AppModel {
                     announce(done)
                 } catch {
                     failed.insert(next.id)
-                    ProblemReporter.lastProblem = error.localizedDescription
+                    ProblemReporter.note(error)
                     if library.isOnline && reported.insert(next.id).inserted {
                         panel.show(
                             .problem(
@@ -471,11 +471,10 @@ final class AppModel {
     }
 
     private func report(_ error: Error) {
-        let message = error.localizedDescription
-        ProblemReporter.lastProblem = message
+        ProblemReporter.note(error)
         panel.show(
-            .problem(message, action: "Report…"),
-            actions: .init(primary: { ProblemReporter.open(error: message) }))
+            .problem(error.localizedDescription, action: "Report…"),
+            actions: .init(primary: { ProblemReporter.open() }))
     }
 
     /// macOS takes a few seconds to write a crash down, and the panel may be asking to carry on.

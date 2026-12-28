@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Opens GitHub with a report filled in, for the person to read and submit themselves.
 enum ProblemReporter {
-    /// The last thing Sift said went wrong, which a report from the menu includes.
-    static var lastProblem: String?
+    /// The kind of thing that last went wrong, which a report from the menu includes.
+    private(set) static var lastProblem: String?
     private(set) static var crash: CrashSummary?
     private static let seenKey = "crashesSeenUntil"
 
@@ -28,15 +28,29 @@ enum ProblemReporter {
         defaults.set(now, forKey: seenKey)
     }
 
-    static func report(error: String? = nil) -> ProblemReport {
+    static func note(_ error: Error?) {
+        lastProblem = error.map(kind)
+    }
+
+    /// Names an error without its message, which can quote a meeting.
+    static func kind(of error: Error) -> String {
+        let mirror = Mirror(reflecting: error)
+        if mirror.displayStyle == .enum {
+            return "\(type(of: error))" + (mirror.children.first?.label.map { ".\($0)" } ?? ".\(error)")
+        }
+        let error = error as NSError
+        return "\(error.domain) \(error.code)"
+    }
+
+    static func report() -> ProblemReport {
         let system = ProcessInfo.processInfo.operatingSystemVersionString
         return ProblemReport(
             version: AppVersion.label(Bundle.main.infoDictionary ?? [:]),
-            system: "macOS \(system)", error: error ?? lastProblem, crash: crash,
+            system: "macOS \(system)", error: lastProblem, crash: crash,
             names: [NSFullUserName(), NSUserName()])
     }
 
-    static func open(error: String? = nil) {
-        NSWorkspace.shared.open(report(error: error).url)
+    static func open() {
+        NSWorkspace.shared.open(report().url)
     }
 }

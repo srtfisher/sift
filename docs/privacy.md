@@ -15,6 +15,6 @@ Sift uses your own Claude or ChatGPT account and has no server of its own. If Cl
 
 To look for new versions, Sift downloads a small file from GitHub once a day. GitHub sees your IP address and which version of Sift you have, and nothing about your meetings. You can turn this off in Settings.
 
-**Reporting a problem** sends nothing by itself. **Report a Problem…** opens a page on GitHub in your browser with the report filled in: your version of Sift and macOS, the message Sift showed, and, after a crash, where in Sift's code it happened. File paths and your name are taken out, and nothing from your meetings goes in. To find a crash, Sift reads the reports macOS keeps about it in `~/Library/Logs/DiagnosticReports`. Nothing leaves your Mac until you submit the page, and what you submit is public.
+**Reporting a problem** sends nothing by itself. **Report a Problem…** opens a page on GitHub in your browser with the report filled in: your version of Sift and macOS, the kind of problem Sift ran into, and, after a crash, where in Sift's code it happened. The message Sift showed you is left out, because it can name a file or a meeting, so nothing from your meetings goes in. To find a crash, Sift reads the reports macOS keeps about it in `~/Library/Logs/DiagnosticReports`. Nothing leaves your Mac until you submit the page, and what you submit is public.
 
 **Ask before you record.** Sift does not tell the other people on the call that it is recording, and some places require everyone's consent.

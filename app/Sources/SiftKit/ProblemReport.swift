@@ -128,7 +128,7 @@ public struct ProblemReport {
             "Sift \(version), \(system)",
         ]
         if let error = redactedError {
-            parts.append("**Sift said**\n\n```\n\(error)\n```")
+            parts.append("**Problem:** `\(error)`")
         }
         if let crash {
             let steps = crash.frames.prefix(frames).joined(separator: "\n")
