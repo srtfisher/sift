@@ -80,6 +80,28 @@ struct MarkdownEditorTests {
         #expect(view.selectedRange().location == 7)
     }
 
+    @Test func checkboxesShowAPointingHand() throws {
+        let view = editor("- [ ] one\n- plain", cursorAfter: "one")
+        view.layoutSubtreeIfNeeded()
+        func cursor(x: CGFloat, line: Int) throws -> NSCursor {
+            let y = view.textContainerOrigin.y + 9 + CGFloat(line) * 25
+            let event = try #require(
+                NSEvent.mouseEvent(
+                    with: .mouseMoved, location: view.convert(NSPoint(x: x, y: y), to: nil),
+                    modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                    eventNumber: 0, clickCount: 0, pressure: 0))
+            NSCursor.arrow.set()
+            view.mouseMoved(with: event)
+            return NSCursor.current
+        }
+        let box = view.textContainerOrigin.x + 8
+        #expect(try cursor(x: box, line: 0) == .pointingHand)
+        #expect(try cursor(x: box + 40, line: 0) != .pointingHand)
+        #expect(try cursor(x: box, line: 1) != .pointingHand)
+        view.isEditable = false
+        #expect(try cursor(x: box, line: 0) != .pointingHand)
+    }
+
     @Test func undoBelongsToOneMeeting() {
         let first = editor("first", cursorAfter: "first")
         type("!", in: first)
