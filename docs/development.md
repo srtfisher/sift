@@ -21,6 +21,8 @@ SIFT_E2E=1 swift test --package-path app --disable-keychain   # real speech mode
 
 Set `SIFT_DATA_DIR` to run the app with a separate data folder.
 
+The Mac jobs in GitHub Actions can run on your own Mac instead of GitHub's. See [Running the Mac jobs on your own Mac](mac-runner.md).
+
 ## Build it yourself
 
 1. Install [Xcode](https://apps.apple.com/app/xcode/id497799835) from the App Store, open it once, and accept its terms.
