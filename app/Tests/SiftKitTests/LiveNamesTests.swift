@@ -21,4 +21,17 @@ struct LiveNamesTests {
         }
         #expect(names.current.presence.map(\.start) == [1, 3])
     }
+
+    @Test func carryingOnAfterACrashKeepsWhoWasThere() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "sift-\(UUID().uuidString)")
+        let engine = try Engine(dataDir: folder.path, ownerName: "Sean")
+        let recording = try engine.begin(app: "Zoom")
+        for (name, time) in [("Priya", 1.0), ("Marcus", 60)] {
+            let names = LiveNames(engine: engine, recording: recording) { 0 }
+            names.note([name], at: time)
+            names.note(names: [name])
+        }
+        #expect(engine.seen(id: recording.id) == ["Marcus", "Priya"])
+        #expect(try engine.presence(id: recording.id).map(\.start) == [1, 60])
+    }
 }

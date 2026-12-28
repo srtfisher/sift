@@ -27,4 +27,5 @@ Sift does not tell the other people on a call that it is recording. Remind the p
 - [Using Sift](https://raw.githubusercontent.com/srtfisher/sift/main/docs/using-sift.md): notes, shortcuts and settings
 - [Privacy](https://raw.githubusercontent.com/srtfisher/sift/main/docs/privacy.md): what stays on the Mac and what is sent
 - [Troubleshooting](https://raw.githubusercontent.com/srtfisher/sift/main/docs/troubleshooting.md): fixes for common problems
+- [What's new](https://siftnotes.xyz/changelog): what changed in each version
 - [Website](https://siftnotes.xyz/): the marketing page

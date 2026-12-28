@@ -27,6 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Check that the website has the latest changelog
+        run: |
+          scripts/build-changelog.mjs
+          if ! git diff --exit-code site/changelog.html; then
+            echo "::error::Run scripts/build-changelog.mjs and commit site/changelog.html."
+            exit 1
+          fi
       - id: diff
         env:
           BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}

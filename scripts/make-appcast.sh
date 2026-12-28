@@ -38,7 +38,7 @@ cat <<XML
       <sparkle:shortVersionString>$version</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>$minimum</sparkle:minimumSystemVersion>
       <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-      <sparkle:fullReleaseNotesLink>$repository/blob/main/CHANGELOG.md</sparkle:fullReleaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://siftnotes.xyz/changelog</sparkle:fullReleaseNotesLink>
       <description sparkle:format="markdown"><![CDATA[$notes]]></description>
       <enclosure url="$repository/releases/download/v$version/Sift.dmg" length="$(($(wc -c < "$dmg")))" type="application/octet-stream" sparkle:edSignature="$signature"/>
     </item>

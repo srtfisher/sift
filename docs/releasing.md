@@ -1,6 +1,6 @@
 # Releasing Sift
 
-1. Describe the new version at the top of [CHANGELOG.md](../CHANGELOG.md) and merge that.
+1. Describe the new version at the top of [CHANGELOG.md](../CHANGELOG.md), run `scripts/build-changelog.mjs` to update the website's copy, and merge both.
 2. Push a version tag from `main`:
 
    ```sh
@@ -13,7 +13,7 @@ The [Release workflow](../.github/workflows/release.yml) builds Sift, sets the a
 
 ## Write the changelog
 
-People read these notes in the update window, on the GitHub release and in the changelog, usually while deciding whether to update. The release stops if the version has no entry.
+People read these notes in the update window, on the GitHub release and at [siftnotes.xyz/changelog](https://siftnotes.xyz/changelog), usually while deciding whether to update. The release stops if the version has no entry. CI stops if the website's copy is out of date.
 
 - Say what someone can do now, or what stopped going wrong, in the words they see in the app. Leave out pull requests, file names and how it was built.
 - Leave out changes nobody using Sift would notice. If that is all of them, say so in one plain sentence.

@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
 
 const AUDIO: [&str; 2] = ["mic.caf", "call.caf"];
+/// How long after a crash a call is likely to still be going on.
+const RESUMABLE: SignedDuration = SignedDuration::from_mins(15);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "lowercase")]
@@ -181,25 +183,38 @@ impl Library {
         Ok(meetings)
     }
 
-    /// Closes recordings that a crash or restart cut short. Call only at launch.
-    pub fn recover(&self) -> Result<()> {
-        for mut meeting in self.list()? {
-            if meeting.stage != Stage::Recording {
-                continue;
-            }
-            let dir = self.dir(&meeting.id)?;
-            let last_written = AUDIO
-                .iter()
-                .filter_map(|name| std::fs::metadata(dir.join(name)).ok()?.modified().ok())
-                .max()
-                .and_then(|t| Timestamp::try_from(t).ok());
-            meeting.stage = if last_written.is_some() { Stage::Recorded } else { Stage::Empty };
-            meeting.ended_at = last_written.or(Some(meeting.started_at));
-            // Unknown after a crash; assuming speakers keeps the echo checks on.
-            meeting.on_speakers = true;
-            self.save(&meeting)?;
+    /// Closes recordings that a crash or restart cut short. The latest is left open and returned if
+    /// its call could still be going on. Call only at launch.
+    pub fn recover(&self, now: Timestamp) -> Result<Option<Meeting>> {
+        let mut open: Vec<Meeting> =
+            self.list()?.into_iter().filter(|m| m.stage == Stage::Recording).collect();
+        let latest = open.pop_if(|m| {
+            self.last_written(&m.id).is_some_and(|t| now.duration_since(t) < RESUMABLE)
+        });
+        for meeting in open {
+            self.close(&meeting.id)?;
         }
-        Ok(())
+        Ok(latest)
+    }
+
+    /// Ends a recording that was cut short, at the last moment it has.
+    pub fn close(&self, id: &str) -> Result<()> {
+        let mut meeting = self.load(id)?;
+        let last_written = self.last_written(id);
+        meeting.stage = if last_written.is_some() { Stage::Recorded } else { Stage::Empty };
+        meeting.ended_at = last_written.or(Some(meeting.started_at));
+        // Unknown after a crash; assuming speakers keeps the echo checks on.
+        meeting.on_speakers = true;
+        self.save(&meeting)
+    }
+
+    fn last_written(&self, id: &str) -> Option<Timestamp> {
+        let dir = self.dir(id).ok()?;
+        AUDIO
+            .iter()
+            .filter_map(|name| std::fs::metadata(dir.join(name)).ok()?.modified().ok())
+            .max()
+            .and_then(|t| Timestamp::try_from(t).ok())
     }
 
     pub fn purge_audio(&self, days: u32, now: Timestamp) -> Result<()> {
@@ -272,10 +287,28 @@ mod tests {
         let kept = library.begin(None, start()).unwrap().id;
         add_audio(&library, &kept);
         let silent = library.begin(None, start()).unwrap().id;
-        library.recover().unwrap();
+        let later = Timestamp::now() + SignedDuration::from_mins(16);
+        assert!(library.recover(later).unwrap().is_none());
         assert_eq!(library.load(&kept).unwrap().stage, Stage::Recorded);
         assert!(library.load(&kept).unwrap().ended_at.is_some());
         assert_eq!(library.load(&silent).unwrap().stage, Stage::Empty);
+    }
+
+    #[test]
+    fn only_the_latest_recording_can_be_carried_on() {
+        let (_dir, library) = library();
+        let older = library.begin(None, start()).unwrap().id;
+        let latest = library.begin(Some("Zoom".into()), at("2026-12-22T15:00:00Z")).unwrap().id;
+        add_audio(&library, &older);
+        add_audio(&library, &latest);
+        let open = library.recover(Timestamp::now()).unwrap().unwrap();
+        assert_eq!((&open.id, open.stage), (&latest, Stage::Recording));
+        assert_eq!(library.load(&older).unwrap().stage, Stage::Recorded);
+
+        library.close(&latest).unwrap();
+        let closed = library.load(&latest).unwrap();
+        assert_eq!((closed.stage, closed.on_speakers), (Stage::Recorded, true));
+        assert!(library.recover(Timestamp::now()).unwrap().is_none());
     }
 
     #[test]

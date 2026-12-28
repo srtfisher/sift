@@ -85,7 +85,7 @@ You need a Mac with Apple silicon (Intel Macs won't work), macOS 26 or later, an
 
 When you open Sift, it walks you through the rest: the microphone, call audio, the speech model, and Claude or ChatGPT, which it can install and help you sign in to. You can skip any step and come back to it in Settings.
 
-Sift checks for new versions once a day and shows you [what's new](CHANGELOG.md) before it installs one. If you have version 0.1.2 or earlier, download Sift again and replace the old copy, or run `brew upgrade --cask srtfisher/sift/sift`, one last time. To try changes before they are released, download **Latest from main** from the [releases page](https://github.com/srtfisher/sift/releases) when there is one. **Settings… → General** shows which version you have.
+Sift checks for new versions once a day and shows you [what's new](https://siftnotes.xyz/changelog) before it installs one. If you have version 0.1.2 or earlier, download Sift again and replace the old copy, or run `brew upgrade --cask srtfisher/sift/sift`, one last time. To try changes before they are released, download **Latest from main** from the [releases page](https://github.com/srtfisher/sift/releases) when there is one. **Settings… → General** shows which version you have.
 
 ## Learn more
 

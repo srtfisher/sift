@@ -2,6 +2,7 @@
 
 ## 0.1.7
 
+- **Pick up where you left off.** If Sift ever quits in the middle of a call, open it again. It notices you're still on the call and carries on with the same recording, with everything you typed.
 - **Know when something isn't being recorded.** Sift now tells you if your Mac runs out of space, or if it loses the microphone or the sound of the call. It keeps trying to get them back.
 - **Bluetooth headsets behave.** Recording with a headset's microphone no longer starts over again and again, which could cut out the call.
 - **The live transcript says when it stops.** Your recording carries on without it.

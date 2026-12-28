@@ -5,7 +5,10 @@ enum PanelContent: Equatable {
     case ask(app: String)
     /// Something other than Sift's own buttons wants to record.
     case askForLink
+    /// Sift stopped partway through a recording that no call app was part of.
+    case askToResume
     case recording
+    case resumed
     case writing
     case ready(title: String)
     case nothingSaid
@@ -150,7 +153,9 @@ extension PanelContent {
         switch self {
         case .ask(let app): "You're in a call on \(app)"
         case .askForLink: "Start taking notes?"
+        case .askToResume: "Keep recording?"
         case .recording: "Sift is listening"
+        case .resumed: "Sift is listening again"
         case .writing: "Writing your notes"
         case .ready(let title): title
         case .nothingSaid: "No notes this time"
@@ -164,6 +169,8 @@ extension PanelContent {
         switch self {
         case .ask: "Want Sift to take notes?"
         case .askForLink: "A link or another app asked Sift to record."
+        case .askToResume: "Sift stopped partway through a recording."
+        case .resumed: "It stopped partway through your call, and is carrying on with the same recording."
         case .recording: "Your notes come after the call. Jot down anything you want in them."
         case .writing: "They'll be ready in a few minutes."
         case .ready: "Your notes are ready."
@@ -177,7 +184,8 @@ extension PanelContent {
     var primaryLabel: String? {
         switch self {
         case .ask, .askForLink: "Start Sift"
-        case .recording: "Open Notepad"
+        case .askToResume: "Keep Recording"
+        case .recording, .resumed: "Open Notepad"
         case .ready: "Open Notes"
         case .problem(_, let action): action
         default: nil
@@ -187,6 +195,7 @@ extension PanelContent {
     var secondaryLabel: String? {
         switch self {
         case .ask, .askForLink: "Not Now"
+        case .askToResume: "Write Notes"
         case .ready, .problem: "Dismiss"
         default: nil
         }
@@ -194,8 +203,8 @@ extension PanelContent {
 
     var image: Image {
         switch self {
-        case .ask, .askForLink, .ready: Image(nsImage: SiftMark.image(size: 24))
-        case .recording: Image(systemName: "waveform")
+        case .ask, .askForLink, .askToResume, .ready: Image(nsImage: SiftMark.image(size: 24))
+        case .recording, .resumed: Image(systemName: "waveform")
         case .writing: Image(systemName: "text.append")
         case .nothingSaid: Image(systemName: "moon.zzz")
         case .offline: Image(systemName: "wifi.slash")
@@ -274,7 +283,7 @@ struct PanelView: View {
                     .font(.title3.weight(.medium))
                     .foregroundStyle(.sift)
                     .symbolEffect(
-                        .variableColor.iterative, isActive: content == .recording && !reduceMotion)
+                        .variableColor.iterative, isActive: [.recording, .resumed].contains(content) && !reduceMotion)
                     .frame(width: 26, height: 26)
                     .accessibilityHidden(true)
                 if case .ready = content, !reduceMotion { SettlingDots() }

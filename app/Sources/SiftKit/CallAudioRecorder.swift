@@ -20,8 +20,8 @@ final class CallAudioRecorder: @unchecked Sendable {
     private var usedLoudspeaker = false
     private var failedAttempts = 0
 
-    init(url: URL, start: TimeInterval) throws {
-        writer = try TrackWriter(url: url, start: start)
+    init(writer: TrackWriter) {
+        self.writer = writer
         includesSift = false
     }
 

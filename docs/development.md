@@ -6,8 +6,8 @@
 | `app/` | Swift: recording, speech and the windows |
 | `mcp/` | Rust: the read-only MCP server |
 | `raycast/` | The Raycast extension, whose commands open `sift://` links |
-| `site/` | The website: plain HTML, CSS and JavaScript, with no build step |
-| `CHANGELOG.md` | What people read before they update. See [Releasing](releasing.md) |
+| `site/` | The website: plain HTML, CSS and JavaScript, with no build step when it deploys. `scripts/build-changelog.mjs` makes its changelog page |
+| `CHANGELOG.md` | What people read before they update, also at [siftnotes.xyz/changelog](https://siftnotes.xyz/changelog). See [Releasing](releasing.md) |
 | `docs/` | Configuration, development and releasing |
 
 Speech is recognized by Apple's on-device model, and speakers are told apart by [FluidAudio](https://github.com/FluidInference/FluidAudio). Claude runs through [Claude Code](https://claude.com/claude-code). When Sift has it read a transcript it has no tools, so nothing said on a call can make it do anything but write. ChatGPT runs through [Codex](https://github.com/openai/codex), which can't give up every tool, so Sift turns off the shell, web search and anything else it can, and runs the rest in a read-only sandbox. Sift signs in to Codex separately, which keeps your own Codex instructions out of your notes.

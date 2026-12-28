@@ -17,7 +17,47 @@ public final class TrackWriter {
     /// `start` and the times passed to `append` are in seconds of host time.
     public init(url: URL, start: TimeInterval) throws {
         self.start = start
-        file = try AVAudioFile(
+        file = try Self.create(url)
+    }
+
+    /// Carries on with a file that an earlier writer left behind.
+    ///
+    /// Core Audio can only write a file from its beginning, so this copies it. The old file stays
+    /// in place until the copy is complete.
+    public init(resuming url: URL, start: TimeInterval) throws {
+        self.start = start
+        guard let old = try Self.existing(url) else {
+            file = try Self.create(url)
+            return
+        }
+        let copy = url.deletingLastPathComponent().appending(path: "resumed-\(url.lastPathComponent)")
+        file = try Self.create(copy)
+        guard let chunk = AVAudioPCMBuffer(
+            pcmFormat: old.processingFormat, frameCapacity: AVAudioFrameCount(Self.sampleRate * 10))
+        else { throw CocoaError(.fileReadUnknown) }
+        while old.framePosition < old.length {
+            try old.read(into: chunk)
+            guard chunk.frameLength > 0 else { break }
+            heardSound = heardSound || Self.hasSound(chunk)
+            try file.write(from: chunk)
+        }
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: copy)
+    }
+
+    /// How much an earlier writer left in a file, in seconds.
+    static func duration(of url: URL) throws -> TimeInterval {
+        try existing(url).map { Double($0.length) / sampleRate } ?? 0
+    }
+
+    /// A file that was left before any sound arrived has at most a header, which cannot be opened.
+    private static func existing(_ url: URL) throws -> AVAudioFile? {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size > 4_096 else { return nil }
+        return try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
+    }
+
+    private static func create(_ url: URL) throws -> AVAudioFile {
+        try AVAudioFile(
             forWriting: url,
             settings: [
                 AVFormatIDKey: kAudioFormatLinearPCM,
