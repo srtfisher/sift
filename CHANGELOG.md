@@ -1,5 +1,10 @@
 # What's new in Sift
 
+## 0.1.5
+
+- **Open a call while its notes are being written.** Click it in the sidebar to see how it's going, and the notes open there when they're ready.
+- **Small touches.** The pointer changes to a hand over a checkbox, and the selected meeting no longer has blue corners.
+
 ## 0.1.4
 
 - **See who's talking, during the call.** The live transcript now tells people apart and names them as soon as it can, instead of calling everyone "Them". In Zoom, allow Sift to use Zoom's names for the best results. In Meet and other apps, it works names out from the conversation and your calendar. To do that, Sift now sends the transcript to Claude or ChatGPT during the call while someone has no name. Hide the live transcript if you'd rather it waited until the end.
