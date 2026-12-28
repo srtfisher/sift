@@ -116,6 +116,19 @@ private struct LiveTranscriptView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             if live.recording.app == "Zoom" { ZoomAccessOffer() }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if live.hasTranscriptProblem && !live.lines.isEmpty {
+                Label(
+                    "The live transcript stopped. Your recording isn't affected.",
+                    systemImage: "exclamationmark.triangle"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.bar)
+            }
+        }
         .overlay {
             if live.hasTranscriptProblem && live.lines.isEmpty {
                 ContentUnavailableView(

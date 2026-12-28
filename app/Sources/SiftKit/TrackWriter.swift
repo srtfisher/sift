@@ -11,6 +11,8 @@ public final class TrackWriter {
     private let start: TimeInterval
     private var converter: AVAudioConverter?
     public private(set) var heardSound = false
+    /// Whether the latest sound could not be saved, as when the disk is full.
+    public private(set) var isFailing = false
 
     /// `start` and the times passed to `append` are in seconds of host time.
     public init(url: URL, start: TimeInterval) throws {
@@ -27,6 +29,14 @@ public final class TrackWriter {
             commonFormat: .pcmFormatFloat32,
             interleaved: false
         )
+    }
+
+    /// Like `append`, but keeps going after a failure, which `isFailing` then reports.
+    public func record(_ buffer: AVAudioPCMBuffer, at time: TimeInterval) {
+        do {
+            try append(buffer, at: time)
+            isFailing = false
+        } catch { isFailing = true }
     }
 
     public func append(_ buffer: AVAudioPCMBuffer, at time: TimeInterval) throws {
