@@ -52,6 +52,10 @@ button { font: inherit; cursor: pointer; }
 .button:active, .switch button:active { transform: scale(.97); }
 .button:hover { background: var(--navy); }
 
+.notice { background: var(--butter); font-size: 1rem; line-height: 1.4; text-align: center; }
+.notice p { padding-block: .7rem; }
+.notice a { font-weight: 700; }
+
 .top { display: flex; align-items: center; justify-content: space-between; padding-block: 1.25rem; }
 .top nav { display: flex; gap: clamp(1rem, 3vw, 2.25rem); }
 .top nav a { padding-block: .6rem; font-weight: 600; text-decoration: none; }
