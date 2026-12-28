@@ -78,6 +78,20 @@
     clicks += 1;
   };
 
+  const spill = (hole) => {
+    if (draining || !started) return;
+    const box = hole.getBoundingClientRect();
+    const home = section.getBoundingClientRect();
+    const paint = PAINT[[0, 1, 3][Math.floor(shot * 0.4) % 3]];
+    const text = MORE_TALK[shot % MORE_TALK.length];
+    ctx.font = `700 ${font}px "Bricolage Grotesque", system-ui, sans-serif`;
+    const piece = shot % 3 ? make(box.width * 0.42, 0, paint) : make(font * 1.05, ctx.measureText(text).width, paint, text);
+    shot += 1;
+    clicks = Math.max(clicks, 1);
+    place(piece, box.left - home.left + box.width / 2, box.top - home.top + box.height / 2, Math.random() - 0.5, (Math.random() - 0.5) * 12, -3);
+    wake();
+  };
+
   const drain = () => {
     draining = ticks;
     burst = [];
@@ -349,9 +363,53 @@
     return null;
   };
 
+  const giant = section.querySelector('.giant');
+  const holes = [...giant.querySelectorAll('.holes circle')];
+  let grip = null;
+  let pull = { x: 0, y: 0, vx: 0, vy: 0 };
+  let swinging = 0;
+
+  /** The S follows the hand on a spring, and springs home when let go. */
+  const swing = () => {
+    pull.vx = (pull.vx + ((grip?.dx ?? 0) - pull.x) * 0.16) * 0.78;
+    pull.vy = (pull.vy + ((grip?.dy ?? 0) - pull.y) * 0.16) * 0.78;
+    pull.x += pull.vx;
+    pull.y += pull.vy;
+    const resting = !grip && Math.hypot(pull.x, pull.y, pull.vx, pull.vy) < 0.3;
+    if (resting) pull = { x: 0, y: 0, vx: 0, vy: 0 };
+    giant.style.transform = resting ? '' : `translate(${pull.x}px, ${pull.y}px) rotate(${pull.vx * 0.35}deg)`;
+    swinging = resting ? 0 : requestAnimationFrame(swing);
+  };
+
+  const onGiant = (event) => !event.target.closest('a, .wrap > div')
+    && document.elementsFromPoint(event.clientX, event.clientY).some((one) => one.closest('.giant g'));
+
+  const shake = (event) => {
+    const reach = Math.min(110, width * 0.16);
+    const limit = (distance) => reach * Math.tanh(distance / reach);
+    const step = event.clientX - grip.lastX;
+    grip.dx = limit(event.clientX - grip.x);
+    grip.dy = limit(event.clientY - grip.y);
+    grip.lastX = event.clientX;
+    if (!step) return;
+    if (Math.sign(step) === grip.way) { grip.run += Math.abs(step); return; }
+    const hard = grip.run > 30;
+    grip.way = Math.sign(step);
+    grip.run = Math.abs(step);
+    if (!hard) return;
+    for (let i = 0; i < 3; i += 1) spill(holes[Math.floor(Math.random() * holes.length)]);
+  };
+
   section.addEventListener('pointerdown', (event) => {
     if (event.button || still.matches || draining) return;
     held = find(event);
+    if (!held && onGiant(event)) {
+      grip = { x: event.clientX, y: event.clientY, lastX: event.clientX, dx: 0, dy: 0, way: 0, run: 0 };
+      event.preventDefault();
+      section.setPointerCapture(event.pointerId);
+      section.style.cursor = 'grabbing';
+      if (!swinging) swing();
+    }
     if (!held) return;
     held.tap = { x: event.clientX, y: event.clientY, time: event.timeStamp };
     event.preventDefault();
@@ -360,13 +418,14 @@
     wake();
   });
   section.addEventListener('pointermove', (event) => {
-    if (held) {
+    if (grip) shake(event);
+    else if (held) {
       const home = section.getBoundingClientRect();
       held.x = event.clientX - home.left;
       held.y = event.clientY - home.top;
     } else if (event.pointerType === 'mouse' && !still.matches) {
       const over = find(event)?.body;
-      section.style.cursor = over ? (over === ball ? 'pointer' : 'grab') : '';
+      section.style.cursor = over === ball && over ? 'pointer' : over || onGiant(event) ? 'grab' : '';
     }
   });
   ['pointerup', 'pointercancel'].forEach((name) => section.addEventListener(name, (event) => {
@@ -375,6 +434,7 @@
       if (Math.hypot(event.clientX - x, event.clientY - y) < 8 && event.timeStamp - time < 400) shoot();
     }
     held = null;
+    grip = null;
     section.style.cursor = '';
   }));
   // Without this, a touch that lands on a pill scrolls the page and cancels the drag.
