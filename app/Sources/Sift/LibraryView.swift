@@ -28,6 +28,12 @@ struct LibraryView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .top) { banner }
+            .overlay {
+                if let calls = model.milestone {
+                    MilestoneView(calls: calls, dismiss: model.dismissMilestone).transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.3), value: model.milestone)
             .background(Color(nsColor: .siftPaper), ignoresSafeAreaEdges: .all)
             .toolbarBackground(Color(nsColor: .siftPaper), for: .windowToolbar)
         }
