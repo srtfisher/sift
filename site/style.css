@@ -123,6 +123,7 @@ h1 { max-width: 13em; font-size: clamp(2.75rem, 6.3vw, 6.1rem); }
   background: var(--enamel);
   transition: opacity .9s;
 }
+.talk button { display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; }
 .talk mark { background: none; color: #fff; text-decoration: underline transparent .1em; text-underline-offset: .18em; transition: text-decoration-color .9s; }
 .talk.kept { --quiet: .45; }
 .talk.kept i { opacity: .3; }
@@ -139,7 +140,7 @@ h1 { max-width: 13em; font-size: clamp(2.75rem, 6.3vw, 6.1rem); }
   gap: 2rem clamp(2.5rem, 6vw, 6rem);
   align-items: center;
 }
-.step::before {
+.step::before, .step .number {
   content: counter(step);
   display: grid;
   place-items: center;
@@ -152,6 +153,10 @@ h1 { max-width: 13em; font-size: clamp(2.75rem, 6.3vw, 6.1rem); }
   font-size: clamp(1.625rem, 2.6vw, 2.25rem);
   font-weight: 800;
 }
+.step:has(.number)::before { display: none; }
+.step .number { position: relative; z-index: 1; padding: 0; border: 0; line-height: 1; }
+.steps.skipped > li:nth-child(2) { counter-increment: none; }
+.skipped .number { visibility: hidden; }
 .step h3 { font-size: clamp(2.25rem, 4.4vw, 4.25rem); font-weight: 800; letter-spacing: -.035em; line-height: 1; }
 .step p { max-width: 26rem; margin-top: 1.1rem; font-size: 1.25rem; line-height: 1.45; }
 .steps img { width: 100%; filter: drop-shadow(0 1.25rem 2rem rgb(20 33 58 / .2)); }
@@ -240,6 +245,12 @@ footer .left-out { font-size: clamp(2.25rem, 5vw, 4.25rem); font-weight: 800; li
 .oops button:disabled { color: #5a6474; }
 .oops-actions > * { flex: none; min-width: 5.5rem; padding: .4rem .8rem; white-space: nowrap; line-height: 1.55; text-align: center; text-decoration: none; }
 .oops-bar button { width: 1.75rem; height: 1.75rem; padding: 0; line-height: 1; }
+
+.lost { display: grid; align-content: center; min-height: 100svh; padding-block: 3rem; overflow: hidden; }
+.lost h1 { max-width: 7em; font-size: clamp(3.75rem, 12.4vw, 12.25rem); line-height: .9; letter-spacing: -.045em; }
+.lost p { max-width: 26rem; margin-block: 2rem; font-size: 1.25rem; line-height: 1.45; }
+.lost .button { justify-self: start; }
+.empty-seat { position: absolute; z-index: -1; right: 6vw; bottom: 8vh; width: clamp(9rem, 24vw, 24rem); aspect-ratio: 1; border: .5rem dashed var(--tomato); border-radius: 50%; }
 
 @media (max-width: 68rem) {
   .get .wrap > div { max-width: 24rem; }
