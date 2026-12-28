@@ -156,11 +156,105 @@
         <p class="source">From your call on Tuesday, Northwind website launch</p>
       </div>
       <p class="lead">Ask your past meetings anything. Sift answers from your notes and transcripts, and says so when the answer isn’t there.</p>
-      <dl>
-        <div><dt>Change notes by asking</dt><dd>Press ⌘K and say “shorter, and move the budget item to Priya”. You can undo it.</dd></div>
-        <div><dt>Fit the kind of call</dt><dd>One-on-ones, client calls and interviews each get their own template. Edit them or add yours.</dd></div>
-        <div><dt>Open them anywhere</dt><dd>Every meeting is a folder of Markdown files. Use Obsidian or any text editor.</dd></div>
-      </dl>
+      <div class="demo">
+        <div class="ways">
+          <div class="way on">
+            <h3>Change notes by asking</h3>
+            <p>Press ⌘K and say what you want. You can undo it.</p>
+          </div>
+          <div class="way">
+            <h3>Fit the kind of call</h3>
+            <p>One-on-ones, client calls and interviews each get their own template. Edit them or add yours.</p>
+          </div>
+          <div class="way">
+            <h3>Open them anywhere</h3>
+            <p>Every meeting is a folder of Markdown files. Use Obsidian or any text editor.</p>
+          </div>
+        </div>
+        <div class="sheet">
+          <div class="view asking on">
+            <div class="stack">
+              <div class="on">
+                <h4>Northwind website launch</h4>
+                <dl>
+                  <div><dt>Your action items</dt><dd>Send Priya the revised budget by Wednesday, once the contractor’s numbers are in.</dd></div>
+                  <div><dt>Decisions</dt><dd>Launch on Friday, which gives support a quiet weekend before customers are back.</dd></div>
+                  <div><dt>Everyone else</dt><dd>Marcus will finish testing by Thursday afternoon, so that Friday isn’t a surprise.</dd></div>
+                </dl>
+              </div>
+              <div>
+                <h4>Northwind website launch</h4>
+                <dl>
+                  <div><dt>Your action items</dt><dd>Nothing for you.</dd></div>
+                  <div><dt>Decisions</dt><dd><mark>Launch on Friday.</mark></dd></div>
+                  <div><dt>Everyone else</dt><dd><mark>Marcus: finish testing by Thursday.</mark></dd><dd><mark>Priya: revise the budget by Wednesday.</mark></dd></div>
+                </dl>
+              </div>
+            </div>
+            <div class="request"><p>Shorter, and move the budget item to Priya</p><button type="button">Send</button></div>
+          </div>
+          <div class="view">
+            <div class="chips" role="group" aria-label="Kind of call"><button type="button" aria-pressed="true">One-on-one</button><button type="button" aria-pressed="false">Client call</button><button type="button" aria-pressed="false">Interview</button><button type="button" aria-pressed="false">Standup</button></div>
+            <div class="stack">
+              <div class="on">
+                <h4>Sam and Priya</h4>
+                <dl><div><dt>Updates</dt><dd>The homepage redesign is two days ahead.</dd></div><div><dt>Problems</dt><dd>Reviews take a week. Try doing them together.</dd></div><div><dt>Feedback</dt><dd>“Your launch plan made the hard part look easy.”</dd></div><div><dt>Growth</dt><dd>Sam wants to lead the next client project.</dd></div></dl>
+              </div>
+              <div>
+                <h4>Northwind check-in</h4>
+                <dl><div><dt>Their situation</dt><dd>They have a website that nobody can edit.</dd></div><div><dt>What they need</dt><dd>“To change the homepage without calling you.”</dd></div><div><dt>What we told them</dt><dd>They’ll have a working draft on Monday.</dd></div><div><dt>Scope, dates and money</dt><dd>Four pages, live by January 15.</dd></div></dl>
+              </div>
+              <div>
+                <h4>Designer interview</h4>
+                <dl><div><dt>Background</dt><dd>Six years at an agency. Wants to stay with one product.</dd></div><div><dt>Strengths</dt><dd>Explained a launch that failed, and what they changed.</dd></div><div><dt>Concerns</dt><dd>Vague about working with engineers.</dd></div><div><dt>Their questions</dt><dd>“How many meetings do you have?”</dd></div></dl>
+              </div>
+              <div>
+                <h4>Daily standup</h4>
+                <dl><div><dt>Updates</dt><dd>Marcus: finished testing. The launch checklist is next.</dd></div><div><dt>Blocked</dt><dd>Priya is waiting on the revised budget.</dd></div></dl>
+              </div>
+            </div>
+          </div>
+          <div class="view">
+            <div class="chips" role="group" aria-label="Files in this meeting’s folder"><button type="button" aria-pressed="true">Notes.md</button><button type="button" aria-pressed="false">My Notes.md</button><button type="button" aria-pressed="false">Transcript.md</button></div>
+            <div class="stack">
+              <pre class="on">---
+title: "Northwind website launch"
+date: 2026-12-22T14:00:00-05:00
+app: "Zoom"
+---
+
+## Your action items
+
+- [ ] Send Priya the revised budget
+
+## Decisions
+
+- Launch on Friday</pre>
+              <pre>---
+title: "Northwind website launch"
+date: 2026-12-22T14:00:00-05:00
+app: "Zoom"
+---
+
+- launch date??
+- ask Marcus about **testing**
+- send Priya the budget</pre>
+              <pre>---
+title: "Northwind website launch"
+date: 2026-12-22T14:00:00-05:00
+app: "Zoom"
+---
+
+**Priya** 0:41
+I want to leave with a launch date.
+
+**Sean** 0:52
+I’m fine with Friday if testing
+is finished.</pre>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -211,6 +305,7 @@
   </div>
 </footer>
 <script src="script.js"></script>
+<script src="demo.js"></script>
 <script src="pit.js"></script>
 <script src="windows.js"></script>
 <script src="jokes.js"></script>

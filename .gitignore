@@ -5,3 +5,4 @@ app/Frameworks/
 app/Sources/SiftCore/Generated/
 .DS_Store
 .swiftpm/
+.wrangler/

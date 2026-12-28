@@ -2,7 +2,8 @@
   "name": "sift",
   "compatibility_date": "2026-12-23",
   "assets": {
-    "directory": "./site"
+    "directory": "./site",
+    "not_found_handling": "404-page"
   },
   "preview_urls": true,
   "previews": {}
