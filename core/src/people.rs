@@ -24,19 +24,45 @@ impl Person {
     }
 }
 
+impl Person {
+    /// Whether `@term` in a search means this person: the start of any of their names or of their
+    /// address, or their whole organization.
+    pub fn answers_to(&self, term: &str) -> bool {
+        let handle = person_handle(&self.name);
+        let is_name = handle.starts_with(term) || handle.contains(&format!("-{term}"));
+        is_name
+            || self.email.as_deref().is_some_and(|email| {
+                email.starts_with(term)
+                    || email.split_once('@').is_some_and(|(_, domain)| domain == term)
+            })
+    }
+}
+
+/// A name as it is written after `@` in a search, such as `priya-shah`.
+#[uniffi::export]
+pub fn person_handle(name: &str) -> String {
+    let words = name.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
+    words.map(str::to_lowercase).collect::<Vec<_>>().join("-")
+}
+
 /// Joins what the calendar knows about someone into the stored form.
 pub fn format(name: &str, email: &str) -> Option<String> {
-    let name: String = name.chars().filter(|c| !"<>\"".contains(*c) && !c.is_control()).collect();
-    let (name, email) = (name.trim(), email.trim());
-    match (name.is_empty() || is_email(name), is_email(email)) {
+    let (name, email) = (clean(name), email.trim());
+    match (name.is_empty() || is_email(&name), is_email(email)) {
         (true, true) => Some(email.to_owned()),
         (false, true) => Some(format!("{name} <{email}>")),
-        (false, false) => Some(name.to_owned()),
+        (false, false) => Some(name),
         (true, false) => None,
     }
 }
 
-fn is_email(text: &str) -> bool {
+/// Leaves out what the stored form cannot hold, and extra spaces.
+pub fn clean(name: &str) -> String {
+    let name = name.replace(['<', '>', '"'], "");
+    name.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub fn is_email(text: &str) -> bool {
     !text.contains(char::is_whitespace)
         && text.split_once('@').is_some_and(|(user, domain)| {
             !user.is_empty() && domain.contains('.') && !domain.contains('@')
@@ -74,6 +100,17 @@ mod tests {
         assert_eq!(parse("mlee+cal@acme.com").0, "Mlee");
         assert_eq!(parse("Al <not an email>"), ("Al".into(), None));
         assert!(Person::parse("  ").is_none());
+    }
+
+    #[test]
+    fn answers_to_names_addresses_and_organizations() {
+        let priya = Person::parse("Priya O'Shah <pos@acme.com>").unwrap();
+        for term in ["priya", "pri", "shah", "priya-o-shah", "pos", "pos@acme.com", "acme.com"] {
+            assert!(priya.answers_to(term), "{term}");
+        }
+        for term in ["riya", "acme", "cme.com", "shah-priya"] {
+            assert!(!priya.answers_to(term), "{term}");
+        }
     }
 
     #[test]

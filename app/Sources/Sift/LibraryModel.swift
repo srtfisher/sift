@@ -34,6 +34,8 @@ final class LibraryModel {
     let ask: AskModel
     /// Every meeting by folder, whatever the search field is showing.
     private(set) var known: [String: ArchivedMeeting] = [:]
+    /// Everyone in any meeting, whoever is in the most first.
+    private(set) var allPeople: [Person] = []
     /// Meetings whose new notes the owner hasn't opened yet, by id.
     private var unopened: Set<String> = []
     /// The meeting whose new notes are being shown off right now, by id.
@@ -120,6 +122,7 @@ final class LibraryModel {
         if query.isEmpty {
             recent = Array(found.prefix(5))
             known = Dictionary(found.map { ($0.folder, $0) }) { first, _ in first }
+            allPeople = Self.people(in: found)
         }
         if let current = found.first(where: { $0.folder == selection }), current != meeting {
             meeting = current
@@ -393,11 +396,49 @@ final class LibraryModel {
 
     // MARK: People
 
+    /// People to offer while the owner types a name into the search field, with or without an `@`.
+    var peopleSuggestions: [Person] {
+        let last = query.split(separator: " ").last.map(String.init) ?? ""
+        let typed = last.hasPrefix("@") ? last : query
+        let term = personHandle(name: typed)
+        guard typed.hasPrefix("@") || (term.count > 1 && !typed.contains("#")) else { return [] }
+        return Array(
+            allPeople.filter {
+                let handle = personHandle(name: $0.name)
+                return ![$0.searchTerm, "@\(handle)"].contains(typed) && "-\(handle)".contains("-\(term)")
+            }.prefix(8))
+    }
+
+    private static func people(in meetings: [ArchivedMeeting]) -> [Person] {
+        let all = Dictionary(grouping: meetings.flatMap(\.people), by: \.key).values
+        return all.sorted { ($1.count, $0[0].name) < ($0.count, $1[0].name) }.map { $0[0] }
+    }
+
+    func showMeetings(with person: Person) {
+        query = person.searchTerm
+    }
+
     /// Newest first.
     func meetings(with person: Person) -> [ArchivedMeeting] {
         known.values
             .filter { $0.people.contains { $0.isSame(as: person) } }
             .sorted { ($0.startedAt ?? 0) > ($1.startedAt ?? 0) }
+    }
+
+    /// Fills in people the calendar only gave an address for. Tried again at the next launch.
+    func findNames() {
+        Task { [engine] in
+            if (try? await offMain { try engine.findNames() }) == true { refresh() }
+        }
+    }
+
+    /// Uses this name for the person in every meeting. An empty name goes back to the original.
+    func rename(_ person: Person, to name: String) {
+        guard let email = person.email else { return }
+        do {
+            try engine.renamePerson(email: email, name: name)
+            refresh()
+        } catch { message = error.localizedDescription }
     }
 
     func askAbout(_ person: Person) {

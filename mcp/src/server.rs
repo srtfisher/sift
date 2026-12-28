@@ -4,6 +4,7 @@ use rmcp::{ServerHandler, schemars, tool, tool_handler, tool_router};
 use serde::{Deserialize, Serialize};
 use sift_core::archive::{Archive, ArchivedMeeting};
 use sift_core::config::Config;
+use sift_core::names::Names;
 use std::path::PathBuf;
 
 /// Claude Code refuses tool results over 25,000 tokens, and the SDK sends each result twice, as text
@@ -22,7 +23,8 @@ pub struct Server {
 #[serde(deny_unknown_fields)]
 struct Search {
     /// Words that must all appear in the title, notes, transcript, attendees or tags. `#tag`
-    /// matches a whole tag. Leave out to list the latest meetings.
+    /// matches a whole tag, and `@priya-shah` or `@acme.com` only meetings that person or company
+    /// was invited to. Leave out to list the latest meetings.
     #[serde(default)]
     query: String,
     /// Only meetings on or after this day, as YYYY-MM-DD.
@@ -189,7 +191,7 @@ impl Server {
     /// Looked up on every call, because the owner can move the notes while this is running.
     fn archive(&self) -> Result<Archive, String> {
         let config = Config::load(&self.data_dir.join("config.toml")).map_err(|e| e.to_string())?;
-        Ok(Archive::new(&config.notes_dir))
+        Ok(Archive::new(&config.notes_dir).with_names(Names::new(&self.data_dir)))
     }
 }
 

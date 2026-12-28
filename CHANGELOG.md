@@ -1,5 +1,11 @@
 # What's new in Sift
 
+## 0.1.6
+
+- **People have their full names.** Google Calendar often gives only an email address, so guests showed up as "Pshah". If Google Drive is connected to your Claude account, Sift now looks up their names there, for past meetings too. In Zoom, it can also use the names on screen.
+- **Fix a name once.** Click the pencil beside someone's name, and it changes in every meeting they were in.
+- **Find every meeting with someone.** Type a name in the search field and choose the person, or type `@`. For everyone at a company, try `@acme.com`.
+
 ## 0.1.5
 
 - **Open a call while its notes are being written.** Click it in the sidebar to see how it's going, and the notes open there when they're ready.

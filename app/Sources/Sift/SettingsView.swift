@@ -38,7 +38,7 @@ struct SettingsView: View {
                     Text("Look up calls in Google Calendar")
                     Text(
                         provider == .claude
-                            ? "Adds the meeting's title and who was invited, if Google Calendar is connected to your Claude account."
+                            ? "Adds the meeting's title and who was invited, if Google Calendar is connected to your Claude account. Connect Google Drive too for the full names of people your calendar lists only by address."
                             : "Works only when Claude writes your notes, because it uses your Claude account.")
                 }
                 .disabled(provider != .claude)
