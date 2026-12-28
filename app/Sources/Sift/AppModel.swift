@@ -26,6 +26,7 @@ final class AppModel {
     private(set) var isLibraryInFront = false
     let library: LibraryModel
     let setup: SetupModel
+    let updater = Updater()
 
     @ObservationIgnored private let engine: Engine
     @ObservationIgnored private let panel = PanelController()
@@ -56,6 +57,10 @@ final class AppModel {
         library.deleteRecording = { [weak self] in self?.deleteWaiting($0) }
         library.startRecording = { [weak self] in self?.start(app: nil) }
         library.stopRecording = { [weak self] in self?.stop() }
+        updater.activity = { [weak self] in
+            guard let self else { return .init() }
+            return .init(isOnCall: currentCall != nil, isWorking: active != nil || isWriting)
+        }
     }
 
     func launch() {
@@ -81,6 +86,7 @@ final class AppModel {
             } while (try? await Task.sleep(for: .seconds(2), tolerance: .seconds(0.5))) != nil
         }
         if isSetUp { processWaiting() } else { showSetup() }
+        updater.start()
     }
 
     func perform(_ command: Command) {
@@ -103,6 +109,7 @@ final class AppModel {
     var currentCall: String? { calls.last }
 
     private func watchForCalls() async {
+        updater.installWhenIdle()
         if Date.now.timeIntervalSince(lastCleanup) > 86_400 {
             lastCleanup = .now
             try? engine.deleteOldAudio()
@@ -504,7 +511,8 @@ final class AppModel {
             guard
                 AppPresence.opensWindow(
                     showsInDock: showsInDock, hasOpenWindow: hasOpenWindow,
-                    activatedOtherwise: NSApp.modalWindow != nil || expectsActivationUntil > .now)
+                    activatedOtherwise: NSApp.modalWindow != nil || updater.isShowingUpdate
+                        || expectsActivationUntil > .now)
             else { return }
             openMainWindow()
         }

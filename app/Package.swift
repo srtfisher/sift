@@ -6,7 +6,8 @@ let package = Package(
     platforms: [.macOS(.v26)],
     dependencies: [
         .package(url: "https://github.com/FluidInference/FluidAudio.git", from: "0.18.8",
-            traits: ["Diarizer"])
+            traits: ["Diarizer"]),
+        .package(url: "https://github.com/sparkle-project/Sparkle.git", from: "2.11.1"),
     ],
     targets: [
         .binaryTarget(name: "SiftCoreFFI", path: "Frameworks/SiftCoreFFI.xcframework"),
@@ -21,8 +22,11 @@ let package = Package(
         ),
         .executableTarget(
             name: "Sift",
-            dependencies: ["SiftKit"],
-            swiftSettings: [.defaultIsolation(MainActor.self)]
+            dependencies: ["SiftKit", .product(name: "Sparkle", package: "Sparkle")],
+            swiftSettings: [.defaultIsolation(MainActor.self)],
+            linkerSettings: [
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])
+            ]
         ),
         .testTarget(name: "SiftKitTests", dependencies: ["SiftKit"]),
         .testTarget(

@@ -62,6 +62,7 @@ struct SettingsView: View {
                     Text("Show in the Dock and app switcher")
                     Text("Sift is always in the menu bar.")
                 }
+                if model.updater.isAvailable { UpdateSettings(updater: model.updater) }
                 LabeledContent("Permissions and setup") {
                     Button("Run Setup Again…") {
                         model.setup.restart()
@@ -69,8 +70,13 @@ struct SettingsView: View {
                     }
                 }
                 LabeledContent("Version") {
-                    Text(AppVersion.label(Bundle.main.infoDictionary ?? [:]))
-                        .textSelection(.enabled)
+                    HStack {
+                        Text(AppVersion.label(Bundle.main.infoDictionary ?? [:]))
+                            .textSelection(.enabled)
+                        if model.updater.isAvailable {
+                            Button("Check for Updates…") { model.updater.check() }
+                        }
+                    }
                 }
             }
             if model.setup.hasRaycast {

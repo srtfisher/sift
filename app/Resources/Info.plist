@@ -19,6 +19,9 @@
     <string>Sift records the other side of a call, after you say yes, to write your notes.</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>Sift checks whether a tab is on a call page, so it can offer to take notes.</string>
+    <key>SUPublicEDKey</key><string>iTJBcAwV8td2y8giVSQkEmv2FGCCMshVP8DpKG2R2jg=</string>
+    <key>SUEnableAutomaticChecks</key><true/>
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

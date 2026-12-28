@@ -10,8 +10,15 @@ if [ -z "$identity" ]; then
     echo "No signing certificate found. macOS will ask for permissions again after every build." >&2
     identity=-
 fi
+# The hardened runtime only loads frameworks from the same team, and an unsigned build has none.
+runtime="--options runtime"
+if [ "$identity" = - ]; then runtime=; fi
+sparkle=$app/Contents/Frameworks/Sparkle.framework
 # Signing the app seals what is inside it, so this goes first.
-codesign --force --options runtime --identifier com.srtfisher.sift.mcp \
+for part in "$sparkle/Versions/B/Autoupdate" "$sparkle/Versions/B/Updater.app" "$sparkle"; do
+    codesign --force $runtime --sign "$identity" "$part"
+done
+codesign --force $runtime --identifier com.srtfisher.sift.mcp \
     --sign "$identity" "$app/Contents/MacOS/sift-mcp"
-codesign --force --options runtime --entitlements app/Resources/Sift.entitlements \
+codesign --force $runtime --entitlements app/Resources/Sift.entitlements \
     --sign "$identity" "$app"
