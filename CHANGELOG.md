@@ -2,6 +2,7 @@
 
 ## 0.1.4
 
+- **Sift no longer quits in the middle of a call.** This could happen while the live transcript was open. If it happened to you, open Sift again and it will write notes from what it recorded.
 - **A hundred calls is a lot.** Sift has something to say when you get there.
 
 ## 0.1.3
