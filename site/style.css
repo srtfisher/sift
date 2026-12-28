@@ -201,8 +201,9 @@ h1 { max-width: 13em; font-size: clamp(2.75rem, 6.3vw, 6.1rem); }
 .sides h3 { font-size: clamp(1.75rem, 3vw, 2.75rem); font-weight: 800; }
 .sides p { max-width: 34rem; margin-top: .9rem; font-size: 1.25rem; line-height: 1.45; }
 
-.get { position: relative; overflow: hidden; padding-block: clamp(6rem, 13vw, 12rem); }
-.giant { overflow: visible; position: absolute; top: 50%; right: -12vw; width: min(62vw, 72rem); transform: translateY(-50%); }
+.get { --drop: clamp(9rem, 14vw, 13rem); position: relative; overflow: hidden; padding-block: clamp(6rem, 13vw, 12rem) calc(var(--drop) + 7rem); }
+.giant { overflow: visible; position: absolute; bottom: var(--drop); right: -12vw; width: min(62vw, 72rem); }
+.pit { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .get .wrap { position: relative; }
 .get h2 { max-width: 5em; font-size: clamp(4rem, 10vw, 11rem); line-height: .88; letter-spacing: -.045em; }
 .get .wrap > div { width: fit-content; max-width: 30rem; margin-top: clamp(2rem, 4vw, 3.5rem); padding: 2rem; border-radius: 2.5rem; background: #fff; }
@@ -210,7 +211,33 @@ h1 { max-width: 13em; font-size: clamp(2.75rem, 6.3vw, 6.1rem); }
 .get .brew { margin: 1.5rem 0 0; font-size: 1rem; }
 .brew code { display: block; margin-top: .25rem; font: .875rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
 
-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; padding-block: 1.5rem 2rem; font-size: 1rem; }
+footer { background: var(--butter); }
+footer .wrap { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1.5rem 3rem; padding-block: clamp(2rem, 4vw, 3.5rem); }
+footer p { font-size: 1rem; }
+footer .left-out { font-size: clamp(2.25rem, 5vw, 4.25rem); font-weight: 800; line-height: 1; letter-spacing: -.03em; }
+
+.oops {
+  position: fixed;
+  z-index: 3;
+  right: calc(1.5rem + var(--depth) * 1.5rem);
+  bottom: calc(1.5rem + var(--depth) * 2.5rem);
+  width: min(25rem, calc(100vw - 7.5rem));
+  padding: .2rem;
+  border: 2px solid;
+  border-color: #fff #14213a #14213a #fff;
+  background: #c9ced3;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+}
+.oops-bar { display: flex; align-items: center; justify-content: space-between; padding: .25rem .25rem .25rem .6rem; background: var(--navy); color: #fff; }
+.oops-body { display: flex; align-items: center; gap: 1rem; padding: 1.25rem 1rem; }
+.oops-body i { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--tomato); color: #fff; font-size: 1.75rem; font-style: normal; font-weight: 800; }
+.oops-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; padding-bottom: 1rem; }
+.oops button, .oops-actions a { border: 2px solid; border-color: #fff #14213a #14213a #fff; background: #c9ced3; color: var(--navy); font-weight: 600; }
+.oops button:active, .oops-actions a:active { border-color: #14213a #fff #fff #14213a; }
+.oops button:disabled { color: #5a6474; }
+.oops-actions > * { flex: none; min-width: 5.5rem; padding: .4rem .8rem; white-space: nowrap; line-height: 1.55; text-align: center; text-decoration: none; }
+.oops-bar button { width: 1.75rem; height: 1.75rem; padding: 0; line-height: 1; }
 
 @media (max-width: 68rem) {
   .get .wrap > div { max-width: 24rem; }
@@ -231,8 +258,8 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5
   .hero { overflow-x: clip; }
   .window, .steps img { width: 190%; max-width: none; margin-left: -55%; }
   .prompt { left: 0; width: min(78%, 20.7rem); }
-  .giant { top: auto; bottom: 0; right: -22vw; width: 130vw; transform: none; }
-  .get { padding-bottom: 108vw; }
+  .giant { right: -32vw; width: 130vw; }
+  .get { padding-bottom: calc(var(--drop) + 115vw); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
