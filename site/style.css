@@ -168,6 +168,8 @@ h1 { max-width: 13em; font-size: clamp(2.75rem, 6.3vw, 6.1rem); }
 
 .ask { padding-bottom: var(--space); background: var(--tomato); color: #fff; }
 .ask h2 { font-size: clamp(3.75rem, 12.4vw, 12.25rem); line-height: .9; letter-spacing: -.045em; }
+.ask h2 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; text-wrap: balance; }
+.ask h2 :focus-visible { outline-color: var(--butter); }
 .answer {
   position: relative;
   width: fit-content;
@@ -215,6 +217,25 @@ footer { background: var(--butter); }
 footer .wrap { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1.5rem 3rem; padding-block: clamp(2rem, 4vw, 3.5rem); }
 footer p { font-size: 1rem; }
 footer .left-out { font-size: clamp(2.25rem, 5vw, 4.25rem); font-weight: 800; line-height: 1; letter-spacing: -.03em; }
+
+.muted {
+  position: fixed;
+  z-index: 3;
+  bottom: 2rem;
+  left: 50%;
+  padding: .7rem 1.5rem;
+  border: 3px solid #fff;
+  border-radius: 99px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 1.375rem;
+  font-weight: 700;
+  white-space: nowrap;
+  visibility: hidden;
+  transform: translate(-50%, 6rem);
+  transition: transform .45s cubic-bezier(.34, 1.56, .64, 1), visibility 0s .45s;
+}
+.muted.shown { visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }
 
 .oops {
   position: fixed;
