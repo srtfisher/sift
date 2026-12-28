@@ -35,7 +35,7 @@ private struct PeopleCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let selected {
+            if let selected = meeting.people.first(where: { $0.key == selected?.key }) {
                 PersonDetail(
                     person: selected, meetings: model.meetings(with: selected),
                     back: { self.selected = nil },
@@ -46,6 +46,11 @@ private struct PeopleCard: View {
                     ask: {
                         close()
                         model.askAbout(selected)
+                    },
+                    rename: { model.rename(selected, to: $0) },
+                    showAll: {
+                        close()
+                        model.showMeetings(with: selected)
                     })
             } else {
                 event.padding(14)
@@ -128,7 +133,12 @@ private struct PersonDetail: View {
     let back: () -> Void
     let open: (String) -> Void
     let ask: () -> Void
+    let rename: (String) -> Void
+    let showAll: () -> Void
     @State private var hasCopied = false
+    @State private var isRenaming = false
+    @State private var name = ""
+    @FocusState private var isNameFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -139,7 +149,7 @@ private struct PersonDetail: View {
             HStack(spacing: 12) {
                 Avatar(person: person, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(person.name).font(.headline).lineLimit(2)
+                    if isRenaming { nameField } else { title }
                     if let email = person.email {
                         Text(email).font(.callout).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
@@ -180,9 +190,43 @@ private struct PersonDetail: View {
                     .buttonStyle(CardRowStyle())
                     .padding(.horizontal, -8)
                 }
+                if meetings.count > 6 {
+                    Button("Show All", action: showAll)
+                        .buttonStyle(.plain)
+                        .font(.callout)
+                        .foregroundStyle(.sift)
+                        .padding(.top, 4)
+                }
             }
         }
         .padding(14)
+    }
+
+    private var title: some View {
+        HStack(spacing: 6) {
+            Text(person.name).font(.headline).lineLimit(2)
+            if person.email != nil {
+                Button("Edit Name", systemImage: "pencil") {
+                    name = person.name
+                    isRenaming = true
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("Change this name in every meeting")
+            }
+        }
+    }
+
+    private var nameField: some View {
+        TextField("Full name", text: $name)
+            .textFieldStyle(.roundedBorder)
+            .focused($isNameFocused)
+            .onSubmit {
+                if name != person.name { rename(name) }
+                isRenaming = false
+            }
+            .task { isNameFocused = true }
     }
 }
 
@@ -229,6 +273,9 @@ private struct CardButtonStyle: ButtonStyle {
 
 extension Person {
     var key: String { email ?? name.lowercased() }
+
+    /// Finds only the meetings this person was in.
+    var searchTerm: String { "@\(email ?? personHandle(name: name))" }
 
     var organization: String? { email?.split(separator: "@").last.map(String.init) }
 

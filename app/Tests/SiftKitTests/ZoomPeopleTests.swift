@@ -16,6 +16,10 @@ struct ZoomPeopleTests {
         #expect(ZoomPeople.unmuted(in: [me, marcus, panel(2)], owner: owner) == [])
     }
 
+    @Test func readsTheNamesOfWhoeverIsInView() {
+        #expect(ZoomPeople.names(in: ["Gallery view", me, marcus, panel(5)]) == ["Sean Fisher (he/him)", "Marcus Lee"])
+    }
+
     @Test func saysNothingUnlessEveryoneIsInView() {
         #expect(ZoomPeople.unmuted(in: [me, priya, panel(3)], owner: owner) == nil)
         #expect(ZoomPeople.unmuted(in: [me, priya], owner: owner) == nil)

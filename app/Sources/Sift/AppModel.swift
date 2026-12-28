@@ -87,7 +87,12 @@ final class AppModel {
                 await self?.watchForCalls()
             } while (try? await Task.sleep(for: .seconds(2), tolerance: .seconds(0.5))) != nil
         }
-        if isSetUp { processWaiting() } else { showSetup() }
+        if isSetUp {
+            processWaiting()
+            library.findNames()
+        } else {
+            showSetup()
+        }
         updater.start()
     }
 
