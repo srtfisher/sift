@@ -1,5 +1,11 @@
 # What's new in Sift
 
+## 0.1.5
+
+- **Know when something isn't being recorded.** Sift now tells you if your Mac runs out of space, or if it loses the microphone or the sound of the call. It keeps trying to get them back.
+- **Bluetooth headsets behave.** Recording with a headset's microphone no longer starts over again and again, which could cut out the call.
+- **The live transcript says when it stops.** Your recording carries on without it.
+
 ## 0.1.4
 
 - **See who's talking, during the call.** The live transcript now tells people apart and names them as soon as it can, instead of calling everyone "Them". In Zoom, allow Sift to use Zoom's names for the best results. In Meet and other apps, it works names out from the conversation and your calendar. To do that, Sift now sends the transcript to Claude or ChatGPT during the call while someone has no name. Hide the live transcript if you'd rather it waited until the end.

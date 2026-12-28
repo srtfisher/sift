@@ -42,6 +42,8 @@ final class AppModel {
     @ObservationIgnored private var windows: [String: NSWindow] = [:]
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var hasCheckedCallAudio = false
+    /// What has already been said to be wrong with the current recording.
+    @ObservationIgnored private var warnedAbout: Set<RecordingProblem> = []
     @ObservationIgnored private var noNap: NSObjectProtocol?
     @ObservationIgnored private var expectsActivationUntil = Date.distantPast
 
@@ -125,6 +127,7 @@ final class AppModel {
                 checkCallAudio(active.recorder)
             }
         }
+        await warnAboutProblem()
         let browsers = engine.browsersToCheck(processes: processes)
         openTabs = openTabs.filter { browsers.contains($0.key) }
         browsers.forEach(readTabs)
@@ -164,6 +167,13 @@ final class AppModel {
                 "Sift hasn't heard the other side yet. If someone has been talking, allow System Audio Recording for Sift.",
                 action: "Open Settings"),
             actions: .init(primary: { Self.openPrivacySettings("Privacy_ScreenCapture") }))
+    }
+
+    private func warnAboutProblem() async {
+        guard let recorder = active?.recorder, let problem = await recorder.problem(),
+            active?.recorder === recorder, warnedAbout.insert(problem).inserted
+        else { return }
+        panel.show(.problem(problem.message, action: nil), actions: .init())
     }
 
     private func joined(_ app: String) {
@@ -245,6 +255,7 @@ final class AppModel {
             active = Active(recording: recording, recorder: recorder, activity: activity, call: app)
             minutesRecorded = 0
             hasCheckedCallAudio = false
+            warnedAbout = []
             if let app { settledCalls.insert(app) }
             panel.withdraw(call: panel.askingCall)
             let live = LiveModel(engine: engine, recording: recording) { recorder.elapsed }

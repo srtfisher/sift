@@ -89,11 +89,12 @@ final class PropertyObserver: @unchecked Sendable {
     private let handler: @Sendable () -> Void
 
     init(
-        _ object: AudioObjectID, _ selector: AudioObjectPropertySelector, queue: DispatchQueue,
+        _ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+        scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal, queue: DispatchQueue,
         handler: @escaping @Sendable () -> Void
     ) {
         self.handler = handler
-        var address = AudioObjectID.address(selector)
+        var address = AudioObjectID.address(selector, scope)
         AudioObjectAddPropertyListenerBlock(object, &address, queue) { [weak self] _, _ in
             self?.handler()
         }

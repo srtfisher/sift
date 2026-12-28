@@ -19,6 +19,19 @@ extension Recording {
     var displayTitle: String { title ?? app.map { "\($0) call" } ?? "Recording" }
 }
 
+extension RecordingProblem {
+    var message: String {
+        switch self {
+        case .notSaving:
+            "Sift can't save this recording. Check that your Mac has free space."
+        case .microphone:
+            "Sift lost the microphone, so it isn't recording your side. It will keep trying."
+        case .callAudio:
+            "Sift lost the call's sound, so it isn't recording the other side. It will keep trying."
+        }
+    }
+}
+
 @concurrent
 nonisolated func offMain<T: Sendable>(_ work: @Sendable () throws -> T) async throws -> T {
     try work()

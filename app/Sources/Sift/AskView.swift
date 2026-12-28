@@ -23,8 +23,9 @@ struct AskView: View {
                         .foregroundStyle(.secondary)
                 }
                 if ask.exchanges.isEmpty && ask.pending == nil { suggestions }
-                ForEach(ask.exchanges.indices, id: \.self) { index in
-                    ExchangeView(exchange: ask.exchanges[index], library: library)
+                // By index, a row could look for its exchange after the conversation was cleared.
+                ForEach(Array(ask.exchanges.enumerated()), id: \.offset) { _, exchange in
+                    ExchangeView(exchange: exchange, library: library)
                 }
                 if let pending = ask.pending {
                     VStack(alignment: .leading, spacing: 10) {

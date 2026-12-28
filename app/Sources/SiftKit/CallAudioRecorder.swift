@@ -18,6 +18,7 @@ final class CallAudioRecorder: @unchecked Sendable {
     private var attempt = 0
     private var stopped = false
     private var usedLoudspeaker = false
+    private var failedAttempts = 0
 
     init(url: URL, start: TimeInterval) throws {
         writer = try TrackWriter(url: url, start: start)
@@ -31,6 +32,11 @@ final class CallAudioRecorder: @unchecked Sendable {
     }
 
     var heardSound: Bool { writing.sync { writer?.heardSound ?? heardWithoutWriting } }
+
+    var problem: RecordingProblem? {
+        if control.sync(execute: { failedAttempts >= RecordingProblem.attempts }) { return .callAudio }
+        return writing.sync { writer?.isFailing == true } ? .notSaving : nil
+    }
 
     func start() throws {
         try control.sync { try connect() }
@@ -51,19 +57,21 @@ final class CallAudioRecorder: @unchecked Sendable {
         return usedLoudspeaker
     }
 
-    private func reconnect(attemptsLeft: Int = 10) {
+    private func reconnect() {
         guard !stopped else { return }
         attempt += 1
         let current = attempt
         disconnect()
         do {
             try connect()
+            failedAttempts = 0
         } catch {
             // A device that was just plugged in can take a moment to accept a connection.
-            guard attemptsLeft > 0 else { return }
-            control.asyncAfter(deadline: .now() + 1) { [weak self] in
+            failedAttempts += 1
+            let wait = failedAttempts < RecordingProblem.attempts ? 1.0 : 5
+            control.asyncAfter(deadline: .now() + wait) { [weak self] in
                 guard let self, self.attempt == current else { return }
-                self.reconnect(attemptsLeft: attemptsLeft - 1)
+                self.reconnect()
             }
         }
     }
@@ -151,7 +159,7 @@ final class CallAudioRecorder: @unchecked Sendable {
         nonisolated(unsafe) let buffer = copy
         writing.async { [self] in
             if let writer {
-                try? writer.append(buffer, at: seconds)
+                writer.record(buffer, at: seconds)
             } else {
                 heardWithoutWriting = heardWithoutWriting || TrackWriter.hasSound(buffer)
             }

@@ -86,6 +86,17 @@ struct TrackWriterTests {
         #expect(writer.heardSound)
     }
 
+    /// Needs `SIFT_SMALL_DISK`, a folder on a disk with less than 2 MB free.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SIFT_SMALL_DISK"] != nil))
+    func noticesAFullDisk() throws {
+        let disk = URL(filePath: ProcessInfo.processInfo.environment["SIFT_SMALL_DISK"]!)
+        let writer = try TrackWriter(url: disk.appending(path: "mic.caf"), start: 0)
+        writer.record(tone(seconds: 1), at: 0)
+        #expect(!writer.isFailing)
+        for second in 1..<120 { writer.record(tone(seconds: 1), at: Double(second)) }
+        #expect(writer.isFailing)
+    }
+
     @Test func aFileLeftOpenByACrashIsReadable() throws {
         let writer = try TrackWriter(url: url, start: 0)
         try writer.append(tone(seconds: 3), at: 0)

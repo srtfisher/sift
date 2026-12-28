@@ -1,5 +1,13 @@
 @preconcurrency import AVFoundation
 
+/// Why part of a call isn't being recorded.
+public enum RecordingProblem: Sendable {
+    case notSaving, microphone, callAudio
+
+    /// How many times to try a device again before saying so.
+    static let attempts = 10
+}
+
 /// Records both sides of a call to two files that share one timeline.
 public final class CallRecorder: Sendable {
     private let mic: MicRecorder
@@ -27,6 +35,10 @@ public final class CallRecorder: Sendable {
 
     /// How far into the recording it is, in seconds.
     public var elapsed: TimeInterval { Self.now - started }
+
+    /// Waits for a device that is still connecting, so this stays off the main thread.
+    @concurrent
+    public func problem() async -> RecordingProblem? { mic.problem ?? call.problem }
 
     public var hasHeardCall: Bool { call.heardSound }
 
