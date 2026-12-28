@@ -15,13 +15,18 @@ public final class LiveNames: Sendable {
     private let engine: Engine
     private let recording: Recording
     private let elapsed: @Sendable () -> Double
-    private let state = Mutex(State())
+    private let state: Mutex<State>
 
     /// `elapsed` tells how far into the recording it is, in seconds.
     public init(engine: Engine, recording: Recording, elapsed: @escaping @Sendable () -> Double) {
         self.engine = engine
         self.recording = recording
         self.elapsed = elapsed
+        // A recording carried on after a crash already has some, and saving replaces all of it.
+        state = Mutex(
+            State(
+                presence: (try? engine.presence(id: recording.id)) ?? [],
+                seen: Set(engine.seen(id: recording.id))))
     }
 
     var current: State { state.withLock { $0 } }

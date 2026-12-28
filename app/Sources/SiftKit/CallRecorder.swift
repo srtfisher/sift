@@ -17,8 +17,19 @@ public final class CallRecorder: Sendable {
     public init(micURL: URL, callURL: URL) throws {
         let now = Self.now
         started = now
-        mic = try MicRecorder(url: micURL, start: now)
-        call = try CallAudioRecorder(url: callURL, start: now)
+        mic = MicRecorder(writer: try TrackWriter(url: micURL, start: now))
+        call = CallAudioRecorder(writer: try TrackWriter(url: callURL, start: now))
+    }
+
+    /// Carries on with a recording that was cut short, leaving silence for the time in between.
+    public init(resumingMic micURL: URL, call callURL: URL, begunAt date: Date) throws {
+        // Sound placed before the end of a file is dropped, so a clock set back must not count.
+        let elapsed = max(
+            Date.now.timeIntervalSince(date), try TrackWriter.duration(of: micURL),
+            try TrackWriter.duration(of: callURL))
+        started = Self.now - elapsed
+        mic = MicRecorder(writer: try TrackWriter(resuming: micURL, start: started))
+        call = CallAudioRecorder(writer: try TrackWriter(resuming: callURL, start: started))
     }
 
     public func start() throws {
