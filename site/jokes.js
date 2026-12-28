@@ -1,0 +1,38 @@
+/** Small jokes that wait for the visitor to leave the tab or click the big question. */
+{
+  const title = document.title;
+  let returning = 0;
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(returning);
+    document.title = document.hidden ? 'you froze' : 'can you hear me now?';
+    if (!document.hidden) returning = setTimeout(() => { document.title = title; }, 1500);
+  });
+
+  const heading = document.querySelector('#ask-title');
+  const answer = document.querySelector('.answer');
+  const [reply, source] = answer.children;
+  const ASKED = [
+    [heading.textContent, reply.textContent, source.textContent],
+    ['What did I agree to on Friday?', 'All of it.', 'From your call on Friday, Quick sync'],
+    ['Who is Greg, and why is he here?', 'Nobody knows.', 'From 14 calls, all with Greg'],
+    ['Why was I in that meeting?', 'You said “sounds good” in March.', 'From your call on March 3, Quick question'],
+    ['When did we decide that?', 'You didn’t. You ran out of time.', 'From your call on Monday, Decision meeting'],
+    ['What was Dave trying to say?', 'He was on mute.', 'From your call on Thursday, all 41 minutes of it'],
+  ];
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = heading.textContent;
+  heading.replaceChildren(button);
+  answer.setAttribute('aria-live', 'polite');
+
+  let asked = 0;
+  button.addEventListener('click', () => {
+    asked = (asked + 1) % ASKED.length;
+    [button.textContent, reply.textContent, source.textContent] = ASKED[asked];
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    answer.animate(
+      [{ opacity: 0, transform: 'scale(.85) rotate(2deg)' }, { opacity: 1, transform: 'none' }],
+      { duration: 500, delay: 250, fill: 'backwards', easing: 'cubic-bezier(.34, 1.56, .64, 1)' },
+    );
+  });
+}

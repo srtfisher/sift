@@ -168,6 +168,8 @@ h1 { max-width: 13em; font-size: clamp(2.75rem, 6.3vw, 6.1rem); }
 
 .ask { padding-bottom: var(--space); background: var(--tomato); color: #fff; }
 .ask h2 { font-size: clamp(3.75rem, 12.4vw, 12.25rem); line-height: .9; letter-spacing: -.045em; }
+.ask h2 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; text-wrap: balance; }
+.ask h2 :focus-visible { outline-color: var(--butter); }
 .answer {
   position: relative;
   width: fit-content;
