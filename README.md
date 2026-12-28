@@ -5,6 +5,9 @@
   </picture>
 </h1>
 
+> [!NOTE]
+> **Sift is still in development.** Expect rough edges and frequent changes. If something breaks, [report a problem](https://github.com/srtfisher/sift/issues).
+
 ## Notes from every call, kept on your Mac
 
 Sift asks when you join a call, transcribes it on your Mac, and has Claude or ChatGPT write the notes when you hang up.

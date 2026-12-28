@@ -12,14 +12,12 @@ struct LibraryView: View {
             Group {
                 if model.selection == LibraryModel.askID {
                     AskView(library: model)
-                } else if model.selection == LibraryModel.liveID {
-                    if let live = model.live {
-                        LiveView(live: live, stop: model.stopRecording)
-                    } else {
-                        WritingView(model: model)
-                    }
                 } else if model.selection == LibraryModel.trashID {
                     TrashView(model: model)
+                } else if model.selection == LibraryModel.liveID, let live = model.live {
+                    LiveView(live: live, stop: model.stopRecording)
+                } else if model.selection?.hasPrefix("/") == true {
+                    WritingView(model: model)
                 } else if model.selection != nil {
                     MeetingDetail(model: model)
                 } else {
@@ -158,7 +156,8 @@ private struct Sidebar: View {
                             if model.isWriting { ProgressView().controlSize(.small) }
                         }
                         .marked(by: MeetingDot(kind: .writing))
-                        .selectionDisabled()
+                        .tag(LibraryModel.waitingID(recording))
+                        .listRowBackground(rowBackground(LibraryModel.waitingID(recording)))
                         .contextMenu {
                             Button("Delete Recording…", role: .destructive) {
                                 model.deletingRecording = recording
@@ -241,8 +240,11 @@ private struct Sidebar: View {
 
     private func rowBackground(_ id: String) -> some View {
         RoundedRectangle(cornerRadius: 10)
-            .fill(Color(nsColor: .siftSelection).opacity(model.selection == id ? 1 : 0))
+            .fill(Color(nsColor: .siftSelection))
             .padding(.horizontal, 10)
+            // Hides the system's own selection, which would show at the corners.
+            .background(Color(nsColor: .siftSidebar))
+            .opacity(model.selection == id ? 1 : 0)
     }
 
     private var days: [(title: String, meetings: [ArchivedMeeting])] {
