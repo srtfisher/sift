@@ -92,11 +92,30 @@
     wake();
   };
 
+  /** The footer line falls with the pile, then an envelope lands and the words hop out of it. */
+  const mail = async () => {
+    if (!still.matches) {
+      await caption.animate(
+        [{ transform: 'none', opacity: 1 }, { transform: 'translateY(.8em) rotate(3deg)', opacity: 0 }],
+        { duration: 350, easing: 'cubic-bezier(.5, 0, .9, .5)' },
+      ).finished;
+    }
+    caption.innerHTML = `
+      <svg class="envelope" viewBox="0 0 64 48" aria-hidden="true">
+        <rect y="4" width="64" height="44" rx="9" fill="#fff"/>
+        <path class="flap" d="M3 7Q5 4 9 4H55Q59 4 61 7L36 22Q32 24.5 28 22Z" fill="#c93321"/>
+        <g class="eyes" fill="#14213a"><circle cx="22" cy="31" r="2.8"/><circle cx="42" cy="31" r="2.8"/></g>
+        <path d="M28.5 35.5Q32 39 35.5 35.5" fill="none" stroke="#14213a" stroke-width="2.4" stroke-linecap="round"/>
+        <g fill="#ffd35c"><circle cx="15" cy="36.5" r="3"/><circle cx="49" cy="36.5" r="3"/></g>
+      </svg>
+      ${'Could have been an email.'.split(' ').map((word, i) => `<span style="--i: ${i}">${word}</span>`).join(' ')}`;
+  };
+
   const drain = () => {
     draining = ticks;
     burst = [];
     held = null;
-    caption.textContent = 'Could have been an email.';
+    mail();
   };
 
   /** The floor opens under everything but the ball, then the one thing worth keeping drops out of the S. */
