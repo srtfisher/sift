@@ -10,6 +10,12 @@
 - **Use the keyboard.** ⌘F searches, ⌘K asks for a change to the notes, ⇧⌘A asks your meetings, and ⇧⌘R starts or stops recording. The rest are in the **Meeting** menu.
 - **Run Sift from Raycast.** Start and stop Sift, or open your notes, without leaving the keyboard. Setup offers to add the commands if you have Raycast 2, and so does Settings.
 
+## Updates
+
+Sift checks for a new version once a day and shows you what's new, with the choice to install it, be reminded later or skip it. During a call it leaves the update in its menu, and it never restarts while it is recording or writing notes. To check yourself, choose **Check for Updates…** in Sift's menu. In **Settings… → General** you can have updates install by themselves, or stop the daily check.
+
+A copy you [built yourself](development.md) doesn't update itself.
+
 ## Settings
 
 Choose **Settings…** in Sift's menu, or press ⌘, in any Sift window, to change where notes are kept, whether Claude or ChatGPT writes them and with which model, how long audio is kept, whether Sift follows your Mac's light or dark appearance or always uses one, and whether Sift opens at login or shows in the Dock. Prefer to edit a file? See [the configuration file](configuration.md).

@@ -20,6 +20,7 @@ struct SiftApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About Sift") { delegate.model?.showAbout() }
+                UpdateButton(updater: delegate.model?.updater)
             }
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { delegate.model?.showSettings() }
@@ -130,6 +131,7 @@ struct MenuContent: View {
             .disabled(!model.canChangeNotesFolder)
         Divider()
         if !model.isSetUp { Button("Finish Setting Up Sift…") { model.showSetup() } }
+        UpdateButton(updater: model.updater)
         Button("Settings…") { model.showSettings() }
             .keyboardShortcut(",")
         Button("About Sift") { model.showAbout() }

@@ -1,14 +1,27 @@
 # Releasing Sift
 
-Push a version tag from `main`:
+1. Describe the new version at the top of [CHANGELOG.md](../CHANGELOG.md) and merge that.
+2. Push a version tag from `main`:
 
-```sh
-git switch main && git pull
-git tag v0.1.0
-git push origin v0.1.0
-```
+   ```sh
+   git switch main && git pull
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
 
-The [Release workflow](../.github/workflows/release.yml) builds Sift, sets the app's version from the tag, signs it in a separate job that runs none of its dependencies' code, and attaches `Sift.dmg` to a GitHub release. If the build is signed, it also updates the Homebrew cask. Merging to `main` also replaces the DMG in the **Latest from main** pre-release, unless only docs or the website changed. To get a build of another branch, run the workflow by hand from the Actions tab and download its artifact.
+The [Release workflow](../.github/workflows/release.yml) builds Sift, sets the app's version from the tag, signs it in a separate job that runs none of its dependencies' code, and attaches `Sift.dmg` to a GitHub release. If the build is signed, it also updates the Homebrew cask and attaches `appcast.xml`, the file installed copies of Sift read to find the update. Merging to `main` also replaces the DMG in the **Latest from main** pre-release, unless only docs or the website changed. To get a build of another branch, run the workflow by hand from the Actions tab and download its artifact.
+
+## Write the changelog
+
+People read these notes in the update window, on the GitHub release and in the changelog, usually while deciding whether to update. The release stops if the version has no entry.
+
+- Say what someone can do now, or what stopped going wrong, in the words they see in the app. Leave out pull requests, file names and how it was built.
+- Leave out changes nobody using Sift would notice. If that is all of them, say so in one plain sentence.
+- Put the most important change first. With more than a few, open with a one-sentence summary and group them under **New**, **Better** and **Fixed**.
+- If someone has to do something, or something works differently, say so.
+- Keep each point to a sentence or two on one line. The update window shows headings, bold, links and flat lists.
+
+"Notes arrive sooner. Sift looks up the calendar event while it transcribes the call, not afterward." is a good entry. "Parallelize calendar lookup (#36)" is not.
 
 ## Set up signing, once
 
@@ -30,6 +43,26 @@ macOS only opens a downloaded app without blocking it if it is signed with a Dev
 
 6. Move the `.p12` and `.p8` files to a password manager and delete the copies on disk.
 7. Test it without releasing anything: `gh workflow run release.yml -R srtfisher/sift`. The Notarize step should run and pass.
+
+## Set up update signing, once
+
+Sift only installs an update signed with the private half of `SUPublicEDKey` in `app/Resources/Info.plist`. Signed releases stop without it. The key was made on the maintainer's Mac and is in its login keychain as **Sift update signing key**.
+
+1. Give it to the Release workflow:
+
+   ```sh
+   security find-generic-password -s "Sift update signing key" -w | gh secret set SPARKLE_PRIVATE_KEY -R srtfisher/sift
+   ```
+
+2. Save a copy in a password manager. GitHub never shows a secret again.
+
+To replace a lost key, make a new one, and change the secret and `SUPublicEDKey` together:
+
+```sh
+openssl genpkey -algorithm ED25519 -outform DER | base64
+```
+
+Installed copies accept the new key as long as the DMG is signed with the same Developer ID certificate, so never replace both at once.
 
 ## Before the first release
 
