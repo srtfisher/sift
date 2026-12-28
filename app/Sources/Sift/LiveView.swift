@@ -64,8 +64,8 @@ private struct LiveTranscriptView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                ForEach(live.lines.indices, id: \.self) { index in
-                    let line = live.lines[index]
+                // Looking lines up by index crashes when one goes away while its row is redrawn.
+                ForEach(Array(live.lines.enumerated()), id: \.offset) { _, line in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(line.isOwner ? "You" : line.speaker)
                             .font(.caption.weight(.semibold))
