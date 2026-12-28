@@ -43,6 +43,21 @@ struct TrackWriterTests {
         #expect(TrackWriter.hasSound(tone(seconds: 0.1)))
     }
 
+    @Test func skipsSoundFromADeviceWithNoSampleRate() throws {
+        var description = AudioStreamBasicDescription(
+            mSampleRate: 0, mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsNonInterleaved,
+            mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4, mChannelsPerFrame: 1,
+            mBitsPerChannel: 32, mReserved: 0)
+        let format = try #require(AVAudioFormat(streamDescription: &description))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 480))
+        buffer.frameLength = 480
+        let writer = try TrackWriter(url: url, start: 100)
+        try writer.append(buffer, at: 100)
+        try writer.append(tone(seconds: 1), at: 100)
+        #expect(abs(try seconds - 1) < 0.05)
+    }
+
     @Test func fillsGapsWithSilenceSoLaterSoundStaysInPlace() throws {
         let writer = try TrackWriter(url: url, start: 100)
         try writer.append(tone(seconds: 1), at: 100)
