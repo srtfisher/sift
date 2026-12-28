@@ -233,9 +233,15 @@ impl Engine {
         self.detector.lock().unwrap().observe(&processes, &tabs, now)
     }
 
-    /// Closes recordings that were cut short. Call once, at launch, before recording anything.
-    pub fn recover(&self) -> Result<()> {
-        self.library.recover()
+    /// Closes recordings that were cut short, except one whose call could still be going on. That
+    /// one must be recorded into again or closed. Call once, at launch, before recording anything.
+    pub fn recover(&self) -> Result<Option<Recording>> {
+        self.library.recover(Timestamp::now())?.map(|m| self.recording(m)).transpose()
+    }
+
+    /// Ends a recording that `recover` left open.
+    pub fn close(&self, id: String) -> Result<()> {
+        self.library.close(&id)
     }
 
     pub fn delete_old_audio(&self) -> Result<()> {
@@ -281,6 +287,10 @@ impl Engine {
     /// Keeps who was unmuted when, for the finished transcript.
     pub fn save_presence(&self, id: String, presence: Vec<Presence>) -> Result<()> {
         self.library.save_presence(&id, &presence)
+    }
+
+    pub fn presence(&self, id: String) -> Result<Vec<Presence>> {
+        self.library.presence(&id)
     }
 
     /// Names the voices on a call that is still going on, and returns every name known so far.

@@ -86,6 +86,27 @@ struct TrackWriterTests {
         #expect(writer.heardSound)
     }
 
+    @Test func carriesOnWithAFileLeftByACrash() throws {
+        let crashed = try TrackWriter(url: url, start: 100)
+        try crashed.append(tone(seconds: 3), at: 100)
+        let writer = try TrackWriter(resuming: url, start: 500)
+        #expect(writer.heardSound)
+        try writer.append(tone(seconds: 1), at: 510)
+        #expect(abs(try seconds - 11) < 0.1)
+        #expect(try loudness(from: 0.2, to: 2.8) > 0.4)
+        #expect(try loudness(from: 3.2, to: 9.8) == 0)
+        #expect(try loudness(from: 10.2, to: 10.8) > 0.4)
+        withExtendedLifetime(crashed) {}
+    }
+
+    @Test func carriesOnWhenNothingHadBeenHeard() throws {
+        try Data().write(to: url)
+        let writer = try TrackWriter(resuming: url, start: 0)
+        #expect(!writer.heardSound)
+        try writer.append(tone(seconds: 1), at: 5)
+        #expect(abs(try seconds - 6) < 0.1)
+    }
+
     /// Needs `SIFT_SMALL_DISK`, a folder on a disk with less than 2 MB free.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SIFT_SMALL_DISK"] != nil))
     func noticesAFullDisk() throws {

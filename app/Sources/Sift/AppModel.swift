@@ -11,12 +11,16 @@ final class AppModel {
         let activity: NSObjectProtocol
         /// The recording stops when this call ends.
         var call: String?
+        /// Whether Sift quit unexpectedly partway through.
+        let wasInterrupted: Bool
     }
 
     private(set) var active: Active?
     private var calls: [String] = []
     /// Calls already recorded, stopped or declined, which must not be offered again.
     private var settledCalls: Set<String> = []
+    /// A recording cut short moments ago, until its call turns up again or doesn't.
+    private var interrupted: Recording?
     private(set) var minutesRecorded: Int?
     private(set) var isWriting = false
     private(set) var waiting: [Recording] = []
@@ -61,7 +65,9 @@ final class AppModel {
         library.stopRecording = { [weak self] in self?.stop() }
         updater.activity = { [weak self] in
             guard let self else { return .init() }
-            return .init(isOnCall: currentCall != nil, isWorking: active != nil || isWriting)
+            return .init(
+                isOnCall: currentCall != nil,
+                isWorking: active != nil || interrupted != nil || isWriting)
         }
     }
 
@@ -80,7 +86,7 @@ final class AppModel {
         }
         network.start(queue: .global(qos: .utility))
 
-        do { try engine.recover() } catch { report(error) }
+        do { interrupted = try engine.recover() } catch { report(error) }
         library.refresh()
         watching = Task { [weak self] in
             repeat {
@@ -88,6 +94,7 @@ final class AppModel {
             } while (try? await Task.sleep(for: .seconds(2), tolerance: .seconds(0.5))) != nil
         }
         if isSetUp { processWaiting() } else { showSetup() }
+        waitToResume()
         updater.start()
     }
 
@@ -179,11 +186,13 @@ final class AppModel {
     private func joined(_ app: String) {
         calls.append(app)
         // It takes a few seconds to notice a call, and the owner can be quicker to press Start.
-        if let active, active.call == nil, Date.now.timeIntervalSince(active.recording.date) < 10 {
+        if let active, active.call == nil,
+            active.recording.app == app || Date.now.timeIntervalSince(active.recording.date) < 10
+        {
             self.active?.call = app
             settledCalls.insert(app)
         }
-        offerToRecord()
+        if active == nil, interrupted?.app == app { start(app: app) } else { offerToRecord() }
     }
 
     private func left(_ app: String) {
@@ -194,7 +203,7 @@ final class AppModel {
     }
 
     private func offerToRecord() {
-        guard active == nil, !panel.isAsking,
+        guard active == nil, interrupted == nil, !panel.isAsking,
             let app = calls.last(where: { !settledCalls.contains($0) })
         else { return }
         ask(about: app)
@@ -225,6 +234,49 @@ final class AppModel {
             call: app)
     }
 
+    // MARK: Picking up after a crash
+
+    /// Noticing a call takes a few seconds, and in a browser it can take longer.
+    private func waitToResume() {
+        guard let interrupted else { return }
+        let wait = Duration.seconds(interrupted.app == nil ? 60 : 30)
+        if interrupted.app == nil {
+            panel.show(
+                .askToResume,
+                actions: .init(
+                    primary: { [weak self] in self?.start(app: self?.currentCall) },
+                    dismiss: { [weak self] in self?.giveUpResuming() }),
+                for: wait)
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            self?.giveUpResuming()
+        }
+    }
+
+    private func giveUpResuming() {
+        guard let recording = interrupted else { return }
+        interrupted = nil
+        close(recording)
+        offerToRecord()
+    }
+
+    private func close(_ recording: Recording) {
+        do {
+            try engine.close(id: recording.id)
+            processWaiting()
+        } catch { report(error) }
+    }
+
+    /// The interrupted recording, if starting to record now means carrying on with it.
+    private func takeInterrupted(for app: String?) -> Recording? {
+        guard let recording = interrupted else { return nil }
+        interrupted = nil
+        if app == nil || recording.app == nil || app == recording.app { return recording }
+        close(recording)
+        return nil
+    }
+
     // MARK: Recording
 
     func start(app: String?) {
@@ -243,17 +295,23 @@ final class AppModel {
     }
 
     private func begin(app: String?) {
+        let resumed = takeInterrupted(for: app)
         var begun: Recording?
         do {
-            let recording = try engine.begin(app: app)
+            let recording = try resumed ?? engine.begin(app: app)
             begun = recording
-            let recorder = try CallRecorder(
-                micURL: URL(filePath: recording.micPath), callURL: URL(filePath: recording.callPath))
+            let mic = URL(filePath: recording.micPath)
+            let call = URL(filePath: recording.callPath)
+            let recorder =
+                try resumed.map { try CallRecorder(resumingMic: mic, call: call, begunAt: $0.date) }
+                ?? CallRecorder(micURL: mic, callURL: call)
             try recorder.start()
             let activity = ProcessInfo.processInfo.beginActivity(
                 options: [.userInitiated, .idleSystemSleepDisabled], reason: "Recording a call")
-            active = Active(recording: recording, recorder: recorder, activity: activity, call: app)
-            minutesRecorded = 0
+            active = Active(
+                recording: recording, recorder: recorder, activity: activity, call: app,
+                wasInterrupted: resumed != nil)
+            minutesRecorded = Int(Date.now.timeIntervalSince(recording.date) / 60)
             hasCheckedCallAudio = false
             warnedAbout = []
             if let app { settledCalls.insert(app) }
@@ -262,10 +320,14 @@ final class AppModel {
             live.followPeople()
             library.beginLive(live)
             panel.show(
-                .recording,
+                resumed == nil ? .recording : .resumed,
                 actions: .init(primary: { [weak self] in self?.openNotepad() }), for: .seconds(8))
         } catch {
-            if let begun { try? engine.discard(id: begun.id) }
+            if let resumed {
+                close(resumed)
+            } else if let begun {
+                try? engine.discard(id: begun.id)
+            }
             panel.show(
                 .problem(error.localizedDescription, action: "Try Again"),
                 actions: .init(primary: { [weak self] in self?.start(app: app) }), call: app)
@@ -295,7 +357,8 @@ final class AppModel {
 
     private func endRecording(discarding: Bool = false) -> Ended? {
         guard let active else { return nil }
-        let onSpeakers = active.recorder.stop()
+        // How the call was played before a crash is unknown, and assuming speakers catches echo.
+        let onSpeakers = active.recorder.stop() || active.wasInterrupted
         library.endLive(discarded: discarding)
         ProcessInfo.processInfo.endActivity(active.activity)
         self.active = nil
