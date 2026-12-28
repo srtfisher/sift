@@ -1,23 +1,5 @@
-/** Small jokes that wait for the visitor to do something: type, leave the tab, or click the big question. */
+/** Small jokes that wait for the visitor to leave the tab or click the big question. */
 {
-  const REMARKS = [[1, 'You’re on mute.'], [14, 'Still on mute.'], [32, 'We can see you talking.'], [60, 'Try the chat.']];
-  const pill = document.createElement('p');
-  pill.className = 'muted';
-  pill.setAttribute('role', 'status');
-  document.body.append(pill);
-  let typed = 0;
-  let hiding = 0;
-
-  addEventListener('keydown', (event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || !/^[\p{L}\p{N}]$/u.test(event.key)) return;
-    typed += 1;
-    const remark = REMARKS.findLast(([from]) => typed >= from)[1];
-    if (pill.textContent !== remark) pill.textContent = remark;
-    pill.classList.add('shown');
-    clearTimeout(hiding);
-    hiding = setTimeout(() => pill.classList.remove('shown'), 2500);
-  });
-
   const title = document.title;
   let returning = 0;
   document.addEventListener('visibilitychange', () => {
