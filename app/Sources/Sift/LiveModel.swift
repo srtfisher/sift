@@ -13,11 +13,25 @@ final class LiveModel {
     @ObservationIgnored private let engine: Engine
     @ObservationIgnored private var hasUnsavedText = false
     @ObservationIgnored private var saving: Task<Void, Never>?
+    @ObservationIgnored private let names: LiveNames
+    @ObservationIgnored private var following: Task<Void, Never>?
 
-    init(engine: Engine, recording: Recording) {
+    init(
+        engine: Engine, recording: Recording, elapsed: @escaping @Sendable () -> Double = { 0 }
+    ) {
         self.engine = engine
         self.recording = recording
+        names = LiveNames(engine: engine, recording: recording, elapsed: elapsed)
         jottings = (try? engine.jottings(id: recording.id)) ?? ""
+    }
+
+    /// Runs for the whole call, even while the transcript is hidden, because names worked out early
+    /// apply to everything said later.
+    func followPeople() { following = Task { [names] in await names.follow() } }
+
+    func end() {
+        following?.cancel()
+        saveNow()
     }
 
     func edit(_ text: String) {
@@ -44,7 +58,7 @@ final class LiveModel {
     func followTranscript() async {
         hasTranscriptProblem = false
         do {
-            for try await latest in LiveTranscript(engine: engine, recording: recording).lines() {
+            for try await latest in LiveTranscript(engine: engine, recording: recording, names: names).lines() {
                 show(latest)
             }
         } catch { hasTranscriptProblem = true }

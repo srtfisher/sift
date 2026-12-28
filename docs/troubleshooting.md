@@ -3,6 +3,7 @@
 - **Sift didn't notice a call in my browser.** Turn your microphone on in the call, since that is what Sift looks for. Then check that Sift may read that browser: System Settings → Privacy & Security → Automation.
 - **Only my side is in the transcript.** Choose **Settings… → Run Setup Again…** and repeat the call audio test. macOS gives apps silence, not an error, when that permission is off.
 - **Other people's words appear as mine.** On speakers, your microphone hears them too. Sift drops lines that repeat what they said and marks the ones it is unsure about. Headphones avoid the problem.
+- **The live transcript says "Speaker 2" or "Them".** Sift shows a name once it is sure. In Zoom, choose **Settings… → Use Zoom's names**, and use a view that shows everyone, because Sift can't tell who is talking when someone is out of sight. This works when Zoom is in English and your name there matches your name in Sift. In Meet and other apps, names come from what people say and from your calendar. Sift tells up to four other voices apart during a call.
 - **Music is in the transcript.** Sift hears everything your Mac plays during a call.
 - **I was muted, but Sift heard me.** Muting in Zoom or Meet doesn't mute your microphone for other apps.
 - **The notes didn't arrive.** The recording is safe. If you were offline, Sift writes them when you're back. Otherwise it keeps trying every few minutes, and you can open Sift to see what went wrong or choose **Try Again**.

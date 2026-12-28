@@ -2,6 +2,8 @@
 
 ## 0.1.4
 
+- **See who's talking, during the call.** The live transcript now tells people apart and names them as soon as it can, instead of calling everyone "Them". In Zoom, allow Sift to use Zoom's names for the best results. In Meet and other apps, it works names out from the conversation and your calendar. To do that, Sift now sends the transcript to Claude or ChatGPT during the call while someone has no name. Hide the live transcript if you'd rather it waited until the end.
+- **The live transcript keeps up.** It stays at the newest line until you scroll up.
 - **Sift no longer quits in the middle of a call.** This could happen while the live transcript was open. If it happened to you, open Sift again and it will write notes from what it recorded.
 - **A hundred calls is a lot.** Sift has something to say when you get there.
 

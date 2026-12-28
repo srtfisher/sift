@@ -21,6 +21,7 @@ public enum Transcriber {
             try await download.downloadAndInstall()
         }
         try await OfflineDiarizerManager(config: .init()).prepareModels()
+        try await LiveVoices.prepare()
     }
 
     public static func words(in url: URL) async throws -> [Word] {

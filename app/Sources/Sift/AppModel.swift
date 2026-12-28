@@ -247,7 +247,9 @@ final class AppModel {
             hasCheckedCallAudio = false
             if let app { settledCalls.insert(app) }
             panel.withdraw(call: panel.askingCall)
-            library.beginLive(LiveModel(engine: engine, recording: recording))
+            let live = LiveModel(engine: engine, recording: recording) { recorder.elapsed }
+            live.followPeople()
+            library.beginLive(live)
             panel.show(
                 .recording,
                 actions: .init(primary: { [weak self] in self?.openNotepad() }), for: .seconds(8))

@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var model: AppModel
     @State private var copied: ConnectedApp?
+    @State private var canReadZoom = ZoomPeople.isAllowed
 
     var body: some View {
         Form {
@@ -52,6 +53,18 @@ struct SettingsView: View {
                     Text("Keep audio for")
                     Text("Older audio is deleted once a day. Notes and transcripts are kept.")
                 }
+                LabeledContent {
+                    if canReadZoom {
+                        Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    } else {
+                        Button("Allow…") { ZoomPeople.askForAccess() }
+                            .accessibilityLabel("Allow Sift to read names from Zoom")
+                    }
+                } label: {
+                    Text("Use Zoom's names")
+                    Text("During a Zoom call, Sift reads who is there and who is unmuted, to show who is talking. macOS calls this Accessibility access.")
+                }
+                .watchesZoomAccess($canReadZoom)
             }
             Section("General") {
                 Picker("Appearance", selection: $model.appearance) {

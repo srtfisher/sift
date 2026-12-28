@@ -3,12 +3,15 @@
 | | Stays on your Mac | Sent to Claude or ChatGPT, whichever you choose |
 | --- | --- | --- |
 | **Audio** | Always. Deleted 7 days after it is transcribed, or when you choose | Never |
-| **Transcript** | Saved with your notes | Yes, to write or change the notes, and to answer your questions |
+| **Transcript** | Saved with your notes | Yes, to work out who is talking during the call, to write or change the notes, and to answer your questions |
+| **Who is unmuted in Zoom** | Read only if you allow it. Deleted with the recording | Only the names, as part of the transcript |
 | **Your own typed notes** | Saved with your notes | Yes, to write the notes and answer your questions |
 | **Finished notes** | Saved as files | When you ask for a change or tags, or ask a question |
 | **Meetings read by an app you [connect](connecting-apps.md)** | Nothing is connected until you do it | Notes and transcripts the app reads, sent to whichever service it uses |
 
 Sift uses your own Claude or ChatGPT account and has no server of its own. If Claude writes your notes and Google Calendar is connected to your Claude account, Sift also asks Claude for the event's title, location and guests, and saves the guests' names and email addresses with the notes. You can turn that off in Settings.
+
+**During a call,** Sift tells voices apart on your Mac. While the live transcript is open and someone in it has no name yet, Sift sends the transcript so far, with the guests' names, to Claude or ChatGPT at most once a minute. If you then discard the recording, that part has already been sent. Hide the live transcript to keep everything on your Mac until the call ends.
 
 To look for new versions, Sift downloads a small file from GitHub once a day. GitHub sees your IP address and which version of Sift you have, and nothing about your meetings. You can turn this off in Settings.
 

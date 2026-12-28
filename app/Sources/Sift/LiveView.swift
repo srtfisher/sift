@@ -58,8 +58,32 @@ struct LiveView: View {
     }
 }
 
+/// Keeps the newest line in view until the reader scrolls up, and again once they return to the end.
+struct ScrollPin: Equatable {
+    struct Place: Equatable {
+        var offset: CGFloat
+        var visible: CGFloat
+        var content: CGFloat
+        var isAtEnd: Bool { offset + visible >= content - 20 }
+    }
+
+    private(set) var isPinned = true
+
+    /// Returns whether to scroll back to the end.
+    mutating func move(from old: Place, to new: Place) -> Bool {
+        if new.isAtEnd {
+            isPinned = true
+        } else if new.offset < old.offset - 1, new.content >= old.content {
+            isPinned = false
+        }
+        return isPinned && !new.isAtEnd
+    }
+}
+
 private struct LiveTranscriptView: View {
     let live: LiveModel
+    @State private var position = ScrollPosition(edge: .bottom)
+    @State private var pin = ScrollPin()
 
     var body: some View {
         ScrollView {
@@ -81,6 +105,17 @@ private struct LiveTranscriptView: View {
         }
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(.top, for: .alignment)
+        .scrollPosition($position)
+        .onScrollGeometryChange(for: ScrollPin.Place.self) {
+            .init(
+                offset: $0.visibleRect.minY, visible: $0.visibleRect.height,
+                content: $0.contentSize.height)
+        } action: { old, new in
+            if pin.move(from: old, to: new) { position.scrollTo(edge: .bottom) }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if live.recording.app == "Zoom" { ZoomAccessOffer() }
+        }
         .overlay {
             if live.hasTranscriptProblem && live.lines.isEmpty {
                 ContentUnavailableView(

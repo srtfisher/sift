@@ -273,6 +273,11 @@ impl Engine {
         self.library.save_jottings(&id, &text)
     }
 
+    /// The owner's name, from Settings or the Mac account.
+    pub fn owner_name(&self) -> String {
+        self.owner()
+    }
+
     /// Keeps who was unmuted when, for the finished transcript.
     pub fn save_presence(&self, id: String, presence: Vec<Presence>) -> Result<()> {
         self.library.save_presence(&id, &presence)

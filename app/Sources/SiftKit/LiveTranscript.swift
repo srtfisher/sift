@@ -10,9 +10,11 @@ public struct LiveTranscript: Sendable {
     private let engine: Engine
     private let micURL: URL
     private let callURL: URL
+    private let names: LiveNames
 
-    public init(engine: Engine, recording: Recording) {
+    public init(engine: Engine, recording: Recording, names: LiveNames) {
         self.engine = engine
+        self.names = names
         micURL = URL(filePath: recording.micPath)
         callURL = URL(filePath: recording.callPath)
     }
@@ -27,12 +29,23 @@ public struct LiveTranscript: Sendable {
                         group.addTask { try await Self.follow(micURL) { await words.setMic($0) } }
                         group.addTask { try await Self.follow(callURL) { await words.setCall($0) } }
                         group.addTask {
-                            var shown = -1
+                            // Without this the transcript is still useful, with one "Them".
+                            do {
+                                try await LiveVoices.follow(callURL) { await words.setTurns($0) }
+                            } catch { try Task.checkCancellation() }
+                        }
+                        group.addTask { try await askForNames(words) }
+                        group.addTask {
+                            var shown = (-1, -1)
                             while true {
-                                let (version, mic, call) = await words.current
-                                if version != shown {
-                                    shown = version
-                                    continuation.yield(engine.liveLines(mic: mic, call: call))
+                                let said = await words.current
+                                let known = names.current
+                                if (said.version, known.version) != shown {
+                                    shown = (said.version, known.version)
+                                    let clues = Clues(
+                                        turns: said.turns, presence: known.presence, names: known.names)
+                                    continuation.yield(
+                                        engine.liveLines(mic: said.mic, call: said.call, clues: clues))
                                 }
                                 try await Task.sleep(for: .milliseconds(400))
                             }
@@ -46,6 +59,17 @@ public struct LiveTranscript: Sendable {
                 }
             }
             continuation.onTermination = { _ in work.cancel() }
+        }
+    }
+
+    private func askForNames(_ words: WordStore) async throws {
+        var askedAbout = 0
+        while true {
+            try await Task.sleep(for: .seconds(5))
+            let said = await words.current
+            guard said.call.count > askedAbout, names.isDueToAsk else { continue }
+            askedAbout = said.call.count
+            await names.ask(mic: said.mic, call: said.call, turns: said.turns)
         }
     }
 
@@ -83,42 +107,20 @@ public struct LiveTranscript: Sendable {
                 try await analyzer.start(inputSequence: input)
                 group.addTask {
                     defer { feed.finish() }
-                    try await read(url, as: format, into: feed, progress: progress)
+                    var converter: AVAudioConverter?
+                    try await RecordingTail.read(url) { buffer, seconds in
+                        guard let format else { throw Transcriber.Unavailable() }
+                        if converter == nil { converter = AVAudioConverter(from: buffer.format, to: format) }
+                        guard let converter else { throw Transcriber.Unavailable() }
+                        feed.yield(AnalyzerInput(buffer: try convert(buffer, with: converter, to: format)))
+                        progress.seconds.withLock { $0 = seconds }
+                    }
                 }
                 try await group.waitForAll()
             }
         } catch {
             await analyzer.cancelAndFinishNow()
             throw error
-        }
-    }
-
-    private static func read(
-        _ url: URL, as format: AVAudioFormat?, into feed: AsyncStream<AnalyzerInput>.Continuation,
-        progress: Progress
-    ) async throws {
-        var position: AVAudioFramePosition = 0
-        while true {
-            // An open file keeps reporting the length it had when it was opened.
-            if let file = try? AVAudioFile(forReading: url), file.length > position {
-                let converter = format.flatMap { AVAudioConverter(from: file.processingFormat, to: $0) }
-                file.framePosition = position
-                while position < file.length {
-                    let count = AVAudioFrameCount(min(file.length - position, 16_000))
-                    guard let format, let converter,
-                        let buffer = AVAudioPCMBuffer(
-                            pcmFormat: file.processingFormat, frameCapacity: count)
-                    else { throw Transcriber.Unavailable() }
-                    try file.read(into: buffer, frameCount: count)
-                    guard buffer.frameLength > 0 else { break }
-                    position += AVAudioFramePosition(buffer.frameLength)
-                    feed.yield(AnalyzerInput(buffer: try convert(buffer, with: converter, to: format)))
-                    let seconds = Double(position) / file.processingFormat.sampleRate
-                    progress.seconds.withLock { $0 = seconds }
-                    try await Task.sleep(for: .milliseconds(1))
-                }
-            }
-            try await Task.sleep(for: .milliseconds(500))
         }
     }
 
@@ -142,6 +144,33 @@ public struct LiveTranscript: Sendable {
     }
 }
 
+enum RecordingTail {
+    /// Hands over a recording a second at a time as it grows, with how far in each piece ends.
+    static func read(
+        _ url: URL, handler: (AVAudioPCMBuffer, _ seconds: Double) async throws -> Void
+    ) async throws {
+        var position: AVAudioFramePosition = 0
+        while true {
+            // An open file keeps reporting the length it had when it was opened.
+            if let file = try? AVAudioFile(forReading: url), file.length > position {
+                file.framePosition = position
+                while position < file.length {
+                    let count = AVAudioFrameCount(min(file.length - position, 16_000))
+                    guard let buffer = AVAudioPCMBuffer(
+                        pcmFormat: file.processingFormat, frameCapacity: count)
+                    else { throw Transcriber.Unavailable() }
+                    try file.read(into: buffer, frameCount: count)
+                    guard buffer.frameLength > 0 else { break }
+                    position += AVAudioFramePosition(buffer.frameLength)
+                    try await handler(buffer, Double(position) / file.processingFormat.sampleRate)
+                    try await Task.sleep(for: .milliseconds(1))
+                }
+            }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+    }
+}
+
 /// How much of a track has been read, in seconds.
 private final class Progress: Sendable {
     let seconds = Mutex(0.0)
@@ -151,8 +180,16 @@ private actor WordStore {
     private var version = 0
     private var mic: [Word] = []
     private var call: [Word] = []
+    private var turns: [Turn] = []
 
-    var current: (Int, [Word], [Word]) { (version, mic, call) }
+    var current: (version: Int, mic: [Word], call: [Word], turns: [Turn]) {
+        (version, mic, call, turns)
+    }
+
+    func setTurns(_ turns: [Turn]) {
+        self.turns = turns
+        version += 1
+    }
 
     func setMic(_ words: [Word]) {
         mic = words
