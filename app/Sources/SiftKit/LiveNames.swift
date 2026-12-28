@@ -6,6 +6,7 @@ public final class LiveNames: Sendable {
     struct State {
         var version = 0
         var presence: [Presence] = []
+        var seen: Set<String> = []
         var names: [VoiceName] = []
         var nextAsk = ContinuousClock.now + .seconds(20)
         var wait = Duration.seconds(60)
@@ -25,14 +26,16 @@ public final class LiveNames: Sendable {
 
     var current: State { state.withLock { $0 } }
 
-    /// Looks up who was invited, and in Zoom keeps track of who is unmuted. Runs until canceled.
+    /// Looks up who was invited, and in Zoom keeps track of who is there and who is unmuted. Runs until canceled.
     @concurrent
     public func follow() async {
         async let event: Void = findEvent()
         if recording.app == "Zoom" {
             let owner = engine.ownerName()
             repeat {
-                note(await ZoomPeople.unmuted(owner: owner), at: elapsed())
+                let sighting = await ZoomPeople.look(owner: owner)
+                note(sighting?.unmuted, at: elapsed())
+                note(names: sighting?.names ?? [])
             } while (try? await Task.sleep(for: .milliseconds(500))) != nil
         }
         await event
@@ -49,6 +52,15 @@ public final class LiveNames: Sendable {
             return $0.presence
         }
         if let changed { try? engine.savePresence(id: recording.id, presence: changed) }
+    }
+
+    func note(names: [String]) {
+        let changed: Set<String>? = state.withLock {
+            guard !$0.seen.isSuperset(of: names) else { return nil }
+            $0.seen.formUnion(names)
+            return $0.seen
+        }
+        if let changed { try? engine.saveSeen(id: recording.id, names: changed.sorted()) }
     }
 
     var isDueToAsk: Bool { current.nextAsk <= .now }

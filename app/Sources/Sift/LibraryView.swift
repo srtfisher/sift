@@ -178,7 +178,7 @@ private struct Sidebar: View {
         .scrollContentBackground(.hidden)
         .background(Color(nsColor: .siftSidebar), ignoresSafeAreaEdges: .all)
         .onDeleteCommand { if let meeting = model.meeting { model.trash(meeting) } }
-        .searchable(text: $model.query, placement: .sidebar, prompt: "Search, or # for tags")
+        .searchable(text: $model.query, placement: .sidebar, prompt: "Search, # tags, @ people")
         .searchFocused($isSearching)
         .onChange(of: model.wantsSearch, initial: true) {
             guard model.wantsSearch else { return }
@@ -188,6 +188,9 @@ private struct Sidebar: View {
         .searchSuggestions {
             ForEach(model.tagSuggestions, id: \.self) { tag in
                 Text(tag).searchCompletion("#\(tag)")
+            }
+            ForEach(model.peopleSuggestions, id: \.key) { person in
+                Label(person.name, systemImage: "person").searchCompletion(person.searchTerm)
             }
         }
         .overlay {
