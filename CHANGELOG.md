@@ -1,5 +1,9 @@
 # What's new in Sift
 
+## 0.1.4
+
+- **A hundred calls is a lot.** Sift has something to say when you get there.
+
 ## 0.1.3
 
 Sift now keeps itself up to date.
@@ -7,7 +11,6 @@ Sift now keeps itself up to date.
 - **Updates come to you.** Sift checks once a day and shows you what's new before you install anything. You can also choose **Check for Updates…** in Sift's menu whenever you like.
 - **Your calls come first.** Sift won't bring up an update while you're on a call, and it won't restart until your recording is finished and the notes are written.
 - **Prefer not to be asked?** Turn on **Install updates automatically** in Settings → General. You can turn the daily check off there too.
-- **A hundred calls is a lot.** Sift has something to say when you get there.
 
 If you have an earlier version, install this one by hand. After that, Sift takes care of it.
 
