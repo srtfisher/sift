@@ -374,13 +374,25 @@ final class MarkdownTextView: NSTextView {
         }
     }
 
-    override func mouseDown(with event: NSEvent) {
+    private func checkbox(under event: NSEvent) -> Block? {
+        guard isEditable else { return nil }
         let point = convert(event.locationInWindow, from: nil)
-        let clicked = blocks.first { block in
+        return blocks.first { block in
             guard case .task = block.kind else { return false }
             return markerRect(block)?.contains(point) ?? false
         }
-        guard isEditable, let clicked, case .task(let done) = clicked.kind else {
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        if checkbox(under: event) == nil { super.mouseMoved(with: event) } else { NSCursor.pointingHand.set() }
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if checkbox(under: event) == nil { super.cursorUpdate(with: event) } else { NSCursor.pointingHand.set() }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let clicked = checkbox(under: event), case .task(let done) = clicked.kind else {
             super.mouseDown(with: event)
             return
         }
