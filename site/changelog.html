@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<!-- Made by scripts/build-changelog.mjs from CHANGELOG.md. Edit those instead. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What’s new in Sift</title>
+<meta name="description" content="What’s new in each version of Sift, the Mac app that takes notes on your calls.">
+<link rel="canonical" href="https://siftnotes.xyz/changelog">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Sift">
+<meta property="og:url" content="https://siftnotes.xyz/changelog">
+<meta property="og:title" content="What’s new in Sift">
+<meta property="og:description" content="What’s new in each version of Sift, the Mac app that takes notes on your calls.">
+<meta property="og:image" content="https://siftnotes.xyz/images/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#CFE4EC">
+<link rel="icon" href="/images/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top wrap">
+  <a class="logo" href="/"><img src="/images/sift.svg" alt="Sift" width="93" height="48"></a>
+  <nav aria-label="Main">
+    <a href="/#how">How it works</a>
+    <a href="/#privacy">Privacy</a>
+    <a href="/#get">Get Sift</a>
+  </nav>
+</header>
+
+<main id="main" class="changelog wrap">
+<h1>What’s new in Sift</h1>
+<article class="release" id="0.1.6">
+<h2><a href="#0.1.6">0.1.6</a></h2>
+<div class="changes">
+<ul>
+<li><strong>People have their full names.</strong> Google Calendar often gives only an email address, so guests showed up as “Pshah”. If Google Drive is connected to your Claude account, Sift now looks up their names there, for past meetings too. In Zoom, it can also use the names on screen.</li>
+<li><strong>Fix a name once.</strong> Click the pencil beside someone’s name, and it changes in every meeting they were in.</li>
+<li><strong>Find every meeting with someone.</strong> Type a name in the search field and choose the person, or type `@`. For everyone at a company, try `@acme.com`.</li>
+</ul>
+</div>
+</article>
+<article class="release" id="0.1.5">
+<h2><a href="#0.1.5">0.1.5</a></h2>
+<div class="changes">
+<ul>
+<li><strong>Open a call while its notes are being written.</strong> Click it in the sidebar to see how it’s going, and the notes open there when they’re ready.</li>
+<li><strong>Small touches.</strong> The pointer changes to a hand over a checkbox, and the selected meeting no longer has blue corners.</li>
+</ul>
+</div>
+</article>
+<article class="release" id="0.1.4">
+<h2><a href="#0.1.4">0.1.4</a></h2>
+<div class="changes">
+<ul>
+<li><strong>See who’s talking, during the call.</strong> The live transcript now tells people apart and names them as soon as it can, instead of calling everyone “Them”. In Zoom, allow Sift to use Zoom’s names for the best results. In Meet and other apps, it works names out from the conversation and your calendar. To do that, Sift now sends the transcript to Claude or ChatGPT during the call while someone has no name. Hide the live transcript if you’d rather it waited until the end.</li>
+<li><strong>The live transcript keeps up.</strong> It stays at the newest line until you scroll up.</li>
+<li><strong>Sift no longer quits in the middle of a call.</strong> This could happen while the live transcript was open. If it happened to you, open Sift again and it will write notes from what it recorded.</li>
+<li><strong>A hundred calls is a lot.</strong> Sift has something to say when you get there.</li>
+</ul>
+</div>
+</article>
+<article class="release" id="0.1.3">
+<h2><a href="#0.1.3">0.1.3</a></h2>
+<div class="changes">
+<p>Sift now keeps itself up to date.</p>
+<ul>
+<li><strong>Updates come to you.</strong> Sift checks once a day and shows you what’s new before you install anything. You can also choose <strong>Check for Updates…</strong> in Sift’s menu whenever you like.</li>
+<li><strong>Your calls come first.</strong> Sift won’t bring up an update while you’re on a call, and it won’t restart until your recording is finished and the notes are written.</li>
+<li><strong>Prefer not to be asked?</strong> Turn on <strong>Install updates automatically</strong> in Settings → General. You can turn the daily check off there too.</li>
+</ul>
+<p>If you have an earlier version, install this one by hand. After that, Sift takes care of it.</p>
+</div>
+</article>
+<article class="release" id="0.1.2">
+<h2><a href="#0.1.2">0.1.2</a></h2>
+<div class="changes">
+<ul>
+<li><strong>Dark mode looks the way it was meant to.</strong> The library is now charcoal throughout. Before, the sidebar was navy and the notes beside it were a mismatched gray.</li>
+</ul>
+</div>
+</article>
+<article class="release" id="0.1.1">
+<h2><a href="#0.1.1">0.1.1</a></h2>
+<div class="changes">
+<p>A new look for your library, faster notes, and fixes for privacy and recording.</p>
+<h3>New</h3>
+<ul>
+<li><strong>A library with its own style.</strong> Meetings have a colorful sidebar and clearer titles, and a yellow dot marks the ones with action items you haven’t checked off.</li>
+<li><strong>Light or dark, your choice.</strong> Pick one in Settings → General, or let Sift follow your Mac.</li>
+<li><strong>A Trash you can look through.</strong> Choose <strong>Trash</strong> in the sidebar to put a deleted meeting back, even after reopening Sift, or to delete it for good.</li>
+<li><strong>See that Sift is listening.</strong> The dots in the menu bar icon move from time to time while Sift is recording.</li>
+</ul>
+<h3>Better</h3>
+<ul>
+<li><strong>Notes arrive sooner.</strong> Sift looks up the calendar event while it transcribes the call, not afterward.</li>
+<li><strong>Large libraries feel quick.</strong> Browsing and searching hundreds of meetings is much faster.</li>
+<li><strong>Links ask first.</strong> A link or Raycast command that starts a recording now waits for you to confirm, so a web page can’t start one by itself.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>Browser calls where you mostly listen are recorded to the end. They used to stop after 10 minutes with your microphone off.</li>
+<li>A recording you start just before Sift notices the call now stops when the call does.</li>
+<li>Sift no longer crashes if Claude or ChatGPT stops unexpectedly.</li>
+<li>Other accounts on your Mac can no longer read the meeting folders Sift creates.</li>
+<li>Links in answers about your meetings always show the full address they go to.</li>
+</ul>
+</div>
+</article>
+<article class="release" id="0.1.0">
+<h2><a href="#0.1.0">0.1.0</a></h2>
+<div class="changes">
+<p>The first release of Sift. It notices when you’re on a call, asks before it records, and writes your notes when the call ends. The audio never leaves your Mac.</p>
+</div>
+</article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="left-out">Still sifting.</p>
+    <p>Made by <a href="https://seanfisher.co">Sean Fisher</a>. <a href="https://github.com/srtfisher/sift">Sift on GitHub</a>. <a href="/llms.txt">For AI assistants</a></p>
+  </div>
+</footer>
+</body>
+</html>

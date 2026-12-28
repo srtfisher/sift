@@ -254,6 +254,26 @@ footer .wrap { display: flex; flex-wrap: wrap; align-items: end; justify-content
 footer p { font-size: 1rem; }
 footer .left-out { font-size: clamp(2.25rem, 5vw, 4.25rem); font-weight: 800; line-height: 1; letter-spacing: -.03em; }
 
+.changelog { padding-block: clamp(1rem, 2.5vw, 2.25rem) var(--space); }
+.release {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 1.25rem clamp(2rem, 5vw, 5rem);
+  align-items: start;
+  margin-top: clamp(3.5rem, 7vw, 6rem);
+  scroll-margin-top: 2rem;
+}
+.release h2 { font-size: clamp(3rem, 8vw, 7.5rem); line-height: .9; letter-spacing: 0; }
+.release h2 a { text-decoration: none; }
+.release h2 a:hover { color: var(--tomato); }
+.changes { display: grid; gap: 1.5rem; padding: clamp(1.5rem, 3vw, 2.75rem); border-radius: 2.5rem; background: #fff; font-size: 1.25rem; line-height: 1.45; }
+.changes > * { max-width: 40rem; }
+.changes h3 { justify-self: start; padding: .3em .8em .36em; border-radius: 99px; background: var(--butter); font-size: 1.25rem; font-weight: 800; }
+.changes ul { display: grid; gap: 1.1rem; }
+.changes li { position: relative; padding-left: 1.75rem; }
+.changes li::before { content: ""; position: absolute; top: .3em; left: 0; width: .85rem; height: .85rem; border-radius: 50%; background: var(--tomato); }
+.changes strong { font-weight: 800; }
+
 .oops {
   position: fixed;
   z-index: 3;
@@ -294,6 +314,8 @@ footer .left-out { font-size: clamp(2.25rem, 5vw, 4.25rem); font-weight: 800; li
 }
 
 @media (max-width: 46rem) {
+  .release { grid-template-columns: minmax(0, 1fr); }
+  .changes { border-radius: 1.75rem; }
   .top nav a:not(:last-child) { display: none; }
   .stream { margin-right: 1.25rem; padding-right: 2rem; }
   .switch button { padding-inline: .9rem; font-size: 1rem; white-space: nowrap; }
