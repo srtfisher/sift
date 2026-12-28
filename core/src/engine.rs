@@ -9,8 +9,10 @@ use crate::claude_desktop;
 use crate::codex::Codex;
 use crate::config::{self, Config};
 use crate::detector::{self, AudioProcess, BrowserTabs, Detector, DetectorEvent};
+use crate::directory;
 use crate::error::{PathContext, Result, SiftError};
 use crate::library::{Library, Meeting, Stage};
+use crate::names::{self, Names};
 use crate::notes::{self, Habits, Source};
 use crate::relocate;
 use crate::revise::{self, Versions};
@@ -24,6 +26,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
+/// Each address is a search of its own, so a long list is looked up over several launches.
+const MOST_LOOKUPS: usize = 30;
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(uniffi::Object)]
@@ -36,9 +40,12 @@ pub struct Engine {
     /// Recordings whose calendar event has been looked for. Locked during a search, so that
     /// writing notes waits for one already under way.
     looked_up: Mutex<HashSet<String>>,
+    /// Addresses already looked up since launch, whether or not they had a name.
+    asked_for: Mutex<HashSet<String>>,
     /// Held while a recording's details are read, changed and saved.
     details: Mutex<()>,
     library: Library,
+    names: Names,
     config_path: PathBuf,
     archive: RwLock<Archive>,
     versions: Versions,
@@ -116,9 +123,11 @@ impl Engine {
             detector: Mutex::default(),
             processing: Mutex::default(),
             looked_up: Mutex::default(),
+            asked_for: Mutex::default(),
             details: Mutex::default(),
             library: Library::open(data_dir)?,
-            archive: RwLock::new(Archive::new(&config.notes_dir)),
+            archive: RwLock::new(Archive::new(&config.notes_dir).with_names(Names::new(data_dir))),
+            names: Names::new(data_dir),
             versions: Versions::new(data_dir),
             templates: Templates::open(data_dir)?,
             claude: Claude::new(config.claude_path.clone(), data_dir, ANSWER_TIMEOUT),
@@ -154,7 +163,7 @@ impl Engine {
         } else {
             save()?;
         }
-        *archive = Archive::new(new);
+        *archive = Archive::new(new).with_names(self.names.clone());
         Ok(())
     }
 
@@ -293,6 +302,21 @@ impl Engine {
         self.library.presence(&id)
     }
 
+    pub fn seen(&self, id: String) -> Vec<String> {
+        self.library.seen(&id)
+    }
+
+    /// Keeps everyone the call app showed by name, to match with the guests' addresses.
+    pub fn save_seen(&self, id: String, names: Vec<String>) -> Result<()> {
+        self.library.save_seen(&id, &names)
+    }
+
+    /// Shows whoever has this address by another name in every meeting. An empty name undoes it.
+    pub fn rename_person(&self, email: String, name: String) -> Result<()> {
+        let _saving = self.details.lock().unwrap();
+        self.names.set(&email, &name)
+    }
+
     /// Names the voices on a call that is still going on, and returns every name known so far.
     /// Slow when it has to ask the assistant.
     pub fn name_voices(
@@ -308,7 +332,7 @@ impl Engine {
             Provider::Claude => "sonnet",
             Provider::OpenAi => &config.openai_model,
         };
-        let attendees = self.library.load(&id)?.attendees;
+        let attendees = names::fill(&self.library.load(&id)?.attendees, &self.names.book());
         let details = voices::Call { owner: &owner, attendees: &attendees };
         voices::name(self.assistant(), model, &details, &call, &clues, |labels| {
             transcript::render(&transcript::build(&owner, &mic, &call, labels, true))
@@ -366,17 +390,28 @@ impl Engine {
         let Ok(event) = calendar::find_event(&self.claude, meeting.started_at) else {
             return Ok(());
         };
+        looked_up.insert(id.clone());
         if let Some(event) = event {
-            let _saving = self.details.lock().unwrap();
+            let attendees = event.attendees();
+            let saving = self.details.lock().unwrap();
             let mut meeting = self.library.load(&id)?;
             meeting.title = Some(event.title.trim().to_owned());
-            meeting.attendees = event.attendees();
+            meeting.attendees = attendees.clone();
             meeting.location = event.location();
             meeting.event_link = event.link();
             self.library.save(&meeting)?;
+            drop(saving);
+            // Names are a welcome extra too.
+            let _ = self.look_up_names(&attendees);
         }
-        looked_up.insert(id);
         Ok(())
+    }
+
+    /// Looks up the names missing from past meetings, and returns whether it found any. Slow.
+    pub fn find_names(&self) -> Result<bool> {
+        let meetings = self.archive().list()?;
+        let attendees: Vec<String> = meetings.into_iter().flat_map(|m| m.attendees).collect();
+        self.look_up_names(&attendees)
     }
 
     /// Writes the notes for a transcribed recording. Safe to repeat after a failure.
@@ -394,6 +429,12 @@ impl Engine {
         if meeting.folder.is_none() {
             self.find_event(id.clone())?;
             meeting = self.library.load(&id)?;
+            {
+                let _saving = self.details.lock().unwrap();
+                // Names are a welcome extra, so failing to keep them must not hold up the notes.
+                let _ = self.names.learn(&meeting.attendees, &self.library.seen(&id));
+            }
+            let attendees = names::fill(&meeting.attendees, &self.names.book());
             let transcript = self.library.transcript(&id)?;
             let jottings = self.library.jottings(&id)?;
             let notes = notes::write(
@@ -403,7 +444,7 @@ impl Engine {
                 &Source {
                     title: meeting.title.as_deref(),
                     started_at: Some(meeting.started_at),
-                    attendees: &meeting.attendees,
+                    attendees: &attendees,
                     transcript: &transcript,
                     jottings: &jottings,
                 },
@@ -641,6 +682,27 @@ impl Engine {
         self.config.read().unwrap().clone()
     }
 
+    fn look_up_names(&self, attendees: &[String]) -> Result<bool> {
+        let config = self.config();
+        // Google is reached through the owner's Claude account.
+        if !config.use_calendar || config.provider != Provider::Claude {
+            return Ok(false);
+        }
+        let mut asked_for = self.asked_for.lock().unwrap();
+        let mut emails = names::missing(attendees, &self.names.book());
+        emails.retain(|email| !asked_for.contains(email));
+        emails.truncate(MOST_LOOKUPS);
+        if emails.is_empty() {
+            return Ok(false);
+        }
+        let found = directory::find_names(&self.claude, &emails)?;
+        asked_for.extend(emails);
+        let _saving = self.details.lock().unwrap();
+        let before = self.names.book();
+        self.names.add(found)?;
+        Ok(self.names.book() != before)
+    }
+
     fn assistant(&self) -> &dyn Assistant {
         match self.config().provider {
             Provider::Claude => &self.claude,
@@ -749,6 +811,56 @@ mod tests {
 
         engine.write_notes(id).unwrap();
         assert_eq!(runs(dir.path()), 2);
+    }
+
+    #[test]
+    fn names_seen_in_the_call_replace_bare_addresses_everywhere() {
+        let dir = tempfile::tempdir().unwrap();
+        let event = r#"echo '{"structured_output":{"found":true,"title":"Sync","location":"","link":"","attendees":[{"name":"","email":"mleeds@acme.com"}]}}'"#;
+        let engine = engine(dir.path(), event, "cat notes.json");
+        let id = transcribed(&engine);
+        engine.save_seen(id.clone(), vec!["Marc Leeds".into(), "Priya Shah".into()]).unwrap();
+        engine.write_notes(id).unwrap();
+        let input = std::fs::read_to_string(dir.path().join("input")).unwrap();
+        assert!(input.contains("Marc Leeds <mleeds@acme.com>"));
+
+        let names = |query: &str| {
+            let found = engine.search(query.into()).unwrap();
+            found.iter().map(|m| m.people[0].name.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(names("leeds marc"), ["Marc Leeds"]);
+        assert_eq!(names("@marc-leeds friday"), ["Marc Leeds"]);
+        assert_eq!(names("@acme.com"), ["Marc Leeds"]);
+        assert!(names("@friday").is_empty() && names("@marc zebra").is_empty());
+        engine.rename_person("mleeds@acme.com".into(), "Marcus Leeds".into()).unwrap();
+        assert_eq!(names(""), ["Marcus Leeds"]);
+        engine.rename_person("mleeds@acme.com".into(), String::new()).unwrap();
+        assert_eq!(names(""), ["Mleeds"]);
+    }
+
+    #[test]
+    fn bare_addresses_are_looked_up_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let event = r#"echo '{"structured_output":{"found":true,"title":"Sync","location":"","link":"","attendees":[{"name":"","email":"pshah@acme.com"},{"name":"","email":"new@acme.com"},{"name":"Jo Park","email":"jo@acme.com"}]}}'"#;
+        let people = r#"echo '{"structured_output":{"people":[{"email":"PShah@acme.com","name":"Priya Shah"},{"email":"other@acme.com","name":"Al Bo"}]}}'"#;
+        let rest = format!(
+            "if grep -q search_files args; then cp input asked; {people}; else cat notes.json; fi"
+        );
+        let engine = engine(dir.path(), event, &rest);
+        let id = transcribed(&engine);
+        engine.write_notes(id).unwrap();
+        let asked = std::fs::read_to_string(dir.path().join("asked")).unwrap();
+        assert_eq!(asked, "new@acme.com\npshah@acme.com");
+        let people = engine.search(String::new()).unwrap().remove(0).people;
+        let names: Vec<&str> = people.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["Priya Shah", "New", "Jo Park"]);
+        assert!(!engine.names.book().contains_key("other@acme.com"));
+        assert!(!engine.find_names().unwrap());
+        assert_eq!(runs(dir.path()), 3);
+
+        std::fs::remove_file(dir.path().join("names.json")).unwrap();
+        let relaunched = Engine::new(dir.path().to_string_lossy().into_owned(), "Someone".into());
+        assert!(relaunched.unwrap().find_names().unwrap());
     }
 
     #[test]

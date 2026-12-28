@@ -2,6 +2,7 @@
 
 use crate::error::{PathContext, Result, SiftError, write_atomically};
 use crate::library::single_component;
+use crate::names::{self, Book, Names};
 use crate::people::Person;
 use crate::tags;
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
@@ -26,7 +27,7 @@ pub struct ArchivedMeeting {
     /// Milliseconds since 1970.
     pub started_at: Option<i64>,
     pub app: Option<String>,
-    /// As stored, which may include email addresses.
+    /// In the stored form, which may include email addresses, with the names Sift knows.
     pub attendees: Vec<String>,
     pub people: Vec<Person>,
     pub location: Option<String>,
@@ -101,13 +102,23 @@ type Known = HashMap<String, (Stamp, ArchivedMeeting)>;
 #[derive(Clone)]
 pub struct Archive {
     root: PathBuf,
+    names: Option<Names>,
     /// What the last listing read, so the next one only reads notes that changed.
     known: Arc<Mutex<Arc<Known>>>,
 }
 
 impl Archive {
     pub fn new(root: &Path) -> Self {
-        Self { root: root.to_owned(), known: Arc::default() }
+        Self { root: root.to_owned(), names: None, known: Arc::default() }
+    }
+
+    /// Shows people by the names kept here.
+    pub fn with_names(self, names: Names) -> Self {
+        Self { names: Some(names), ..self }
+    }
+
+    fn book(&self) -> Book {
+        self.names.as_ref().map(Names::book).unwrap_or_default()
     }
 
     pub fn root(&self) -> &Path {
@@ -148,14 +159,15 @@ impl Archive {
 
     pub fn meeting(&self, folder: &str) -> Option<ArchivedMeeting> {
         let dir = self.resolve(folder).ok()?;
-        summarize(folder, &dir, read_lossy(&dir.join(NOTES)).as_deref())
+        let meeting = summarize(folder, &dir, read_lossy(&dir.join(NOTES)).as_deref())?;
+        Some(named(&meeting, &self.book()))
     }
 
     pub fn list(&self) -> Result<Vec<ArchivedMeeting>> {
         self.search("")
     }
 
-    /// Newest first. Matches meetings that contain every word of the query, and have every `#tag`.
+    /// Newest first. Matches meetings that contain every word of the query, and have every `#tag` and `@person`.
     pub fn search(&self, query: &str) -> Result<Vec<ArchivedMeeting>> {
         Ok(self.browse(query)?.meetings)
     }
@@ -169,18 +181,22 @@ impl Archive {
         let (wanted, terms): (Vec<String>, Vec<String>) = query
             .split_whitespace()
             .map(str::to_lowercase)
-            .filter(|word| word != "#")
+            .filter(|word| word != "#" && word != "@")
             .partition(|word| word.starts_with('#'));
+        let (who, terms): (Vec<String>, Vec<String>) =
+            terms.into_iter().partition(|word| word.starts_with('@'));
+        let who: Vec<&str> = who.iter().map(|word| &word[1..]).collect();
         let wanted = tags::normalize_all(wanted.iter().map(String::as_str));
 
         let known = self.known.lock().unwrap().clone();
+        let book = self.book();
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
         let chunk = entries.len().div_ceil(threads).max(16);
         let looked: Vec<Looked> = std::thread::scope(|scope| {
             let workers: Vec<_> = entries
                 .chunks(chunk)
                 .map(|entries| {
-                    let look = |entry| self.look(entry, &known, &wanted, &terms);
+                    let look = |entry| self.look(entry, &known, &book, &wanted, &who, &terms);
                     scope.spawn(move || entries.iter().filter_map(look).collect::<Vec<_>>())
                 })
                 .collect();
@@ -211,7 +227,9 @@ impl Archive {
         &self,
         entry: &DirEntry,
         known: &Known,
+        book: &Book,
         wanted: &[String],
+        who: &[&str],
         terms: &[String],
     ) -> Option<Looked> {
         let name = entry.file_name();
@@ -233,13 +251,16 @@ impl Archive {
             Some((_, meeting)) => meeting.clone(),
             None => summarize(folder, &dir, notes.as_deref())?,
         };
-        let found = if !wanted.iter().all(|tag| meeting.tags.contains(tag)) {
-            None
-        } else if terms.is_empty() {
-            Some(meeting.clone())
-        } else {
-            matching(&meeting, &dir, notes.as_deref(), terms)
-        };
+        let shown = named(&meeting, book);
+        let is_there = |term: &&str| shown.people.iter().any(|person| person.answers_to(term));
+        let found =
+            if !wanted.iter().all(|tag| meeting.tags.contains(tag)) || !who.iter().all(is_there) {
+                None
+            } else if terms.is_empty() {
+                Some(shown)
+            } else {
+                matching(&shown, &dir, notes.as_deref(), terms)
+            };
         Some(Looked { stamp, meeting, found })
     }
 
@@ -306,6 +327,7 @@ impl Archive {
 
 struct Looked {
     stamp: Option<Stamp>,
+    /// As stored, so that a name learned later still applies.
     meeting: ArchivedMeeting,
     /// The meeting with its snippet, if it matches the search.
     found: Option<ArchivedMeeting>,
@@ -337,7 +359,7 @@ fn summarize(folder: &str, dir: &Path, notes: Option<&str>) -> Option<ArchivedMe
             .unwrap_or_else(|| folder.to_owned()),
         started_at: header.date.and_then(text).and_then(|d| parse_date(&d)),
         app: header.app.and_then(text),
-        people: attendees.iter().filter_map(|a| Person::parse(a)).collect(),
+        people: people(&attendees),
         attendees,
         location: header.location.and_then(text),
         event_link: header.event.and_then(text).filter(|link| link.starts_with("https://")),
@@ -347,6 +369,15 @@ fn summarize(folder: &str, dir: &Path, notes: Option<&str>) -> Option<ArchivedMe
         has_open_items: notes.is_some() && has_open_items(body),
         snippet: None,
     })
+}
+
+fn people(attendees: &[String]) -> Vec<Person> {
+    attendees.iter().filter_map(|a| Person::parse(a)).collect()
+}
+
+fn named(meeting: &ArchivedMeeting, book: &Book) -> ArchivedMeeting {
+    let attendees = names::fill(&meeting.attendees, book);
+    ArchivedMeeting { people: people(&attendees), attendees, ..meeting.clone() }
 }
 
 fn matching(

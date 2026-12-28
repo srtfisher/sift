@@ -161,6 +161,17 @@ impl Library {
         write_atomically(&self.dir(id)?.join("presence.json"), &json)
     }
 
+    /// Everyone the call app showed by name.
+    pub fn seen(&self, id: &str) -> Vec<String> {
+        let json = self.dir(id).ok().and_then(|dir| std::fs::read(dir.join("seen.json")).ok());
+        json.and_then(|json| serde_json::from_slice(&json).ok()).unwrap_or_default()
+    }
+
+    pub fn save_seen(&self, id: &str, names: &[String]) -> Result<()> {
+        let json = serde_json::to_string(names).expect("names are always valid JSON");
+        write_atomically(&self.dir(id)?.join("seen.json"), &json)
+    }
+
     /// Oldest first. Folders that cannot be read are skipped.
     pub fn list(&self) -> Result<Vec<Meeting>> {
         let mut meetings: Vec<Meeting> = std::fs::read_dir(&self.root)

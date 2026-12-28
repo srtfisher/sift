@@ -42,6 +42,39 @@ struct LibraryModelTests {
                 folder: id))
     }
 
+    @Test func renamingSomeoneShowsInTheOpenMeeting() async throws {
+        try "---\nid: \"A\"\ntitle: \"A\"\nattendees: [\"mleeds@acme.com\"]\n---\n\nnotes"
+            .write(to: notes.appending(path: "A/Notes.md"), atomically: true, encoding: .utf8)
+        try await loadList()
+        model.select("A")
+        let person = try #require(model.meeting?.people.first)
+        #expect(person.name == "Mleeds")
+        model.rename(person, to: "Marc Leeds")
+        for _ in 0..<200 where model.meeting?.people.first?.name != "Marc Leeds" {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.meeting?.people.first?.name == "Marc Leeds")
+    }
+
+    @Test func typingANameOffersThePersonAndFindsTheirMeetings() async throws {
+        try "---\nid: \"A\"\ntitle: \"A\"\nattendees: [\"Priya Shah <priya@acme.com>\"]\n---\n\nnotes"
+            .write(to: notes.appending(path: "A/Notes.md"), atomically: true, encoding: .utf8)
+        try "---\nid: \"B\"\ntitle: \"B\"\n---\n\nPriya Shah was mentioned"
+            .write(to: notes.appending(path: "B/Notes.md"), atomically: true, encoding: .utf8)
+        try await loadList()
+        for query in ["shah", "Priya Sh", "@pri", "budget @shah", "@"] {
+            model.query = query
+            #expect(model.peopleSuggestions.map(\.name) == ["Priya Shah"], "\(query)")
+        }
+        for query in ["", "p", "riya", "#priya", "@priya-shah"] {
+            model.query = query
+            #expect(model.peopleSuggestions.isEmpty, "\(query)")
+        }
+        model.showMeetings(with: try #require(model.allPeople.first))
+        for _ in 0..<200 where model.meetings.count != 1 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.meetings.map(\.folder) == ["A"])
+    }
+
     @Test func newNotesArriveOnceWhenTheyAreSeen() async throws {
         try await loadList()
         finish("A")

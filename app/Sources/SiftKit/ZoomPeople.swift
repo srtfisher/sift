@@ -15,9 +15,15 @@ public enum ZoomPeople {
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
     }
 
-    /// The names of everyone but the owner who is unmuted. Nothing if Zoom isn't showing everyone.
+    struct Sighting: Sendable {
+        /// Everyone in view, the owner included.
+        let names: [String]
+        /// Everyone but the owner who is unmuted. Missing if Zoom isn't showing everyone.
+        let unmuted: [String]?
+    }
+
     @concurrent
-    static func unmuted(owner: String) async -> [String]? {
+    static func look(owner: String) async -> Sighting? {
         guard isAllowed,
             let zoom = NSRunningApplication.runningApplications(withBundleIdentifier: "us.zoom.xos").first
         else { return nil }
@@ -26,7 +32,13 @@ public enum ZoomPeople {
         let windows = app.elements(kAXWindowsAttribute)
         guard let meeting = windows.first(where: { $0.string("AXIdentifier") == "zm.meeting.window.main" })
         else { return nil }
-        return unmuted(in: descriptions(in: meeting, depth: 0), owner: owner)
+        let descriptions = descriptions(in: meeting, depth: 0)
+        return Sighting(
+            names: names(in: descriptions), unmuted: unmuted(in: descriptions, owner: owner))
+    }
+
+    static func names(in descriptions: [String]) -> [String] {
+        descriptions.compactMap { Person($0)?.name }
     }
 
     static func unmuted(in descriptions: [String], owner: String) -> [String]? {

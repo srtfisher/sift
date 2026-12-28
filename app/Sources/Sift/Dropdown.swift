@@ -34,6 +34,11 @@ private struct DropdownAnchor: NSViewRepresentable {
     }
 }
 
+/// Borderless panels refuse the keyboard, and cards can have text fields.
+private final class CardPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+}
+
 final class DropdownPresenter {
     weak var anchor: NSView?
     var dismiss: () -> Void = {}
@@ -51,7 +56,7 @@ final class DropdownPresenter {
         }
         guard let window = anchor?.window else { return }
         let hosting = FirstClickHostingView(rootView: view)
-        let panel = NSPanel(
+        let panel = CardPanel(
             contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false)
         panel.isOpaque = false

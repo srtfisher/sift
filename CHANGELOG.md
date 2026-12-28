@@ -1,11 +1,17 @@
 # What's new in Sift
 
-## 0.1.6
+## 0.1.7
 
 - **Pick up where you left off.** If Sift ever quits in the middle of a call, open it again. It notices you're still on the call and carries on with the same recording, with everything you typed.
 - **Know when something isn't being recorded.** Sift now tells you if your Mac runs out of space, or if it loses the microphone or the sound of the call. It keeps trying to get them back.
 - **Bluetooth headsets behave.** Recording with a headset's microphone no longer starts over again and again, which could cut out the call.
 - **The live transcript says when it stops.** Your recording carries on without it.
+
+## 0.1.6
+
+- **People have their full names.** Google Calendar often gives only an email address, so guests showed up as "Pshah". If Google Drive is connected to your Claude account, Sift now looks up their names there, for past meetings too. In Zoom, it can also use the names on screen.
+- **Fix a name once.** Click the pencil beside someone's name, and it changes in every meeting they were in.
+- **Find every meeting with someone.** Type a name in the search field and choose the person, or type `@`. For everyone at a company, try `@acme.com`.
 
 ## 0.1.5
 
