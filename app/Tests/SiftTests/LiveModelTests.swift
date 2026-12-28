@@ -37,7 +37,7 @@ struct LiveModelTests {
     @Test func theViewWaitsForTheNotesThenOpensThem() {
         library.select(LibraryModel.liveID)
         library.endLive(discarded: false)
-        #expect(library.selection == LibraryModel.liveID)
+        #expect(library.selection == LibraryModel.waitingID(live.recording))
         var done = live.recording
         done.folder = "A"
         library.finished(done)
@@ -58,7 +58,23 @@ struct LiveModelTests {
         library.select(LibraryModel.liveID)
         library.endLive(discarded: false)
         library.gaveUp(on: live.recording)
-        #expect(library.selection != LibraryModel.liveID)
+        #expect(library.selection != LibraryModel.waitingID(live.recording))
+    }
+
+    @Test func aWaitingCallCanBePickedAndOpensItsOwnNotes() throws {
+        library.endLive(discarded: false)
+        library.select("A")
+        library.select(LibraryModel.waitingID(live.recording))
+        #expect(library.selection == LibraryModel.waitingID(live.recording))
+        #expect(library.meeting == nil && library.message == nil)
+        var other = try engine.begin(app: "Meet")
+        other.folder = "Other"
+        library.finished(other)
+        #expect(library.selection == LibraryModel.waitingID(live.recording))
+        var done = live.recording
+        done.folder = "A"
+        library.finished(done)
+        #expect(library.selection == "A" && library.notes == "notes A")
     }
 
     @Test func tryingItOutOpensTheRecording() throws {

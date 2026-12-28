@@ -9,6 +9,8 @@ final class LibraryModel {
     static let liveID = "/live"
     static let askID = "/ask"
     static let trashID = "/trash"
+    /// Selects a call whose notes aren't written yet.
+    static func waitingID(_ recording: Recording) -> String { "/waiting/\(recording.id)" }
     static let offlineMessage = "You're offline. Try again when you're connected."
 
     private(set) var meetings: [ArchivedMeeting] = []
@@ -32,8 +34,6 @@ final class LibraryModel {
     let ask: AskModel
     /// Every meeting by folder, whatever the search field is showing.
     private(set) var known: [String: ArchivedMeeting] = [:]
-    /// The recording whose notes should open here as soon as they are written.
-    private var awaited: String?
     /// Meetings whose new notes the owner hasn't opened yet, by id.
     private var unopened: Set<String> = []
     /// The meeting whose new notes are being shown off right now, by id.
@@ -155,7 +155,7 @@ final class LibraryModel {
         recent = []
         selection = nil
         meeting = nil
-        if [Self.liveID, Self.askID, Self.trashID].contains(previous) {
+        if previous?.hasPrefix("/") == true {
             selection = previous
         } else if let previous,
             FileManager.default.fileExists(atPath: folderURL.appending(path: previous).path)
@@ -181,8 +181,8 @@ final class LibraryModel {
 
     func endLive(discarded: Bool) {
         live?.end()
-        if selection == Self.liveID {
-            if discarded { leaveLive(for: nil) } else { awaited = live?.recording.id }
+        if selection == Self.liveID, let live {
+            if discarded { leave(for: nil) } else { selection = Self.waitingID(live.recording) }
         }
         live = nil
     }
@@ -190,9 +190,7 @@ final class LibraryModel {
     /// Opens finished notes in place of the call they came from, if that is still on screen.
     func finished(_ recording: Recording) {
         if recording.folder != nil { unopened.insert(recording.id) }
-        guard awaited == recording.id else { return }
-        awaited = nil
-        if selection == Self.liveID { leaveLive(for: recording.folder) }
+        if selection == Self.waitingID(recording) { leave(for: recording.folder) }
     }
 
     var awaitsArrival: Bool {
@@ -221,12 +219,10 @@ final class LibraryModel {
     func dismissMilestone() { milestone = nil }
 
     func gaveUp(on recording: Recording) {
-        guard awaited == recording.id else { return }
-        awaited = nil
-        if selection == Self.liveID { leaveLive(for: nil) }
+        if selection == Self.waitingID(recording) { leave(for: nil) }
     }
 
-    private func leaveLive(for folder: String?) {
+    private func leave(for folder: String?) {
         selection = nil
         if let folder { select(folder) } else { refresh() }
     }

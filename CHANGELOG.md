@@ -1,11 +1,16 @@
 # What's new in Sift
 
-## 0.1.5
+## 0.1.6
 
 - **Pick up where you left off.** If Sift ever quits in the middle of a call, open it again. It notices you're still on the call and carries on with the same recording, with everything you typed.
 - **Know when something isn't being recorded.** Sift now tells you if your Mac runs out of space, or if it loses the microphone or the sound of the call. It keeps trying to get them back.
 - **Bluetooth headsets behave.** Recording with a headset's microphone no longer starts over again and again, which could cut out the call.
 - **The live transcript says when it stops.** Your recording carries on without it.
+
+## 0.1.5
+
+- **Open a call while its notes are being written.** Click it in the sidebar to see how it's going, and the notes open there when they're ready.
+- **Small touches.** The pointer changes to a hand over a checkbox, and the selected meeting no longer has blue corners.
 
 ## 0.1.4
 
