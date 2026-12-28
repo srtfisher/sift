@@ -4,9 +4,11 @@
 public final class CallRecorder: Sendable {
     private let mic: MicRecorder
     private let call: CallAudioRecorder
+    private let started: TimeInterval
 
     public init(micURL: URL, callURL: URL) throws {
-        let now = AVAudioTime.seconds(forHostTime: mach_absolute_time())
+        let now = Self.now
+        started = now
         mic = try MicRecorder(url: micURL, start: now)
         call = try CallAudioRecorder(url: callURL, start: now)
     }
@@ -20,6 +22,11 @@ public final class CallRecorder: Sendable {
             throw error
         }
     }
+
+    private static var now: TimeInterval { AVAudioTime.seconds(forHostTime: mach_absolute_time()) }
+
+    /// How far into the recording it is, in seconds.
+    public var elapsed: TimeInterval { Self.now - started }
 
     public var hasHeardCall: Bool { call.heardSound }
 

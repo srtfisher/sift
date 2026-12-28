@@ -180,7 +180,7 @@ final class LibraryModel {
     }
 
     func endLive(discarded: Bool) {
-        live?.saveNow()
+        live?.end()
         if selection == Self.liveID {
             if discarded { leaveLive(for: nil) } else { awaited = live?.recording.id }
         }

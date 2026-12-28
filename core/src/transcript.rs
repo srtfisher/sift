@@ -30,15 +30,14 @@ pub struct Utterance {
     pub maybe_echo: bool,
 }
 
-/// `on_speakers` says whether the call was ever played aloud, where the mic could hear it.
+/// `labels` holds who said each word in `call`. `on_speakers` says whether the call was ever played aloud, where the mic could hear it.
 pub fn build(
     owner: &str,
     mic: &[Word],
     call: &[Word],
-    turns: &[Turn],
+    labels: &[String],
     on_speakers: bool,
 ) -> Vec<Utterance> {
-    let labels = label_call_words(call, turns);
     let mut all = group(call.iter().zip(labels.iter().map(String::as_str)));
     let mic = if on_speakers { without_echo(mic, call) } else { mic.iter().collect() };
     let mut mine = group(mic.into_iter().map(|w| (w, owner)));
@@ -50,35 +49,6 @@ pub fn build(
     all.extend(mine);
     all.sort_by(|a, b| a.start.total_cmp(&b.start));
     merge(all)
-}
-
-fn label_call_words(words: &[Word], turns: &[Turn]) -> Vec<String> {
-    let mut order: Vec<&str> = Vec::new();
-    let nearest: Vec<Option<&str>> = words
-        .iter()
-        .map(|w| {
-            let speaker = turns
-                .iter()
-                .min_by(|a, b| distance(w, a).total_cmp(&distance(w, b)))
-                .map(|t| t.speaker.as_str())?;
-            if !order.contains(&speaker) {
-                order.push(speaker);
-            }
-            Some(speaker)
-        })
-        .collect();
-    nearest
-        .into_iter()
-        .map(|speaker| match speaker.and_then(|s| order.iter().position(|o| *o == s)) {
-            Some(i) if order.len() > 1 => format!("Speaker {}", i + 1),
-            _ => "Them".to_owned(),
-        })
-        .collect()
-}
-
-/// Negative when the word and turn overlap, so the largest overlap sorts first.
-fn distance(word: &Word, turn: &Turn) -> f64 {
-    word.start.max(turn.start) - word.end.min(turn.end)
 }
 
 fn group<'a>(words: impl Iterator<Item = (&'a Word, &'a str)>) -> Vec<Utterance> {
@@ -306,6 +276,18 @@ pub fn transcript_lines(transcript: &str) -> Vec<TranscriptLine> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::voices::{self, Clues};
+
+    fn build(
+        owner: &str,
+        mic: &[Word],
+        call: &[Word],
+        turns: &[Turn],
+        on_speakers: bool,
+    ) -> Vec<Utterance> {
+        let clues = Clues { turns: turns.to_vec(), ..Clues::default() };
+        super::build(owner, mic, call, &voices::label(call, &clues), on_speakers)
+    }
 
     fn words(start: f64, text: &str) -> Vec<Word> {
         text.split(' ')
