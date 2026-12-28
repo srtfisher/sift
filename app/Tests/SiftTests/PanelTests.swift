@@ -47,6 +47,11 @@ struct PanelTests {
         #expect(PanelContent.askForLink.secondaryLabel == "Not Now")
     }
 
+    @Test func aCrashCanBeReportedOrDismissed() {
+        #expect(PanelContent.crashed.primaryLabel == "Report…")
+        #expect(PanelContent.crashed.secondaryLabel == "Dismiss")
+    }
+
     @Test func aFailedStartGoesAwayWhenTheCallEnds() {
         panel.show(.problem("No microphone", action: "Try Again"), actions: .init(), call: "Zoom")
         panel.withdraw(call: "Slack")

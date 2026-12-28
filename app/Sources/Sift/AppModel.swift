@@ -100,6 +100,7 @@ final class AppModel {
             showSetup()
         }
         waitToResume()
+        offerToReportCrash()
         updater.start()
     }
 
@@ -402,6 +403,7 @@ final class AppModel {
                     announce(done)
                 } catch {
                     failed.insert(next.id)
+                    ProblemReporter.lastProblem = error.localizedDescription
                     if library.isOnline && reported.insert(next.id).inserted {
                         panel.show(
                             .problem(
@@ -469,7 +471,23 @@ final class AppModel {
     }
 
     private func report(_ error: Error) {
-        panel.show(.problem(error.localizedDescription, action: nil), actions: .init())
+        let message = error.localizedDescription
+        ProblemReporter.lastProblem = message
+        panel.show(
+            .problem(message, action: "Report…"),
+            actions: .init(primary: { ProblemReporter.open(error: message) }))
+    }
+
+    /// macOS takes a few seconds to write a crash down, and the panel may be asking to carry on.
+    private func offerToReportCrash() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(15))
+            guard ProblemReporter.findCrash() != nil, let self,
+                active == nil, interrupted == nil, panel.content == nil
+            else { return }
+            ProblemReporter.offeredCrash()
+            panel.show(.crashed, actions: .init(primary: { ProblemReporter.open() }))
+        }
     }
 
     // MARK: Windows

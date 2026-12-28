@@ -8,4 +8,5 @@
 - **I was muted, but Sift heard me.** Muting in Zoom or Meet doesn't mute your microphone for other apps.
 - **Sift quit in the middle of a call.** Open it again. If you're still on the call and it's been less than 15 minutes, Sift carries on with the same recording. Otherwise it writes notes from what it recorded.
 - **The notes didn't arrive.** The recording is safe. If you were offline, Sift writes them when you're back. Otherwise it keeps trying every few minutes, and you can open Sift to see what went wrong or choose **Try Again**.
+- **Something else went wrong.** Choose **Report a Problem…** in Sift's menu. It opens a report on GitHub that you can read, add to and send. See [what it contains](privacy.md).
 - **macOS asks for permissions after every update.** This happens when you build Sift yourself without a signing certificate. In Xcode, add your Apple Account under Settings → Accounts and create an Apple Development certificate, then install again.
