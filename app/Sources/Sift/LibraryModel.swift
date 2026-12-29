@@ -91,8 +91,19 @@ final class LibraryModel {
 
     func refresh() {
         watchFolder()
-        trashed = trashLog.load()
+        checkTrash()
         list()
+    }
+
+    /// Leaves the Trash when its last meeting goes. Someone can still open it empty from the menu.
+    func checkTrash() {
+        let latest = trashLog.load()
+        guard trashed != latest else { return }
+        trashed = latest
+        if latest.isEmpty && selection == Self.trashID {
+            selection = nil
+            staysUnselected = true
+        }
     }
 
     /// Reads the notes folder one pass at a time. Changes that come during a pass share the next.
@@ -527,7 +538,7 @@ final class LibraryModel {
             try item.putBack(at: folderURL.appending(path: item.folder))
         } catch {
             message = "That meeting could not be put back. \(error.localizedDescription)"
-            trashed = trashLog.load()
+            checkTrash()
             return
         }
         message = nil
@@ -538,7 +549,7 @@ final class LibraryModel {
 
     func deleteFromTrash(_ item: TrashedMeeting) {
         do { try item.deletePermanently() } catch { message = error.localizedDescription }
-        trashed = trashLog.load()
+        checkTrash()
     }
 
     func deletePermanently(_ meeting: ArchivedMeeting) {

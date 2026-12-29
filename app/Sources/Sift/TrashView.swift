@@ -19,6 +19,10 @@ struct TrashView: View {
                 }
             }
         }
+        // macOS doesn't tell apps when the Trash is emptied.
+        .task {
+            while (try? await Task.sleep(for: .seconds(2))) != nil { model.checkTrash() }
+        }
         .navigationTitle("Trash")
         .confirmationDialog(
             "Permanently delete “\(deleting?.title ?? "")”?",

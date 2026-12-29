@@ -1,5 +1,9 @@
 # What's new in Sift
 
+## 0.1.11
+
+- **The Trash keeps up with your Mac.** If you empty the Trash in Finder while you're looking at Sift's, the meetings disappear from Sift too. Once the last one is gone, Sift goes back to your meetings instead of staying on an empty screen.
+
 ## 0.1.10
 
 - **Tell recent meetings apart.** Sift's menu now shows the day under each recent meeting, which helps when you have the same meeting every day.
