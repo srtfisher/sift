@@ -48,6 +48,19 @@ require_softnet() {
     fi
 }
 
+# GitHub turns away runners more than a few versions old, so this replaces any that isn't the latest.
+install_runner() {
+    tart exec "$1" /bin/zsh -lc 'set -eo pipefail
+        releases=https://github.com/actions/runner/releases
+        version=$(curl --retry 5 --retry-all-errors -fsSLo /dev/null -w "%{url_effective}" $releases/latest)
+        version=${version##*/v}
+        if [ "$(~/actions-runner/bin/Runner.Listener --version 2> /dev/null)" = "$version" ]; then exit 0; fi
+        echo "Downloading version $version of the GitHub Actions runner"
+        rm -rf ~/actions-runner && mkdir ~/actions-runner
+        curl --retry 5 -fsSL $releases/download/v$version/actions-runner-osx-arm64-$version.tar.gz |
+            tar xz -C ~/actions-runner'
+}
+
 prepare() {
     tart clone "$image" "$base"
     tart set "$base" --cpu 6 --memory 12288
@@ -60,6 +73,7 @@ prepare() {
         source ~/.cargo/env
         rustc -V
         xcodebuild -version'
+    install_runner "$base"
     tart exec "$base" sudo /sbin/shutdown -h now || true
     wait
 }
@@ -92,14 +106,7 @@ run() {
     tart delete "$vm" 2> /dev/null || true
     tart clone "$base" "$vm"
     boot "$vm" --net-softnet-block='out @host'
-    # GitHub turns away runners more than a few versions old.
-    tart exec "$vm" /bin/zsh -lc 'set -eo pipefail
-        releases=https://github.com/actions/runner/releases
-        version=$(curl --retry 5 --retry-all-errors -fsSLo /dev/null -w "%{url_effective}" $releases/latest)
-        version=${version##*/v}
-        rm -rf ~/actions-runner && mkdir ~/actions-runner
-        curl --retry 5 -fsSL $releases/download/v$version/actions-runner-osx-arm64-$version.tar.gz |
-            tar xz -C ~/actions-runner'
+    install_runner "$vm"
 
     # The same folder as on GitHub's machines, because the caches hold relative paths.
     registration=$(gh api -X POST "repos/$repo/actions/runners/generate-jitconfig" \

@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
+    # The Mac runner takes one job at a time, so builds from main would hold up pull requests and releases.
+    runs-on: ${{ github.ref != 'refs/heads/main' && vars.MAC_RUNNER || 'macos-26' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
