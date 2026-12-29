@@ -311,6 +311,32 @@ struct LibraryModelTests {
         #expect(reopened.selection == "A" && reopened.trashed.isEmpty)
     }
 
+    @Test func emptyingTheTrashElsewhereLeavesTheTrash() async throws {
+        let bin = data.appending(path: "Trash")
+        let log = TrashLog(file: data.appending(path: "trash.json"))
+        for name in ["C", "D"] {
+            let trashed = bin.appending(path: name)
+            try FileManager.default.createDirectory(at: trashed, withIntermediateDirectories: true)
+            try log.add(
+                .init(
+                    title: name, startedAt: nil, folder: name,
+                    moves: [.init(from: notes.appending(path: name), to: trashed)]))
+        }
+        try await loadList()
+        model.select(LibraryModel.trashID)
+        try FileManager.default.removeItem(at: bin.appending(path: "C"))
+        model.checkTrash()
+        #expect(model.trashed.map(\.title) == ["D"] && model.selection == LibraryModel.trashID)
+        try FileManager.default.removeItem(at: bin.appending(path: "D"))
+        model.checkTrash()
+        #expect(model.trashed.isEmpty && model.selection == nil)
+        try await loadList()
+        #expect(model.selection == nil)
+        model.select(LibraryModel.trashID)
+        model.checkTrash()
+        #expect(model.selection == LibraryModel.trashID)
+    }
+
     @Test func puttingBackNeverReplacesAnotherMeeting() async throws {
         try await loadList()
         model.select("A")
