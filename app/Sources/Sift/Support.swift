@@ -14,6 +14,16 @@ extension ArchivedMeeting {
     var date: Date? { startedAt.map { Date(timeIntervalSince1970: Double($0) / 1000) } }
 }
 
+extension Date {
+    var dayTitle: String {
+        if Calendar.current.isDateInToday(self) { return "Today" }
+        if Calendar.current.isDateInYesterday(self) { return "Yesterday" }
+        let sameYear = Calendar.current.isDate(self, equalTo: .now, toGranularity: .year)
+        let style = Date.FormatStyle.dateTime.weekday(.wide).month().day()
+        return formatted(sameYear ? style : style.year())
+    }
+}
+
 extension Recording {
     var date: Date { Date(timeIntervalSince1970: Double(startedAt) / 1000) }
     var displayTitle: String { title ?? app.map { "\($0) call" } ?? "Recording" }

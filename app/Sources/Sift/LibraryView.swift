@@ -253,7 +253,7 @@ private struct Sidebar: View {
     private var days: [(title: String, meetings: [ArchivedMeeting])] {
         var days: [(title: String, meetings: [ArchivedMeeting])] = []
         for meeting in model.meetings {
-            let title = meeting.date.map(dayTitle) ?? "No Date"
+            let title = meeting.date?.dayTitle ?? "No Date"
             if days.last?.title == title {
                 days[days.count - 1].meetings.append(meeting)
             } else if let index = days.firstIndex(where: { $0.title == title }) {
@@ -263,14 +263,6 @@ private struct Sidebar: View {
             }
         }
         return days
-    }
-
-    private func dayTitle(_ date: Date) -> String {
-        if Calendar.current.isDateInToday(date) { return "Today" }
-        if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
-        let sameYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
-        let style = Date.FormatStyle.dateTime.weekday(.wide).month().day()
-        return date.formatted(sameYear ? style : style.year())
     }
 }
 
