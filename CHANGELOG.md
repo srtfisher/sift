@@ -1,5 +1,10 @@
 # What's new in Sift
 
+## 0.1.10
+
+- **Tell recent meetings apart.** Sift's menu now shows the day under each recent meeting, which helps when you have the same meeting every day.
+- **Long calls count in hours.** The timer in the menu bar shows "1h 5m" instead of "65m".
+
 ## 0.1.9
 
 - **Just people's names.** Sift now leaves out what people add to their name, such as a company, pronouns, job title, degree or emoji, and turns "Shah, Priya (she/her) | Acme" into "Priya Shah". Guests in past meetings are tidied up too. Transcripts you already have stay as they are.

@@ -93,13 +93,17 @@ struct MenuBarLabel: View {
         if let minutes = model?.minutesRecorded {
             HStack {
                 ListeningMark()
-                Text("\(minutes)m").monospacedDigit()
+                Text(Self.length(minutes, .narrow)).monospacedDigit()
             }
-            .accessibilityLabel("Sift, recording for \(minutes) minutes")
+            .accessibilityLabel("Sift, recording for \(Self.length(minutes, .wide))")
         } else {
             Image(nsImage: SiftMark.image())
                 .accessibilityLabel(model?.isWriting == true ? "Sift, writing notes" : "Sift")
         }
+    }
+
+    static func length(_ minutes: Int, _ width: Duration.UnitsFormatStyle.UnitWidth) -> String {
+        Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: width))
     }
 }
 
@@ -124,7 +128,7 @@ struct MenuContent: View {
         }
         Divider()
         ForEach(model.library.recent, id: \.folder) { meeting in
-            Button(meeting.title) { model.openLibrary(selecting: meeting.folder) }
+            RecentMeetingButton(meeting: meeting) { model.openLibrary(selecting: meeting.folder) }
         }
         Button("All Meetings") { model.openLibrary() }
         Divider()
@@ -139,5 +143,18 @@ struct MenuContent: View {
         Button("About Sift") { model.showAbout() }
         Button("Report a Problem…") { ProblemReporter.open() }
         Button("Quit Sift") { NSApp.terminate(nil) }
+    }
+}
+
+struct RecentMeetingButton: View {
+    let meeting: ArchivedMeeting
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            Text(meeting.title)
+            // A menu shows a second text as the item's subtitle.
+            if let date = meeting.date { Text(date.dayTitle) }
+        }
     }
 }
