@@ -12,12 +12,12 @@ struct ZoomPeopleTests {
 
     @Test func findsWhoIsUnmuted() {
         let all = ["Gallery view", me, marcus, priya, "Mute my audio", panel(3)]
-        #expect(ZoomPeople.unmuted(in: all, owner: owner) == ["Shah, Priya | Acme"])
+        #expect(ZoomPeople.unmuted(in: all, owner: owner) == ["Priya Shah"])
         #expect(ZoomPeople.unmuted(in: [me, marcus, panel(2)], owner: owner) == [])
     }
 
     @Test func readsTheNamesOfWhoeverIsInView() {
-        #expect(ZoomPeople.names(in: ["Gallery view", me, marcus, panel(5)]) == ["Sean Fisher (he/him)", "Marcus Lee"])
+        #expect(ZoomPeople.names(in: ["Gallery view", me, marcus, panel(5)]) == ["Sean Fisher", "Marcus Lee"])
     }
 
     @Test func saysNothingUnlessEveryoneIsInView() {

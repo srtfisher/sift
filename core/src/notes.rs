@@ -1,5 +1,6 @@
 use crate::assistant::{Access, Assistant, Request};
 use crate::error::Result;
+use crate::plain_name::plain_name;
 use crate::tags;
 use crate::templates::Template;
 use jiff::Timestamp;
@@ -257,7 +258,7 @@ impl Notes {
         }) {
             out = out.replace(
                 &format!("**{}** ", speaker.label),
-                &format!("**{}** ", speaker.name.trim()),
+                &format!("**{}** ", plain_name(&speaker.name)),
             );
         }
         out
@@ -345,7 +346,7 @@ pub mod tests {
     #[test]
     fn names_the_other_person_in_a_one_on_one() {
         let mut value = sample();
-        value["speakers"] = json!([{ "label": "Them", "name": "Priya" }]);
+        value["speakers"] = json!([{ "label": "Them", "name": "Priya (she/her) | Acme" }]);
         assert_eq!(
             notes(value).name_speakers("**Them** 0:01\nThem and us\n\n**Sean** 0:04\nhi"),
             "**Priya** 0:01\nThem and us\n\n**Sean** 0:04\nhi"

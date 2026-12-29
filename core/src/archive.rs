@@ -618,7 +618,7 @@ mod tests {
         add(&archive, "b", title, 5, "y");
         let list = archive.list().unwrap();
         assert_eq!([&list[0].title, &list[1].title], [title, "Old"]);
-        assert_eq!(list[0].attendees, ["Priya", "O'Neil, \"Al\""]);
+        assert_eq!(list[0].attendees, ["Priya", "\"Al\" O'Neil"]);
         assert_eq!(list[0].id.as_deref(), Some("b"));
         assert_eq!(list[0].people.len(), 2);
         assert_eq!(list[0].location.as_deref(), Some("Room 4: \"North\""));
