@@ -18,6 +18,17 @@ pub enum SiftError {
 
 pub type Result<T> = std::result::Result<T, SiftError>;
 
+/// A panic while a lock was held must not make every later call panic too.
+pub trait Held<G> {
+    fn held(self) -> G;
+}
+
+impl<G> Held<G> for std::sync::LockResult<G> {
+    fn held(self) -> G {
+        self.unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
 pub trait PathContext<T> {
     fn at(self, action: &str, path: &Path) -> Result<T>;
 }
@@ -41,4 +52,23 @@ pub fn write_atomically(path: &Path, contents: &str) -> Result<()> {
         })
         .at("write", &temporary)?;
     std::fs::rename(&temporary, path).at("write", path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn a_lock_still_works_after_a_panic_while_it_was_held() {
+        let lock = Arc::new(Mutex::new(1));
+        let held = lock.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = held.lock().unwrap();
+            panic!("on purpose");
+        })
+        .join();
+        assert!(lock.is_poisoned());
+        assert_eq!(*lock.lock().held(), 1);
+    }
 }

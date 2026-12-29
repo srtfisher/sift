@@ -173,9 +173,9 @@ fn parse(stdout: &str) -> Result<Value> {
             reason.to_owned()
         }));
     }
-    match result["structured_output"].take() {
-        Value::Null => Err(unexpected()),
-        answer => Ok(answer),
+    match result.get_mut("structured_output").map(Value::take) {
+        None | Some(Value::Null) => Err(unexpected()),
+        Some(answer) => Ok(answer),
     }
 }
 
@@ -336,6 +336,8 @@ pub mod tests {
         assert_eq!(message("echo broken >&2; exit 2"), "broken");
         assert!(message("echo not json").contains("could not be read"));
         assert!(message("echo '{\"result\":\"plain text\"}'").contains("could not be read"));
+        assert!(message("echo '[1]'").contains("could not be read"));
+        assert!(message("echo 7; exit 1").contains("could not be read"));
 
         let missing = Claude::new(Some("/nope/claude".into()), dir.path(), Duration::from_secs(1));
         assert!(ask(&missing).unwrap_err().to_string().contains("Claude is not at /nope/claude"));

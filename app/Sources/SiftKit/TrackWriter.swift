@@ -98,6 +98,8 @@ public final class TrackWriter {
     }
 
     private func convert(_ buffer: AVAudioPCMBuffer) throws -> AVAudioPCMBuffer? {
+        // A device that is still connecting can report no sample rate, which has no ratio.
+        guard buffer.format.sampleRate > 0 else { return nil }
         if converter?.inputFormat != buffer.format {
             converter = AVAudioConverter(from: buffer.format, to: file.processingFormat)
             // Microphone arrays report several channels with no layout, which cannot be mixed down.

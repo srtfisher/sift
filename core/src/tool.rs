@@ -1,6 +1,6 @@
 //! Runs a command-line tool that is installed on this Mac, such as `claude` or `codex`.
 
-use crate::error::{Result, SiftError};
+use crate::error::{Held, Result, SiftError};
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -39,12 +39,12 @@ impl Tool {
     }
 
     pub fn set_path(&self, configured: Option<PathBuf>) {
-        *self.path.write().unwrap() = configured;
+        *self.path.write().held() = configured;
     }
 
     /// Stops every command in progress.
     pub fn cancel(&self) {
-        for pid in self.running.lock().unwrap().iter() {
+        for pid in self.running.lock().held().iter() {
             kill_group(*pid);
         }
     }
@@ -52,7 +52,7 @@ impl Tool {
     /// The command's full path, or nothing if it isn't installed. A wrong path chosen by the owner
     /// is an error.
     pub fn find(&self) -> Result<Option<PathBuf>> {
-        match &*self.path.read().unwrap() {
+        match &*self.path.read().held() {
             Some(path) if path.is_file() => Ok(Some(path.clone())),
             Some(path) => Err(SiftError::Assistant(format!(
                 "{} is not at {}. Change where Sift looks for it in Sift's settings.",
@@ -97,7 +97,7 @@ impl Tool {
             })?;
 
         let pid = child.id() as i32;
-        self.running.lock().unwrap().push(pid);
+        self.running.lock().held().push(pid);
         let mut stdin = child.stdin.take().expect("stdin is piped");
         let stdout = child.stdout.take().expect("stdout is piped");
         let stderr = child.stderr.take().expect("stderr is piped");
@@ -121,7 +121,7 @@ impl Tool {
             let _ = child.wait();
             (status, out.join().unwrap_or_default(), err.join().unwrap_or_default())
         });
-        self.running.lock().unwrap().retain(|p| *p != pid);
+        self.running.lock().held().retain(|p| *p != pid);
         Ok(Finished { status, out, err })
     }
 }

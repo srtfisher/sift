@@ -1,6 +1,6 @@
 //! Past meetings, read straight from the Markdown files in the notes folder.
 
-use crate::error::{PathContext, Result, SiftError, write_atomically};
+use crate::error::{Held, PathContext, Result, SiftError, write_atomically};
 use crate::library::single_component;
 use crate::names::{self, Book, Names};
 use crate::people::Person;
@@ -188,7 +188,7 @@ impl Archive {
         let who: Vec<&str> = who.iter().map(|word| &word[1..]).collect();
         let wanted = tags::normalize_all(wanted.iter().map(String::as_str));
 
-        let known = self.known.lock().unwrap().clone();
+        let known = self.known.lock().held().clone();
         let book = self.book();
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
         let chunk = entries.len().div_ceil(threads).max(16);
@@ -219,7 +219,7 @@ impl Archive {
             .into_iter()
             .filter_map(|l| Some((l.meeting.folder.clone(), (l.stamp?, l.meeting))))
             .collect();
-        *self.known.lock().unwrap() = Arc::new(known);
+        *self.known.lock().held() = Arc::new(known);
         Ok(Listing { meetings, tags })
     }
 
@@ -529,10 +529,16 @@ fn snippet(body: &str, terms: &[String]) -> Option<String> {
 }
 
 pub fn file_name(title: &str) -> String {
+    // A name can be 255 bytes, and the date and a number to tell two meetings apart need some.
+    let mut room = 200;
     let safe: String = title
         .chars()
         .map(|c| if c.is_control() || "/:\\*?\"<>|".contains(c) { ' ' } else { c })
         .take(80)
+        .take_while(|c| {
+            room -= c.len_utf8() as isize;
+            room >= 0
+        })
         .collect();
     let safe = safe.split_whitespace().collect::<Vec<_>>().join(" ");
     let safe = safe.trim_matches(['.', ' ']);
@@ -631,6 +637,15 @@ mod tests {
         assert!(names[0].ends_with(" etc") && names[1].ends_with(" Meeting"));
         assert!(names[3].ends_with("Sync 2"));
         assert_eq!(archive.list().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn a_long_title_in_any_script_fits_in_a_file_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = Archive::new(dir.path());
+        let folder = add(&archive, "a", &"会".repeat(80), 1, "");
+        assert!(folder.len() < 240);
+        assert_eq!(file_name(&"a".repeat(90)).len(), 80);
     }
 
     #[test]

@@ -1,5 +1,11 @@
 # What's new in Sift
 
+## 0.1.8
+
+- **Report a problem.** If Sift quits unexpectedly or something goes wrong, choose **Report a Problem…** in Sift's menu. It opens a report on GitHub for you to read and send. The report says what kind of problem it was and which version you have, and nothing from your meetings.
+- **Fewer ways to quit by surprise.** Sift could quit while a headset was connecting, and one failed answer from Claude could stop notes until you reopened it.
+- **Long titles in any language.** A meeting with a long title in Chinese, Japanese or Korean no longer loses its notes.
+
 ## 0.1.7
 
 - **Pick up where you left off.** If Sift ever quits in the middle of a call, open it again. It notices you're still on the call and carries on with the same recording, with everything you typed.

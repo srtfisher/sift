@@ -15,6 +15,7 @@ enum PanelContent: Equatable {
     case offline
     case folderChanged(String)
     case problem(String, action: String?)
+    case crashed
 }
 
 struct PanelActions {
@@ -162,6 +163,7 @@ extension PanelContent {
         case .offline: "You're offline"
         case .folderChanged: "Notes folder changed"
         case .problem: "Sift needs a hand"
+        case .crashed: "Sift quit unexpectedly"
         }
     }
 
@@ -178,6 +180,7 @@ extension PanelContent {
         case .offline: "The call is saved. Your notes will come when you're back online."
         case .folderChanged(let folder): "Sift now keeps your notes in \(folder)."
         case .problem(let message, _): message
+        case .crashed: "You can report it to help get it fixed. You'll see the report before it's sent."
         }
     }
 
@@ -188,6 +191,7 @@ extension PanelContent {
         case .recording, .resumed: "Open Notepad"
         case .ready: "Open Notes"
         case .problem(_, let action): action
+        case .crashed: "Report…"
         default: nil
         }
     }
@@ -196,7 +200,7 @@ extension PanelContent {
         switch self {
         case .ask, .askForLink: "Not Now"
         case .askToResume: "Write Notes"
-        case .ready, .problem: "Dismiss"
+        case .ready, .problem, .crashed: "Dismiss"
         default: nil
         }
     }
@@ -209,7 +213,7 @@ extension PanelContent {
         case .nothingSaid: Image(systemName: "moon.zzz")
         case .offline: Image(systemName: "wifi.slash")
         case .folderChanged: Image(systemName: "folder")
-        case .problem: Image(systemName: "exclamationmark.triangle")
+        case .problem, .crashed: Image(systemName: "exclamationmark.triangle")
         }
     }
 

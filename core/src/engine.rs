@@ -10,7 +10,7 @@ use crate::codex::Codex;
 use crate::config::{self, Config};
 use crate::detector::{self, AudioProcess, BrowserTabs, Detector, DetectorEvent};
 use crate::directory;
-use crate::error::{PathContext, Result, SiftError};
+use crate::error::{Held, PathContext, Result, SiftError};
 use crate::library::{Library, Meeting, Stage};
 use crate::names::{self, Names};
 use crate::notes::{self, Habits, Source};
@@ -151,10 +151,10 @@ impl Engine {
             ));
         };
         let new = Path::new(&path);
-        let mut archive = self.archive.write().unwrap();
+        let mut archive = self.archive.write().held();
         relocate::check(archive.root(), new)?;
         let save = || {
-            let mut config = self.config.write().unwrap();
+            let mut config = self.config.write().held();
             *config = relocate::save_setting(&self.config_path, new)?;
             Ok(())
         };
@@ -215,7 +215,7 @@ impl Engine {
         if changes.is_empty() {
             return Ok(());
         }
-        let mut config = self.config.write().unwrap();
+        let mut config = self.config.write().held();
         *config = config::edit(&self.config_path, changes)?;
         self.claude.set_path(config.claude_path.clone());
         self.claude_setup.set_path(config.claude_path.clone());
@@ -230,7 +230,7 @@ impl Engine {
     }
 
     pub fn browsers_to_check(&self, processes: Vec<AudioProcess>) -> Vec<String> {
-        self.detector.lock().unwrap().browsers_to_check(&processes)
+        self.detector.lock().held().browsers_to_check(&processes)
     }
 
     pub fn observe(
@@ -239,7 +239,7 @@ impl Engine {
         tabs: Vec<BrowserTabs>,
     ) -> Vec<DetectorEvent> {
         let now = self.clock.elapsed().as_millis() as u64;
-        self.detector.lock().unwrap().observe(&processes, &tabs, now)
+        self.detector.lock().held().observe(&processes, &tabs, now)
     }
 
     /// Closes recordings that were cut short, except one whose call could still be going on. That
@@ -262,7 +262,7 @@ impl Engine {
     }
 
     pub fn finish(&self, id: String, on_speakers: bool) -> Result<Recording> {
-        let _saving = self.details.lock().unwrap();
+        let _saving = self.details.lock().held();
         self.recording(self.library.finish(&id, on_speakers, Timestamp::now())?)
     }
 
@@ -313,7 +313,7 @@ impl Engine {
 
     /// Shows whoever has this address by another name in every meeting. An empty name undoes it.
     pub fn rename_person(&self, email: String, name: String) -> Result<()> {
-        let _saving = self.details.lock().unwrap();
+        let _saving = self.details.lock().held();
         self.names.set(&email, &name)
     }
 
@@ -364,7 +364,7 @@ impl Engine {
         let clues = Clues { turns, presence: self.library.presence(&id)?, names: Vec::new() };
         let labels = voices::label(&call, &clues);
         let utterances = transcript::build(&self.owner(), &mic, &call, &labels, on_speakers);
-        let _saving = self.details.lock().unwrap();
+        let _saving = self.details.lock().held();
         self.recording(self.library.save_transcript(
             &id,
             &transcript::render(&utterances),
@@ -375,7 +375,7 @@ impl Engine {
     /// Finds the calendar event a recording belongs to. `write_notes` does this too, but it takes a
     /// while and needs no transcript, so it can start sooner.
     pub fn find_event(&self, id: String) -> Result<()> {
-        let mut looked_up = self.looked_up.lock().unwrap();
+        let mut looked_up = self.looked_up.lock().held();
         let config = self.config();
         let meeting = self.library.load(&id)?;
         // The calendar is reached through the owner's Claude account.
@@ -393,7 +393,7 @@ impl Engine {
         looked_up.insert(id.clone());
         if let Some(event) = event {
             let attendees = event.attendees();
-            let saving = self.details.lock().unwrap();
+            let saving = self.details.lock().held();
             let mut meeting = self.library.load(&id)?;
             meeting.title = Some(event.title.trim().to_owned());
             meeting.attendees = attendees.clone();
@@ -416,7 +416,7 @@ impl Engine {
 
     /// Writes the notes for a transcribed recording. Safe to repeat after a failure.
     pub fn write_notes(&self, id: String) -> Result<Recording> {
-        let _one_at_a_time = self.processing.lock().unwrap();
+        let _one_at_a_time = self.processing.lock().held();
         let mut meeting = self.library.load(&id)?;
         match meeting.stage {
             Stage::Transcribed => {}
@@ -430,7 +430,7 @@ impl Engine {
             self.find_event(id.clone())?;
             meeting = self.library.load(&id)?;
             {
-                let _saving = self.details.lock().unwrap();
+                let _saving = self.details.lock().held();
                 // Names are a welcome extra, so failing to keep them must not hold up the notes.
                 let _ = self.names.learn(&meeting.attendees, &self.library.seen(&id));
             }
@@ -675,11 +675,11 @@ fn desktop_config() -> PathBuf {
 
 impl Engine {
     fn archive(&self) -> Archive {
-        self.archive.read().unwrap().clone()
+        self.archive.read().held().clone()
     }
 
     fn config(&self) -> Config {
-        self.config.read().unwrap().clone()
+        self.config.read().held().clone()
     }
 
     fn look_up_names(&self, attendees: &[String]) -> Result<bool> {
@@ -688,7 +688,7 @@ impl Engine {
         if !config.use_calendar || config.provider != Provider::Claude {
             return Ok(false);
         }
-        let mut asked_for = self.asked_for.lock().unwrap();
+        let mut asked_for = self.asked_for.lock().held();
         let mut emails = names::missing(attendees, &self.names.book());
         emails.retain(|email| !asked_for.contains(email));
         emails.truncate(MOST_LOOKUPS);
@@ -697,7 +697,7 @@ impl Engine {
         }
         let found = directory::find_names(&self.claude, &emails)?;
         asked_for.extend(emails);
-        let _saving = self.details.lock().unwrap();
+        let _saving = self.details.lock().held();
         let before = self.names.book();
         self.names.add(found)?;
         Ok(self.names.book() != before)
