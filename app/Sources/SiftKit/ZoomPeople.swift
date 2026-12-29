@@ -60,7 +60,7 @@ public enum ZoomPeople {
             guard let match = description.wholeMatch(of: /(.+), [^,]*audio (un)?muted\b.*/) else {
                 return nil
             }
-            name = String(match.1)
+            name = plainName(name: String(match.1))
             isUnmuted = match.2 != nil
         }
     }

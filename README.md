@@ -91,6 +91,7 @@ Sift checks for new versions once a day and shows you [what's new](https://siftn
 
 - [Using Sift](docs/using-sift.md): notes, shortcuts and settings
 - [Connecting other apps](docs/connecting-apps.md): Claude, ChatGPT and Codex
+- [How Sift knows who's talking](docs/speaker-names.md)
 - [If something isn't right](docs/troubleshooting.md)
 - [Developing Sift](docs/development.md): how it fits together, and building it yourself
 

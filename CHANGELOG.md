@@ -1,5 +1,9 @@
 # What's new in Sift
 
+## 0.1.9
+
+- **Just people's names.** Sift now leaves out what people add to their name, such as a company, pronouns, job title, degree or emoji, and turns "Shah, Priya (she/her) | Acme" into "Priya Shah". Guests in past meetings are tidied up too. Transcripts you already have stay as they are.
+
 ## 0.1.8
 
 - **Report a problem.** If Sift quits unexpectedly or something goes wrong, choose **Report a Problem…** in Sift's menu. It opens a report on GitHub for you to read and send. The report says what kind of problem it was and which version you have, and nothing from your meetings.

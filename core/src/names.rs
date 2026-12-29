@@ -2,6 +2,7 @@
 
 use crate::error::{PathContext, Result, SiftError, write_atomically};
 use crate::people::{self, Person};
+use crate::plain_name::plain_name;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -92,7 +93,15 @@ pub fn fill(attendees: &[String], book: &Book) -> Vec<String> {
             None
         }
     };
-    attendees.iter().map(|a| named(a).unwrap_or_else(|| a.clone())).collect()
+    attendees.iter().map(|a| named(a).unwrap_or_else(|| plain(a))).collect()
+}
+
+/// Meetings saved by older versions have names as the calendar gave them.
+fn plain(attendee: &str) -> String {
+    match attendee.rsplit_once(" <") {
+        Some((name, email)) => format!("{} <{email}", plain_name(name)),
+        None => plain_name(attendee),
+    }
 }
 
 /// The addresses of attendees who have no name.
@@ -123,7 +132,8 @@ fn match_up(attendees: &[String], seen: &[String]) -> Vec<(String, String)> {
 
 /// Drops what people add to their name in a call, as in "Priya Shah (she/her) | Acme".
 fn full_name(seen: &str) -> Option<String> {
-    let name = seen.split(['(', '|', '[']).next()?.split(" - ").next()?;
+    let seen = plain_name(seen);
+    let name = seen.split(['(', '[']).next()?.split(" - ").next()?;
     let name = people::clean(name);
     let is_word = |word: &str| word.chars().any(char::is_alphabetic);
     let is_full = name.split(' ').count() > 1 && name.split(' ').all(is_word);
@@ -166,7 +176,7 @@ mod tests {
 
     #[test]
     fn matches_names_to_the_usual_kinds_of_address() {
-        let seen = ["Marc Leeds (he/him)", "Priya Shah | Acme", "Jo Park", "iPhone", "Sam"];
+        let seen = ["Marc Leeds (he/him)", "Shah, Priya | Acme", "Jo Park", "iPhone", "Sam"];
         let emails = ["mleeds@a.com", "priya@a.com", "jo.park+cal@a.com", "sam@a.com"];
         assert_eq!(
             matched(&emails, &seen),
@@ -183,7 +193,6 @@ mod tests {
         assert!(matched(&["sam@a.com"], &["Sam Lee", "Sam Cole"]).is_empty());
         assert!(matched(&["sam@a.com", "slee@a.com"], &["Sam Lee"]).is_empty());
         assert!(matched(&["ml@a.com"], &["Marcus Lee"]).is_empty());
-        assert!(matched(&["marcus@a.com"], &["Lee, Marcus"]).is_empty());
     }
 
     #[test]
@@ -205,6 +214,16 @@ mod tests {
         names.set("mleeds@a.com", " ").unwrap();
         names.set("pshah@a.com", "").unwrap();
         assert_eq!(filled(), stored);
+    }
+
+    #[test]
+    fn saved_attendees_lose_companies_and_pronouns() {
+        let stored =
+            list(&["Priya Shah | Acme <priya@a.com>", "Jo Park (they/them)", "mleeds@a.com"]);
+        assert_eq!(
+            fill(&stored, &Book::new()),
+            ["Priya Shah <priya@a.com>", "Jo Park", "mleeds@a.com"]
+        );
     }
 
     #[test]

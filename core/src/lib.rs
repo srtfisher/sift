@@ -16,6 +16,7 @@ pub mod library;
 pub mod names;
 pub mod notes;
 pub mod people;
+pub mod plain_name;
 pub mod relocate;
 pub mod revise;
 pub mod tags;

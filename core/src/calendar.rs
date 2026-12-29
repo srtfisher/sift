@@ -1,6 +1,7 @@
 use crate::assistant::{Access, Assistant, Request};
 use crate::error::Result;
 use crate::people;
+use crate::plain_name::plain_name;
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 use serde::Deserialize;
 use serde_json::json;
@@ -24,7 +25,10 @@ struct Guest {
 
 impl Event {
     pub fn attendees(&self) -> Vec<String> {
-        self.attendees.iter().filter_map(|g| people::format(&g.name, &g.email)).collect()
+        self.attendees
+            .iter()
+            .filter_map(|g| people::format(&plain_name(&g.name), &g.email))
+            .collect()
     }
 
     pub fn location(&self) -> Option<String> {

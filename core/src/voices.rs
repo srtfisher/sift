@@ -3,6 +3,7 @@
 use crate::assistant::{Access, Assistant, Request};
 use crate::error::Result;
 use crate::people::Person;
+use crate::plain_name::plain_name;
 use crate::transcript::{Turn, Word};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -225,12 +226,12 @@ fn schema() -> Value {
 /// Names end up in a Markdown file, so nothing in one may look like formatting.
 fn clean(name: &str) -> Option<String> {
     let name: String = name.chars().filter(|c| !c.is_control() && !"*<>[]".contains(*c)).collect();
-    let name = name.trim();
+    let name = plain_name(&name);
     let is_name = !name.is_empty()
         && name.chars().count() <= LONGEST_NAME
         && !name.starts_with("Speaker ")
         && name != "Them";
-    is_name.then(|| name.to_owned())
+    is_name.then_some(name)
 }
 
 /// Whether one name holds every word of the other, as in "Priya Shah (she/her)" and "Priya Shah".
@@ -325,6 +326,7 @@ mod tests {
     #[test]
     fn a_name_cannot_carry_formatting() {
         assert_eq!(clean(" **Priya**\n").as_deref(), Some("Priya"));
+        assert_eq!(clean("Priya Shah (she/her) | Acme").as_deref(), Some("Priya Shah"));
         assert_eq!(clean("Speaker 2"), None);
         assert_eq!(clean(&"x".repeat(61)), None);
     }
