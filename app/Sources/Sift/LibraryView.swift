@@ -332,7 +332,11 @@ private struct MeetingDetail: View {
                 .disabled(
                     isRevising || model.templates.isEmpty || model.page != .notes
                         || (model.transcript ?? "").isEmpty && (model.jottings ?? "").isEmpty)
-                Button("Copy", systemImage: "doc.on.doc", action: model.copy)
+                Button(
+                    model.hasCopied ? "Copied" : "Copy",
+                    systemImage: model.hasCopied ? "checkmark" : "doc.on.doc"
+                ) { model.copy() }
+                    .contentTransition(.symbolEffect(.replace))
                     .help(model.page == .transcript ? "Copy the transcript" : "Copy the notes")
                 Button("Show in Finder", systemImage: "folder", action: model.showInFinder)
                     .help("Show in Finder")

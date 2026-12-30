@@ -55,6 +55,8 @@ final class LibraryModel {
     private(set) var canUndoRevision = false
     private(set) var revising: Set<String> = []
     var page = Page.notes
+    private var copied: (folder: String?, page: Page)?
+    @ObservationIgnored private var copiedReset: Task<Void, Never>?
     var message: String? { didSet { undoTrash = nil } }
     /// Puts back the meeting named in `message`, right after it went to the Trash.
     private(set) var undoTrash: (() -> Void)?
@@ -581,13 +583,23 @@ final class LibraryModel {
         NSWorkspace.shared.activateFileViewerSelecting([folderURL.appending(path: selection)])
     }
 
-    func copy() {
+    var hasCopied: Bool {
+        copied != nil && copied?.folder == selection && copied?.page == page
+    }
+
+    func copy(to pasteboard: NSPasteboard = .general) {
         let text = switch page {
         case .notes: notes
         case .jottings: jottings ?? ""
         case .transcript: transcript ?? ""
         }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        pasteboard.clearContents()
+        guard pasteboard.setString(text, forType: .string) else { return }
+        copied = (selection, page)
+        copiedReset?.cancel()
+        copiedReset = Task {
+            guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            copied = nil
+        }
     }
 }
