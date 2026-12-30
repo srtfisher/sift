@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import SiftKit
 import Testing
 
@@ -40,6 +40,25 @@ struct LibraryModelTests {
             Recording(
                 id: id, app: nil, title: id, startedAt: 0, stage: .noted, micPath: "", callPath: "",
                 folder: id))
+    }
+
+    @Test func copyingShowsOnlyOnWhatWasCopied() async throws {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        try await loadList()
+        model.select("A")
+        #expect(!model.hasCopied)
+        model.copy(to: pasteboard)
+        #expect(model.hasCopied)
+        #expect(pasteboard.string(forType: .string) == model.notes)
+        model.page = .transcript
+        #expect(!model.hasCopied)
+        model.page = .notes
+        model.select("B")
+        #expect(!model.hasCopied)
+        model.select("A")
+        for _ in 0..<400 where model.hasCopied { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!model.hasCopied)
     }
 
     @Test func renamingSomeoneShowsInTheOpenMeeting() async throws {

@@ -1,5 +1,9 @@
 # What's new in Sift
 
+## 0.1.12
+
+- **Know that it copied.** The Copy button turns into a checkmark for a moment when your notes or transcript are on the clipboard. It does the same when you press ⇧⌘C.
+
 ## 0.1.11
 
 - **The Trash keeps up with your Mac.** If you empty the Trash in Finder while you're looking at Sift's, the meetings disappear from Sift too. Once the last one is gone, Sift goes back to your meetings instead of staying on an empty screen.
