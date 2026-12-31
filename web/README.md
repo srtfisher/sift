@@ -29,4 +29,4 @@ npm test        # browser-side tests
 
 ## The encryption module
 
-`resources/js/seal/pkg` is the `seal` crate built for the browser. It is committed so that hosting needs no Rust toolchain. After changing anything under `seal/`, run `scripts/build-seal-wasm.sh` from the repository root and commit the result. CI fails if it is out of date.
+`resources/js/seal/pkg` is the `seal` crate built for the browser. It is committed so that hosting needs no Rust toolchain. After changing anything under `seal/`, run `scripts/seal-wasm.sh` from the repository root and commit the result. CI fails if it is out of date.
