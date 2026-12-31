@@ -1,6 +1,7 @@
 import { Head, useForm, usePage } from '@inertiajs/react'
-import { ArrowRight, ArrowUpRight, MailCheck } from 'lucide-react'
-import type { FormEvent } from 'react'
+import { Passkeys, UserCancelledError } from '@laravel/passkeys'
+import { ArrowRight, ArrowUpRight, Fingerprint, MailCheck } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { SmallTalk, Strays } from '../components/SmallTalk'
 import type { SharedProps } from '../types'
 
@@ -8,6 +9,20 @@ export default function Entry({ marketing, needsToken }: { marketing: boolean; n
   const { status } = usePage<SharedProps>().props
   const form = useForm({ email: '', access_token: '' })
   const sent = status === 'link-sent'
+  const [canUsePasskey, setCanUsePasskey] = useState(false)
+  const [passkeyError, setPasskeyError] = useState('')
+
+  useEffect(() => setCanUsePasskey(Passkeys.isSupported()), [])
+
+  async function usePasskey() {
+    setPasskeyError('')
+    try {
+      const { redirect } = await Passkeys.verify()
+      location.href = redirect ?? '/notes'
+    } catch (error) {
+      if (!(error instanceof UserCancelledError)) setPasskeyError('That passkey didn’t work here. Use an email link instead.')
+    }
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -86,6 +101,12 @@ export default function Entry({ marketing, needsToken }: { marketing: boolean; n
           <button className="primary wide" disabled={form.processing}>
             Email me a link <ArrowRight />
           </button>
+          {canUsePasskey && (
+            <button type="button" className="secondary wide" onClick={usePasskey}>
+              <Fingerprint /> Sign in with a passkey
+            </button>
+          )}
+          {passkeyError && <p role="alert">{passkeyError}</p>}
           <small>
             {needsToken
               ? 'New here? This server asks for its access token before it creates an account. '

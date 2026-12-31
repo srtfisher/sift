@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Carbon;
+use Laravel\Passkeys\Contracts\PasskeyUser;
+use Laravel\Passkeys\PasskeyAuthenticatable;
 use Laravel\Sanctum\HasApiTokens;
 
 /**
@@ -19,7 +21,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property Carbon|null $onboarded_at
  */
 #[Fillable(['email'])]
-class User extends Authenticatable
+class User extends Authenticatable implements PasskeyUser
 {
     use HasApiTokens;
 
@@ -27,6 +29,7 @@ class User extends Authenticatable
     use HasFactory;
 
     use HasUuids;
+    use PasskeyAuthenticatable;
 
     /**
      * @return array<string, string>

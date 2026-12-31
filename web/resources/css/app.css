@@ -364,3 +364,7 @@ p.task:hover .circle { box-shadow:none }
 .onboarding .choice.static { display:flex; gap:12px; padding:17px 14px; border-radius:16px; border:1px solid var(--line); font-size:16px; margin-top:12px }
 .onboarding .paper > small { margin-top:16px }
 dialog .modal { max-height:92dvh; overflow:auto }
+
+.secondary { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1.5px solid #14213a33; border-radius:30px; font-size:15px; font-weight:650; padding:10px 19px; margin-top:12px }
+.secondary:hover { background:#14213a0c }
+.secondary.wide { margin-top:12px }
