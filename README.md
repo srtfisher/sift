@@ -67,7 +67,9 @@ The notes are ready within a few minutes: your action items first, then decision
 
 **Stays with you.** Your Mac does the transcribing. The recording is deleted after 7 days, or when you choose. Notes and transcripts are saved as files in a folder you pick.
 
-**Goes to Claude or ChatGPT.** The transcript, your notes and anything you typed, so the one you choose can write and change the notes and answer your questions. It goes through your own account. Sift has no server.
+**Goes to Claude or ChatGPT.** The transcript, your notes and anything you typed, so the one you choose can write and change the notes and answer your questions. It goes through your own account, not through us.
+
+**Sync, only if you want it.** Sift works without an account, and nothing is sent to us until you turn sync on. When you do, your notes and transcripts are encrypted on your Mac with a passphrase only you know, then kept on the web so you can read them on your phone and share a link. We can't read them. You can delete everything from the web at any time, and you can [host the web app yourself](web/README.md#host-your-own).
 
 [See exactly what is sent, and when](docs/privacy.md)
 

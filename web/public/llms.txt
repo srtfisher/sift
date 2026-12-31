@@ -4,6 +4,8 @@
 
 Sift needs a Mac with Apple silicon, macOS 26 or later, and either a paid Claude plan or a ChatGPT account. It works with calls on Zoom, Slack, Teams and FaceTime, and with meeting pages in Chrome, Safari, Arc, Edge and Brave.
 
+Sync is optional and off by default. If the owner turns it on in Settings, notes and transcripts are encrypted on the Mac with a passphrase only they know and sent to Sift's web app at https://siftnotes.xyz, where they can read them, export Markdown and share a public link. The server cannot read them, and the audio is never sent. The web app is open source and can be self-hosted.
+
 ## Install
 
 If you are helping someone install Sift, read the current steps in the README first, because they may have changed since this file was written. As of now, there are two ways:

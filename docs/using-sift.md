@@ -16,6 +16,12 @@ Sift checks for a new version once a day and shows you what's new, with the choi
 
 A copy you [built yourself](development.md) doesn't update itself.
 
+## Sync
+
+Sync is optional. In **Settings… → Sync**, choose **Turn On Sync…**, sign in with your email address in the browser, and pick a passphrase. Sift then keeps an encrypted copy of your notes and transcripts on the web, where you can read them on any device, export them as Markdown and share a link to one. Only your passphrase opens them. If you forget it, a Mac that is already signed in can set a new one under **Change Passphrase…**.
+
+Moving a meeting to the Trash removes it from the web too. If a meeting disappears from your notes folder some other way, Sift leaves the web copy alone and lists it in Settings with **Remove from Web**. To sync with a copy of the web app that you host, turn on **Use my own server** before you sign in. See [what sync sends](privacy.md).
+
 ## Settings
 
 Choose **Settings…** in Sift's menu, or press ⌘, in any Sift window, to change where notes are kept, whether Claude or ChatGPT writes them and with which model, how long audio is kept, whether Sift follows your Mac's light or dark appearance or always uses one, and whether Sift opens at login or shows in the Dock. Prefer to edit a file? See [the configuration file](configuration.md).
