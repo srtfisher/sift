@@ -103,7 +103,7 @@ export default function Onboarding() {
               <Link2 />
               <span>
                 Sharing is a separate copy
-                <small>A public link shows only the sections you pick. The key to read it lives in the link, not with us.</small>
+                <small>A public link shows only the sections you pick. Anyone who has the link can read that copy, so it isn’t encrypted like the rest.</small>
               </span>
             </div>
           </>
