@@ -29,6 +29,7 @@ final class AppModel {
     private(set) var settingsProblem: String?
     private(set) var isLibraryInFront = false
     let library: LibraryModel
+    let sync: SyncModel
     let setup: SetupModel
     let updater = Updater()
 
@@ -54,12 +55,17 @@ final class AppModel {
     init(engine: Engine) {
         self.engine = engine
         library = LibraryModel(engine: engine, dataFolder: AppDelegate.dataFolder)
+        sync = SyncModel(
+            backend: engine, secrets: Keychain(), deviceName: Host.current().localizedName ?? "Mac"
+        ) { NSWorkspace.shared.open($0) }
         let preferences = engine.preferences()
         self.preferences = preferences
         appearance = Appearance(stored: UserDefaults.standard.string(forKey: "appearance"))
         setup = SetupModel(services: .live(engine), provider: preferences.provider)
         library.provider = preferences.provider
         library.retry = { [weak self] in self?.tryAgain() }
+        library.notesChanged = { [weak self] in self?.sync.requestSync(after: .seconds(5)) }
+        library.willDelete = { [weak self] in self?.sync.markDeleted($0) }
         library.deleteRecording = { [weak self] in self?.deleteWaiting($0) }
         library.startRecording = { [weak self] in self?.start(app: nil) }
         library.stopRecording = { [weak self] in self?.stop() }
@@ -102,6 +108,7 @@ final class AppModel {
         waitToResume()
         offerToReportCrash()
         updater.start()
+        sync.requestSync()
     }
 
     func perform(_ command: Command) {
@@ -117,6 +124,12 @@ final class AppModel {
     func follow(_ links: [URL]) {
         expectActivation()
         links.compactMap(Command.init).forEach(perform)
+        if let link = links.lazy.compactMap(SyncLink.init).first {
+            Task {
+                await sync.follow(link)
+                showSettings()
+            }
+        }
     }
 
     // MARK: Calls
@@ -442,6 +455,7 @@ final class AppModel {
     private func connectionChanged(isOnline: Bool) {
         let isBack = isOnline && !library.isOnline
         library.isOnline = isOnline
+        if isBack { sync.requestSync() }
         if isBack && isSetUp && !refreshWaiting().isEmpty { processWaiting() }
     }
 

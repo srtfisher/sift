@@ -81,6 +81,9 @@ final class LibraryModel {
     @ObservationIgnored private var isListing = false
     @ObservationIgnored private var needsListing = false
     @ObservationIgnored private var watcher: FolderWatcher?
+    /// Called when the notes folder changed, and just before a meeting is trashed or deleted.
+    @ObservationIgnored var notesChanged: () -> Void = {}
+    @ObservationIgnored var willDelete: (String) -> Void = { _ in }
 
     init(engine: Engine, dataFolder: URL, defaults: UserDefaults = .standard) {
         self.engine = engine
@@ -159,6 +162,7 @@ final class LibraryModel {
     func catchUp() {
         refresh()
         reconcile()
+        notesChanged()
     }
 
     var canChangeFolder: Bool { revising.isEmpty }
@@ -517,6 +521,7 @@ final class LibraryModel {
         let folder = meeting.folder
         guard canDelete(folder) else { return }
         if folder == selection { saveNow() }
+        willDelete(folder)
         var moves: [TrashedMeeting.Move] = []
         let item: TrashedMeeting
         do {
@@ -535,6 +540,7 @@ final class LibraryModel {
             return
         }
         removeFromList(folder)
+        notesChanged()
         message = "“\(meeting.title)” is in the Trash."
         undoTrash = { [weak self] in self?.putBack(item) }
     }
@@ -561,9 +567,11 @@ final class LibraryModel {
 
     func deletePermanently(_ meeting: ArchivedMeeting) {
         guard canDelete(meeting.folder) else { return }
+        willDelete(meeting.folder)
         do {
             try engine.delete(folder: meeting.folder)
             removeFromList(meeting.folder)
+            notesChanged()
             message = nil
         } catch { message = error.localizedDescription }
     }
