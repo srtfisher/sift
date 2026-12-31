@@ -3,6 +3,8 @@
 
 mod keys;
 mod sealed;
+#[cfg(target_arch = "wasm32")]
+mod wasm;
 
 pub use keys::{
     KdfParams, KeyWrap, MIN_PASSPHRASE_CHARS, MasterKey, ShareKey, unwrap_master_key,
