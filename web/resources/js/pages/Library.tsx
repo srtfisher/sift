@@ -1,11 +1,12 @@
-import { Head, router, usePage } from '@inertiajs/react'
-import { ArrowLeft, Download, Globe2, LockKeyhole, LogOut, PanelLeft, Search, Settings2, Share, ShieldCheck, X } from 'lucide-react'
+import { Head, usePage } from '@inertiajs/react'
+import { ArrowLeft, Download, Globe2, LockKeyhole, PanelLeft, Search, Settings2, Share, ShieldCheck, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Avatar } from '../components/Avatar'
 import { ExportPanel } from '../components/ExportPanel'
 import { Modal } from '../components/Modal'
 import { NothingSynced } from '../components/NothingSynced'
 import { Reader, type Opened } from '../components/Reader'
+import { Settings } from '../components/Settings'
 import { SharePanel } from '../components/SharePanel'
 import { Unlock } from '../components/Unlock'
 import { api, type Account } from '../lib/api'
@@ -390,23 +391,7 @@ function Workspace({ email, vault, meetings, lock }: { email: string; vault: Vau
       )}
       {modal === 'account' && (
         <Modal label="Account" close={() => setModal(null)}>
-          <h2>Your account</h2>
-          <p>{email}</p>
-          <h3>
-            <ShieldCheck />
-            End-to-end encrypted
-          </h3>
-          <p>Your notes were encrypted on your Mac and are opened in this browser. Nobody else can read them, including us.</p>
-          <div className="row">
-            <button className="text-button" onClick={() => router.post('/logout')}>
-              <LogOut />
-              Log out
-            </button>
-            <button className="text-button" onClick={lock}>
-              <LockKeyhole />
-              Lock now
-            </button>
-          </div>
+          <Settings email={email} vault={vault} lock={lock} />
         </Modal>
       )}
     </div>

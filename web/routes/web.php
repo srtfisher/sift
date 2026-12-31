@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Auth\LoginLinkController;
 use App\Http\Controllers\Auth\SessionController;
 use App\Http\Controllers\DeviceApprovalController;
+use App\Http\Controllers\LibraryController;
 use App\Http\Controllers\SiteController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -25,7 +26,9 @@ Route::get('/s/{share}', fn (string $share) => Inertia::render('PublicNote', ['i
     ->name('share.show');
 
 Route::middleware('auth')->group(function () {
-    Route::get('/notes', fn () => Inertia::render('Library'))->name('notes');
+    Route::get('/notes', [LibraryController::class, 'show'])->name('notes');
+    Route::get('/welcome', [LibraryController::class, 'welcome'])->name('welcome');
+    Route::post('/welcome', [LibraryController::class, 'finishWelcome']);
 
     Route::get('/devices/connect', [DeviceApprovalController::class, 'create'])->name('devices.connect');
     Route::post('/devices/connect', [DeviceApprovalController::class, 'store']);

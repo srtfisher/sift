@@ -10,8 +10,14 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Carbon;
 use Laravel\Sanctum\HasApiTokens;
 
+/**
+ * @property string $id
+ * @property string $email
+ * @property Carbon|null $onboarded_at
+ */
 #[Fillable(['email'])]
 class User extends Authenticatable
 {
@@ -21,6 +27,14 @@ class User extends Authenticatable
     use HasFactory;
 
     use HasUuids;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return ['onboarded_at' => 'datetime'];
+    }
 
     /**
      * @return HasMany<KeyWrap, $this>

@@ -17,6 +17,6 @@ class UserFactory extends Factory
      */
     public function definition(): array
     {
-        return ['email' => fake()->unique()->safeEmail()];
+        return ['email' => fake()->unique()->safeEmail(), 'onboarded_at' => now()];
     }
 }
