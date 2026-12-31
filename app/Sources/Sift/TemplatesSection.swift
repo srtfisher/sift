@@ -7,7 +7,7 @@ struct TemplatesSection: View {
     @State private var editing: Draft?
 
     var body: some View {
-        Section {
+        SettingsGroup {
             ForEach(library.templates, id: \.name) { template in
                 LabeledContent(template.name) {
                     Button("Edit…") { editing = Draft(template) }

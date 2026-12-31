@@ -9,7 +9,7 @@ struct SyncSection: View {
     @State private var askingForPassphrase: PassphraseSheet.Purpose?
 
     var body: some View {
-        Section {
+        SettingsGroup {
             if let problem = model.problem {
                 Label(problem, systemImage: "exclamationmark.triangle")
             }
@@ -49,6 +49,8 @@ struct SyncSection: View {
             if usesOwnServer { model.setServer(server) }
             if model.problem == nil { model.turnOn() }
         }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
     }
 
     @ViewBuilder private var connecting: some View {
@@ -62,6 +64,7 @@ struct SyncSection: View {
             Button(isNew ? "Choose a Passphrase…" : "Enter Your Passphrase…") {
                 askingForPassphrase = isNew ? .choose : .enter
             }
+            .buttonStyle(.borderedProminent)
         }
         Button("Sign Out of This Mac") { Task { await model.signOut() } }
     }

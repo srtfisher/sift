@@ -40,6 +40,9 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Whether a line is drawn above this one in the list, to set it apart from the group before.
+    var startsGroup: Bool { self == .notes || self == .sync }
+
     /// Sync stays out of the list until it is switched on for this copy of Sift.
     static func shown(syncAvailable: Bool) -> [SettingsPane] {
         allCases.filter { $0 != .sync || syncAvailable }
@@ -48,7 +51,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     @Bindable var model: AppModel
-    @State private var pane = SettingsPane.general
+    @AppStorage("settingsPane") private var pane = SettingsPane.general
     @State private var copied: ConnectedApp?
     @State private var canReadZoom = ZoomPeople.isAllowed
 
@@ -58,7 +61,7 @@ struct SettingsView: View {
             Divider()
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(pane.title).font(.title2.weight(.semibold))
+                    Text(pane.title).font(.title3.weight(.semibold))
                     if let summary = pane.summary {
                         Text(summary)
                             .foregroundStyle(.secondary)
@@ -68,16 +71,19 @@ struct SettingsView: View {
                 .padding(.horizontal, 28)
                 .padding(.top, 26)
                 .padding(.bottom, 4)
-                Form {
-                    if let problem = model.settingsProblem {
-                        Label(problem, systemImage: "exclamationmark.triangle")
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 30) {
+                        if let problem = model.settingsProblem {
+                            Label(problem, systemImage: "exclamationmark.triangle")
+                        }
+                        content
                     }
-                    content
+                    .padding(.horizontal, 28)
+                    .padding(.top, 10)
+                    .padding(.bottom, 28)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .settingsPane()
                 }
-                .formStyle(.grouped)
-                .toggleStyle(.switch)
-                .scrollContentBackground(.hidden)
-                .padding(.horizontal, 8)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -90,6 +96,9 @@ struct SettingsView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(SettingsPane.shown(syncAvailable: SyncModel.isAvailable())) { item in
+                if item.startsGroup {
+                    Divider().padding(.vertical, 8).padding(.horizontal, 10)
+                }
                 Button {
                     pane = item
                 } label: {
@@ -126,7 +135,7 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var notes: some View {
-        Section {
+        SettingsGroup {
             LabeledContent("Notes folder") {
                 HStack {
                     Text(model.library.folderURL.displayPath)
@@ -137,18 +146,31 @@ struct SettingsView: View {
                         .disabled(!model.canChangeNotesFolder)
                 }
             }
-            TextField(
-                "Your name", text: $model.preferences.ownerName,
-                prompt: Text(NSFullUserName()))
-        }
-        Section("Who writes them") {
-            Picker("Notes are written by", selection: $model.preferences.provider) {
-                ForEach(Provider.all, id: \.self) { Text($0.name).tag($0) }
+            LabeledContent("Your name") {
+                TextField("Your name", text: $model.preferences.ownerName, prompt: Text(NSFullUserName()))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 220)
             }
-            Picker("Model", selection: notesModel) {
-                ForEach(NotesModel.choices(for: provider, including: notesModel.wrappedValue), id: \.self) {
-                    Text(NotesModel.label($0)).tag($0)
+        }
+        SettingsGroup("Who writes them") {
+            LabeledContent("Notes are written by") {
+                Picker("Notes are written by", selection: $model.preferences.provider) {
+                    ForEach(Provider.all, id: \.self) { Text($0.name).tag($0) }
                 }
+                .labelsHidden()
+                .fixedSize()
+                .tint(.primary)
+            }
+            LabeledContent("Model") {
+                Picker("Model", selection: notesModel) {
+                    ForEach(NotesModel.choices(for: provider, including: notesModel.wrappedValue), id: \.self) {
+                        Text(NotesModel.label($0)).tag($0)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .tint(.primary)
             }
             LabeledContent("\(provider.name) status") { assistantStatus }
             Toggle(isOn: $model.preferences.useCalendar) {
@@ -163,11 +185,16 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var recordings: some View {
-        Section {
-            Picker(selection: $model.preferences.audioRetentionDays) {
-                ForEach(AudioRetention.choices(including: model.preferences.audioRetentionDays), id: \.self) {
-                    Text(AudioRetention.label($0)).tag($0)
+        SettingsGroup {
+            LabeledContent {
+                Picker("Keep audio for", selection: $model.preferences.audioRetentionDays) {
+                    ForEach(AudioRetention.choices(including: model.preferences.audioRetentionDays), id: \.self) {
+                        Text(AudioRetention.label($0)).tag($0)
+                    }
                 }
+                .labelsHidden()
+                .fixedSize()
+                .tint(.primary)
             } label: {
                 Text("Keep audio for")
                 Text("Older audio is deleted once a day. Notes and transcripts are kept.")
@@ -188,9 +215,14 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var general: some View {
-        Section {
-            Picker("Appearance", selection: $model.appearance) {
-                ForEach(Appearance.allCases, id: \.self) { Text($0.label).tag($0) }
+        SettingsGroup {
+            LabeledContent("Appearance") {
+                Picker("Appearance", selection: $model.appearance) {
+                    ForEach(Appearance.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .tint(.primary)
             }
             Toggle("Open at login", isOn: $model.opensAtLogin)
             Toggle(isOn: $model.showsInDock) {
@@ -199,9 +231,9 @@ struct SettingsView: View {
             }
         }
         if model.updater.isAvailable {
-            Section("Updates") { UpdateSettings(updater: model.updater) }
+            SettingsGroup("Updates") { UpdateSettings(updater: model.updater) }
         }
-        Section("About") {
+        SettingsGroup("About") {
             LabeledContent("Permissions and setup") {
                 Button("Run Setup Again…") {
                     model.setup.restart()
@@ -222,7 +254,7 @@ struct SettingsView: View {
 
     @ViewBuilder private var connections: some View {
         if model.setup.hasRaycast {
-            Section("Raycast") {
+            SettingsGroup("Raycast") {
                 LabeledContent("Sift's commands") {
                     if model.setup.raycast == .done {
                         Label("Added", systemImage: "checkmark.circle.fill")
@@ -237,7 +269,7 @@ struct SettingsView: View {
                 }
             }
         }
-        Section("Claude and ChatGPT") {
+        SettingsGroup("Claude and ChatGPT") {
             ForEach(Provider.all, id: \.self, content: location)
             if let server = MeetingAccess.server {
                 LabeledContent {
@@ -259,6 +291,7 @@ struct SettingsView: View {
                         }
                     }
                     .fixedSize()
+                    .tint(.primary)
                     .accessibilityLabel("Use your meetings in other apps")
                 } label: {
                     Text("Use your meetings in other apps")
@@ -285,6 +318,7 @@ struct SettingsView: View {
                 Button("Choose…") { model.chooseTool(for: provider) }
             }
             .fixedSize()
+            .tint(.primary)
             .accessibilityLabel("Where Sift looks for \(provider.tool)")
         } label: {
             Text("Where Sift looks for \(provider.tool)")
