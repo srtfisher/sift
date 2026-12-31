@@ -23,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SecurityHeaders::class);
         $middleware->web(append: [HandleInertiaRequests::class]);
         $middleware->statefulApi();
+        $middleware->throttleApi();
         $middleware->redirectGuestsTo('/login');
         $middleware->redirectUsersTo('/notes');
     })

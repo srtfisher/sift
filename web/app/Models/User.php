@@ -8,6 +8,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Laravel\Sanctum\HasApiTokens;
 
@@ -20,4 +21,39 @@ class User extends Authenticatable
     use HasFactory;
 
     use HasUuids;
+
+    /**
+     * @return HasMany<KeyWrap, $this>
+     */
+    public function keyWraps(): HasMany
+    {
+        return $this->hasMany(KeyWrap::class);
+    }
+
+    /**
+     * @return HasMany<Meeting, $this>
+     */
+    public function meetings(): HasMany
+    {
+        return $this->hasMany(Meeting::class);
+    }
+
+    /**
+     * @return HasMany<DeviceRequest, $this>
+     */
+    public function deviceRequests(): HasMany
+    {
+        return $this->hasMany(DeviceRequest::class);
+    }
+
+    public function passphraseWrap(): ?KeyWrap
+    {
+        return $this->keyWraps()->where('kind', KeyWrap::PASSPHRASE)->first();
+    }
+
+    /** Bytes of sealed data stored for this account. */
+    public function bytesUsed(): int
+    {
+        return (int) Part::whereIn('meeting_id', $this->meetings()->select('id'))->sum('size');
+    }
 }
