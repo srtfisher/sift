@@ -1,11 +1,12 @@
 import { Head, router, usePage } from '@inertiajs/react'
-import { ArrowLeft, Download, LockKeyhole, LogOut, PanelLeft, Search, Settings2, ShieldCheck, X } from 'lucide-react'
+import { ArrowLeft, Download, Globe2, LockKeyhole, LogOut, PanelLeft, Search, Settings2, Share, ShieldCheck, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Avatar } from '../components/Avatar'
 import { ExportPanel } from '../components/ExportPanel'
 import { Modal } from '../components/Modal'
 import { NothingSynced } from '../components/NothingSynced'
 import { Reader, type Opened } from '../components/Reader'
+import { SharePanel } from '../components/SharePanel'
 import { Unlock } from '../components/Unlock'
 import { api, type Account } from '../lib/api'
 import { dayLabel, timeLabel } from '../lib/dates'
@@ -13,6 +14,7 @@ import { fileName, notesMarkdown, transcriptMarkdown } from '../lib/export'
 import { forget, remember, remembered } from '../lib/remember'
 import { matches } from '../lib/search'
 import { loadSeal } from '../lib/seal'
+import { listShares, revokeShare, saveShare, type ShareLink } from '../lib/share'
 import { Vault, WrongPassphrase, type Meeting } from '../lib/vault'
 import type { SharedProps } from '../types'
 
@@ -126,7 +128,9 @@ function Workspace({ email, vault, meetings, lock }: { email: string; vault: Vau
   const [transcript, setTranscript] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [mobile, setMobile] = useState(mobileLayout?.matches ?? false)
-  const [modal, setModal] = useState<'export' | 'account' | null>(null)
+  const [modal, setModal] = useState<'export' | 'account' | 'share' | null>(null)
+  const [filter, setFilter] = useState<'All notes' | 'Shared'>('All notes')
+  const [links, setLinks] = useState<Record<string, ShareLink>>({})
   const [opened, setOpened] = useState<Record<string, Opened | 'loading' | 'error'>>({})
   const input = useRef<HTMLInputElement>(null)
   const reader = useRef<HTMLElement>(null)
@@ -158,6 +162,17 @@ function Workspace({ email, vault, meetings, lock }: { email: string; vault: Vau
     }
   }, [])
 
+  useEffect(() => {
+    let active = true
+    loadSeal()
+      .then(seal => listShares(vault, seal))
+      .then(list => active && setLinks(Object.fromEntries(list.map(link => [link.meeting, link]))))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [vault])
+
   const openedText = useCallback(
     (id: string) => {
       const parts = opened[id]
@@ -165,7 +180,9 @@ function Workspace({ email, vault, meetings, lock }: { email: string; vault: Vau
     },
     [opened],
   )
-  const visible = (meetings ?? []).filter(meeting => matches(meeting, query, openedText(meeting.id)))
+  const visible = (meetings ?? []).filter(
+    meeting => matches(meeting, query, openedText(meeting.id)) && (filter === 'All notes' || links[meeting.id] !== undefined),
+  )
   const current = (meetings ?? []).find(meeting => meeting.id === selected) ?? (mobile ? undefined : visible[0] ?? meetings?.[0])
   const currentId = current?.id
 
@@ -183,6 +200,7 @@ function Workspace({ email, vault, meetings, lock }: { email: string; vault: Vau
 
   function search(value: string) {
     setQuery(value)
+    setFilter('All notes')
     setCollapsed(false)
     browseNotes()
   }
@@ -222,6 +240,13 @@ function Workspace({ email, vault, meetings, lock }: { email: string; vault: Vau
             <kbd>⌘K</kbd>
           )}
         </div>
+        <nav aria-label="Filter notes">
+          {(['All notes', 'Shared'] as const).map(item => (
+            <button key={item} aria-pressed={filter === item} onClick={() => setFilter(item)}>
+              {item}
+            </button>
+          ))}
+        </nav>
         <div className="list">
           {visible.map((meeting, index) => (
             <div key={meeting.id}>
@@ -251,6 +276,7 @@ function Workspace({ email, vault, meetings, lock }: { email: string; vault: Vau
                       .join(' · ')}
                   </small>
                 </span>
+                {links[meeting.id] && <Globe2 aria-label="Shared" />}
               </button>
             </div>
           ))}
@@ -260,7 +286,7 @@ function Workspace({ email, vault, meetings, lock }: { email: string; vault: Vau
             </p>
           )}
           {meetings && !visible.length && (
-            <p className="empty">{query ? 'No matching notes.' : 'Nothing synced yet. New meetings appear here after Sift syncs.'}</p>
+            <p className="empty">{query ? 'No matching notes.' : filter === 'Shared' ? 'Notes you share will appear here.' : 'Nothing synced yet. New meetings appear here after Sift syncs.'}</p>
           )}
         </div>
         <button className="profile" aria-label="Account" onClick={() => setModal('account')}>
@@ -286,10 +312,19 @@ function Workspace({ email, vault, meetings, lock }: { email: string; vault: Vau
             <button className="icon mobile" aria-label="Browse notes" onClick={browseNotes}>
               <ArrowLeft />
             </button>
-            <span className="status desktop">
-              <LockKeyhole />
-              Private
-            </span>
+            <button className="status desktop" disabled={!current} onClick={() => setModal('share')}>
+              {current && links[current.id] ? (
+                <>
+                  <Globe2 />
+                  Shared
+                </>
+              ) : (
+                <>
+                  <LockKeyhole />
+                  Private
+                </>
+              )}
+            </button>
           </div>
           <div className="tabs">
             <button aria-pressed={!transcript} onClick={() => setTranscript(false)}>
@@ -308,6 +343,10 @@ function Workspace({ email, vault, meetings, lock }: { email: string; vault: Vau
               onClick={() => setModal('export')}
             >
               <Download />
+            </button>
+            <button className="primary share" aria-label="Share note" disabled={!current} onClick={() => setModal('share')}>
+              <Share />
+              <span>Share</span>
             </button>
           </div>
         </header>
@@ -329,6 +368,24 @@ function Workspace({ email, vault, meetings, lock }: { email: string; vault: Vau
           </p>
           <ExportPanel content={exportable.content} name={exportable.name} />
           <small>This is a plain, unencrypted copy. Once it leaves this page, it’s yours to look after.</small>
+        </Modal>
+      )}
+      {modal === 'share' && current && (
+        <Modal label="Share" close={() => setModal(null)}>
+          <SharePanel
+            meeting={current}
+            link={links[current.id]}
+            ready={typeof parts === 'object' && parts.notes !== null}
+            save={async actionItems => {
+              if (typeof parts !== 'object' || parts.notes === null) return
+              const link = await saveShare(vault, await loadSeal(), current, parts.notes, actionItems, links[current.id])
+              setLinks(all => ({ ...all, [current.id]: link }))
+            }}
+            revoke={async () => {
+              await revokeShare(links[current.id].id)
+              setLinks(({ [current.id]: _, ...rest }) => rest)
+            }}
+          />
         </Modal>
       )}
       {modal === 'account' && (

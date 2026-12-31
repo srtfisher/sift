@@ -16,7 +16,8 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
-        $user = $request->user();
+        // A public link looks the same to everyone, signed in or not.
+        $user = $request->routeIs('share.show') ? null : $request->user();
 
         return [
             ...parent::share($request),

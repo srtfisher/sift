@@ -46,6 +46,14 @@ class User extends Authenticatable
         return $this->hasMany(DeviceRequest::class);
     }
 
+    /**
+     * @return HasMany<Share, $this>
+     */
+    public function shares(): HasMany
+    {
+        return $this->hasMany(Share::class);
+    }
+
     public function passphraseWrap(): ?KeyWrap
     {
         return $this->keyWraps()->where('kind', KeyWrap::PASSPHRASE)->first();
