@@ -1,0 +1,58 @@
+{
+  "master_key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+  "items": [
+    {
+      "account": "0190a3c2-0000-7000-8000-000000000001",
+      "meeting": "5f0c1c5e-2f0b-4d5e-9b1a-000000000002",
+      "part": "meta",
+      "nonce": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+      "plaintext": "{\"title\":\"Northwind website launch\",\"tags\":[\"northwind\"]}",
+      "sealed": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAeSw9ecEz9cAV7u5zK76JUc5CvA0VebGLR9DnDhwHOjKTnnNl1Y_NQS6tBOQrpAX9Pr6isnzJQU1psoTyKnWMnj3fa_EJHhgki0"
+    },
+    {
+      "account": "0190a3c2-0000-7000-8000-000000000001",
+      "meeting": "5f0c1c5e-2f0b-4d5e-9b1a-000000000002",
+      "part": "notes",
+      "nonce": "AgICAgICAgICAgICAgICAgICAgICAgIC",
+      "plaintext": "The launch moves to Friday.\n\n## Decisions\n\n- Launch on Friday\n",
+      "sealed": "AQICAgICAgICAgICAgICAgICAgICAgICAnLhgHmnwihuu7ev0zza0brn8uGQynO6ezPjQvSrO3kY6hid2fsyKgPd5u3mNR2yNxJdVgYwFIpW2EfqnKsg2RsV42M9i4wsV3I2ZTz9pw"
+    },
+    {
+      "account": "0190a3c2-0000-7000-8000-000000000001",
+      "meeting": "5f0c1c5e-2f0b-4d5e-9b1a-000000000002",
+      "part": "transcript",
+      "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD",
+      "plaintext": "**Priya Shah** 0:08\nAre we still on for Friday?\n\n",
+      "sealed": "AQMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA8WIaqMXghOrkxghX_4J_B4yX93Cph17hNHGpb5TZmRNVj27L5tpCfUKi-h7mzyWeX1-SpiHve1jOFLd2shVf_DI"
+    },
+    {
+      "account": "0190a3c2-0000-7000-8000-000000000001",
+      "meeting": "5f0c1c5e-2f0b-4d5e-9b1a-000000000002",
+      "part": "my-notes",
+      "nonce": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+      "plaintext": "",
+      "sealed": "AQQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBOQ9d8eQ_Qtr8JjM7WHwiK0"
+    }
+  ],
+  "share": {
+    "key": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk",
+    "id": "c2hhcmUtaWQtMDAwMDAwMQ",
+    "nonce": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUF",
+    "plaintext": "{\"title\":\"Northwind website launch\",\"markdown\":\"Launch on Friday.\"}",
+    "sealed": "AQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBb_kAPnDaseT93kPN5vHHWx_5FdxkrlyTQMLmJKDJlvacnl1GdqLf5py6pKKC1dVxdoZAgpnbQMb4yvwPZMfHlCeeB_pNoDH29quj89DT7th-kNo"
+  },
+  "wrap": {
+    "passphrase": "correct horse battery",
+    "wrap": {
+      "v": 1,
+      "generation": 1,
+      "kdf": {
+        "mem_kib": 64,
+        "passes": 1,
+        "lanes": 1
+      },
+      "salt": "75NJMsdPdssEK30nZMESqw",
+      "sealed": "AUTY3W_HpzMnj5XZtYBkzyciC8OGjfi9IeF1uY3I8KHW0M756wCe62-inxe_FGvrcwq4H2t2IaBZxiNzRiJK3RJraCqd0At1xg"
+    }
+  }
+}

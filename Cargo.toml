@@ -1,5 +1,5 @@
 [workspace]
-members = ["bindgen", "core", "mcp"]
+members = ["bindgen", "core", "mcp", "seal"]
 resolver = "3"
 
 [profile.release]
