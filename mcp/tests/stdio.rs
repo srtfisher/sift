@@ -80,6 +80,7 @@ fn add(archive: &Archive, title: &str, day: u32, transcript: &str) -> String {
             id: title,
             title,
             started_at: format!("2026-12-{day:02}T12:00:00Z").parse().unwrap(),
+            ended_at: None,
             app: Some("Zoom"),
             attendees: &["Priya".into()],
             location: None,

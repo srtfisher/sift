@@ -8,13 +8,35 @@ struct PeopleButton: View {
 
     var body: some View {
         if let meeting = model.meeting, !meeting.people.isEmpty || meeting.eventLink != nil {
-            Button(label(for: meeting.people), systemImage: "person.2") { isOpen.toggle() }
-                .buttonStyle(QuietChipStyle())
-                .help("See who was there")
-                .dropdown(isPresented: $isOpen) {
-                    PeopleCard(meeting: meeting, model: model) { isOpen = false }.tint(.sift)
+            let colors = AvatarColors(people: meeting.people, owner: model.ownerName)
+            Button { isOpen.toggle() } label: {
+                HStack(spacing: 9) {
+                    if !meeting.people.isEmpty {
+                        HStack(spacing: -6) {
+                            ForEach(meeting.people.unique.prefix(4), id: \.key) { person in
+                                Avatar(person: person, size: 28, colors: colors)
+                                    .background { Circle().fill(Color(nsColor: .siftPaper)).padding(-2) }
+                            }
+                        }
+                    }
+                    Text(label(for: meeting.people.unique))
+                        .font(.brand(size: 14, .medium))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .rotationEffect(.degrees(isOpen ? 180 : 0))
+                        .accessibilityHidden(true)
                 }
-                .onChange(of: model.selection) { isOpen = false }
+                .foregroundStyle(Color(nsColor: .siftTitle))
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help("See who was there")
+            .dropdown(isPresented: $isOpen) {
+                PeopleCard(meeting: meeting, model: model, colors: colors) { isOpen = false }
+                    .branded()
+            }
+            .onChange(of: model.selection) { isOpen = false }
         }
     }
 
@@ -30,6 +52,7 @@ struct PeopleButton: View {
 private struct PeopleCard: View {
     let meeting: ArchivedMeeting
     let model: LibraryModel
+    let colors: AvatarColors
     let close: () -> Void
     @State private var selected: Person?
 
@@ -37,7 +60,7 @@ private struct PeopleCard: View {
         VStack(alignment: .leading, spacing: 0) {
             if let selected = meeting.people.first(where: { $0.key == selected?.key }) {
                 PersonDetail(
-                    person: selected, meetings: model.meetings(with: selected),
+                    person: selected, colors: colors, meetings: model.meetings(with: selected),
                     back: { self.selected = nil },
                     open: { folder in
                         close()
@@ -68,7 +91,7 @@ private struct PeopleCard: View {
 
     private var event: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(meeting.title).font(.headline).lineLimit(2)
+            Text(meeting.title).font(.brand(.headline)).lineLimit(2)
             if let date = meeting.date {
                 Text(date, format: .dateTime.weekday().month().day().hour().minute())
                     .foregroundStyle(.secondary)
@@ -90,7 +113,7 @@ private struct PeopleCard: View {
                 .padding(.top, 6)
             }
         }
-        .font(.callout)
+        .font(.brand(.callout))
     }
 
     private var list: some View {
@@ -99,7 +122,7 @@ private struct PeopleCard: View {
                 ForEach(PeopleGroup.groups(of: meeting.people), id: \.name) { group in
                     if let name = group.name {
                         Text(name)
-                            .font(.caption.weight(.medium))
+                            .font(.brand(.caption1, .medium))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 8)
                             .padding(.top, 8)
@@ -108,7 +131,7 @@ private struct PeopleCard: View {
                     ForEach(group.people, id: \.key) { person in
                         Button { selected = person } label: {
                             HStack(spacing: 10) {
-                                Avatar(person: person, size: 26)
+                                Avatar(person: person, size: 28, colors: colors)
                                 Text(person.name).lineLimit(1)
                                 Spacer(minLength: 0)
                                 Image(systemName: "chevron.right")
@@ -129,6 +152,7 @@ private struct PeopleCard: View {
 
 private struct PersonDetail: View {
     let person: Person
+    let colors: AvatarColors
     let meetings: [ArchivedMeeting]
     let back: () -> Void
     let open: (String) -> Void
@@ -144,14 +168,14 @@ private struct PersonDetail: View {
         VStack(alignment: .leading, spacing: 12) {
             Button("Everyone", systemImage: "chevron.left", action: back)
                 .buttonStyle(.plain)
-                .font(.callout)
+                .font(.brand(.callout))
                 .foregroundStyle(.secondary)
             HStack(spacing: 12) {
-                Avatar(person: person, size: 44)
+                Avatar(person: person, size: 44, colors: colors)
                 VStack(alignment: .leading, spacing: 2) {
                     if isRenaming { nameField } else { title }
                     if let email = person.email {
-                        Text(email).font(.callout).foregroundStyle(.secondary)
+                        Text(email).font(.brand(.callout)).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
                     }
                 }
@@ -172,7 +196,7 @@ private struct PersonDetail: View {
             .buttonStyle(CardButtonStyle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(meetings.count == 1 ? "1 meeting together" : "\(meetings.count) meetings together")
-                    .font(.caption.weight(.medium))
+                    .font(.brand(.caption1, .medium))
                     .foregroundStyle(.secondary)
                     .padding(.bottom, 2)
                 ForEach(meetings.prefix(6), id: \.folder) { meeting in
@@ -185,7 +209,7 @@ private struct PersonDetail: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
-                        .font(.callout)
+                        .font(.brand(.callout))
                     }
                     .buttonStyle(CardRowStyle())
                     .padding(.horizontal, -8)
@@ -193,7 +217,7 @@ private struct PersonDetail: View {
                 if meetings.count > 6 {
                     Button("Show All", action: showAll)
                         .buttonStyle(.plain)
-                        .font(.callout)
+                        .font(.brand(.callout))
                         .foregroundStyle(.sift)
                         .padding(.top, 4)
                 }
@@ -204,7 +228,7 @@ private struct PersonDetail: View {
 
     private var title: some View {
         HStack(spacing: 6) {
-            Text(person.name).font(.headline).lineLimit(2)
+            Text(person.name).font(.brand(.headline)).lineLimit(2)
             if person.email != nil {
                 Button("Edit Name", systemImage: "pencil") {
                     name = person.name
@@ -233,14 +257,43 @@ private struct PersonDetail: View {
 private struct Avatar: View {
     let person: Person
     let size: CGFloat
+    let colors: AvatarColors
 
     var body: some View {
-        Text(String(person.name.prefix(1)).uppercased())
-            .font(.system(size: size * 0.46, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white)
+        Text(person.initials)
+            .font(.brand(size: size * 0.38, .semibold))
+            .foregroundStyle(Color(nsColor: colors.isOwner(person) ? .siftPaper : .siftNavy))
+            .lineLimit(1)
             .frame(width: size, height: size)
-            .background(Color(hue: person.hue, saturation: 0.5, brightness: 0.58), in: .circle)
+            .background(Color(nsColor: colors[person]), in: .circle)
             .accessibilityHidden(true)
+    }
+}
+
+/// Gives everyone in a meeting a color. People keep theirs from one meeting to the next, unless
+/// someone else in the meeting already has it.
+struct AvatarColors {
+    static let palette = [0xFFC4B6, 0xB9E0D7, 0xDCD3F9, 0xC3DAF5, 0xF8CBDD].map(NSColor.init(hex:))
+    private var indexes: [String: Int] = [:]
+    private var ownerKey: String?
+
+    init(people: [Person], owner: String) {
+        let count = Self.palette.count
+        ownerKey = people.first { isSamePerson(a: $0.name, b: owner) }?.key
+        var free = Set(0..<count)
+        for person in people.unique where person.key != ownerKey {
+            if free.isEmpty { free = Set(0..<count) }
+            let first = person.hash % count
+            let index = (first..<first + count).map { $0 % count }.first(where: free.contains)
+            indexes[person.key] = index
+            index.map { _ = free.remove($0) }
+        }
+    }
+
+    func isOwner(_ person: Person) -> Bool { person.key == ownerKey }
+
+    subscript(person: Person) -> NSColor {
+        isOwner(person) ? .siftDot : Self.palette[indexes[person.key] ?? 0]
     }
 }
 
@@ -263,7 +316,7 @@ private struct CardRowStyle: ButtonStyle {
 private struct CardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.callout.weight(.medium))
+            .font(.brand(.callout, .medium))
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .background(.primary.opacity(configuration.isPressed ? 0.16 : 0.08), in: .capsule)
@@ -279,10 +332,15 @@ extension Person {
 
     var organization: String? { email?.split(separator: "@").last.map(String.init) }
 
+    var initials: String {
+        let words = name.split(separator: " ")
+        let ends = words.count > 1 ? [words[0], words[words.count - 1]] : Array(words)
+        return ends.compactMap(\.first).map { String($0).uppercased() }.joined()
+    }
+
     /// The same for this person in every meeting and every launch.
-    var hue: Double {
-        let sum = key.utf8.reduce(UInt32(17)) { ($0 &* 31) &+ UInt32($1) }
-        return Double(sum % 360) / 360
+    fileprivate var hash: Int {
+        Int(key.utf8.reduce(UInt32(17)) { ($0 &* 31) &+ UInt32($1) })
     }
 
     /// Older meetings may have only a name, so a name is enough when either email is missing.
@@ -292,14 +350,20 @@ extension Person {
     }
 }
 
+extension [Person] {
+    var unique: [Person] {
+        var seen: Set<String> = []
+        return filter { seen.insert($0.key).inserted }
+    }
+}
+
 struct PeopleGroup {
     let name: String?
     let people: [Person]
 
     /// By organization, largest first, with people we have no address for at the end.
     static func groups(of people: [Person]) -> [PeopleGroup] {
-        var seen: Set<String> = []
-        let unique = people.filter { seen.insert($0.key).inserted }
+        let unique = people.unique
         let named = Dictionary(grouping: unique.filter { $0.organization != nil }) { $0.organization }
             .map { PeopleGroup(name: $0, people: $1) }
             .sorted { ($1.people.count, $0.name ?? "") < ($0.people.count, $1.name ?? "") }
@@ -310,7 +374,7 @@ struct PeopleGroup {
 
     static func height(of people: [Person]) -> CGFloat {
         groups(of: people).reduce(12) {
-            $0 + CGFloat($1.people.count) * 38 + ($1.name == nil ? 0 : 27)
+            $0 + CGFloat($1.people.count) * 40 + ($1.name == nil ? 0 : 27)
         }
     }
 }

@@ -87,7 +87,7 @@ struct LibraryView: View {
     @ViewBuilder private var banner: some View {
         if let message = model.message {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(message).font(.callout).fixedSize(horizontal: false, vertical: true)
+                Text(message).font(.brand(.callout)).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if let undo = model.undoTrash { Button("Undo", action: undo) }
                 Button("Dismiss", systemImage: "xmark") { model.message = nil }
@@ -109,7 +109,7 @@ private struct Sidebar: View {
         List(selection: Binding(get: { model.selection }, set: { model.select($0) })) {
             if !model.known.isEmpty {
                 Label {
-                    Text("Ask Your Meetings").fontWeight(.medium)
+                    Text("Ask Your Meetings").font(.brand(.body, .medium))
                 } icon: {
                     Image(nsImage: SiftMark.image(size: 22))
                         .foregroundStyle(Color(nsColor: .siftTomato))
@@ -119,16 +119,17 @@ private struct Sidebar: View {
             }
             if !model.trashed.isEmpty || model.selection == LibraryModel.trashID {
                 Label("Trash", systemImage: "trash")
+                    .font(.brand(.body))
                     .badge(model.trashed.count)
                     .tag(LibraryModel.trashID)
             }
             if let live = model.live {
-                Section("Now") {
+                Section {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(live.recording.displayTitle).lineLimit(1)
+                            Text(live.recording.displayTitle).font(.brand(.body)).lineLimit(1)
                             Text(live.recording.date, style: .timer)
-                                .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                                .font(.brand(.caption1)).monospacedDigit().foregroundStyle(.secondary)
                         }
                         Spacer()
                         Image(systemName: "record.circle.fill")
@@ -138,19 +139,18 @@ private struct Sidebar: View {
                     .marked(by: MeetingDot(kind: .selected))
                     .tag(LibraryModel.liveID)
                     .listRowBackground(rowBackground(LibraryModel.liveID))
+                } header: {
+                    heading("Now")
                 }
             }
             if !model.waiting.isEmpty {
-                Section(
-                    model.isWriting
-                        ? "Writing Notes" : model.isOnline ? "Waiting" : "Waiting for the Internet"
-                ) {
+                Section {
                     ForEach(model.waiting, id: \.id) { recording in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(recording.displayTitle).lineLimit(1)
+                                Text(recording.displayTitle).font(.brand(.body)).lineLimit(1)
                                 Text(recording.date, format: .dateTime.weekday().hour().minute())
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.brand(.caption1)).foregroundStyle(.secondary)
                             }
                             Spacer()
                             if model.isWriting { ProgressView().controlSize(.small) }
@@ -166,19 +166,32 @@ private struct Sidebar: View {
                         }
                     }
                     if !model.isWriting && model.isOnline { Button("Try Again", action: model.retry) }
+                } header: {
+                    heading(
+                        model.isWriting
+                            ? "Writing Notes"
+                            : model.isOnline ? "Waiting" : "Waiting for the Internet")
                 }
             }
             ForEach(days, id: \.title) { day in
-                Section(day.title) {
+                Section {
                     ForEach(day.meetings, id: \.folder) { row($0) }
+                } header: {
+                    heading(day.title)
                 }
             }
         }
         .scrollContentBackground(.hidden)
         .background(Color(nsColor: .siftSidebar), ignoresSafeAreaEdges: .all)
         .onDeleteCommand { if let meeting = model.meeting { model.trash(meeting) } }
-        .searchable(text: $model.query, placement: .sidebar, prompt: "Search, # tags, @ people")
+        .searchable(text: $model.query, placement: .sidebar, prompt: "Search, #tag, @person  ⌘K")
         .searchFocused($isSearching)
+        .background {
+            // A menu item has room for one shortcut, and people expect ⌘F to search too.
+            Button("Search Meetings") { isSearching = true }
+                .keyboardShortcut("f")
+                .hidden()
+        }
         .onChange(of: model.wantsSearch, initial: true) {
             guard model.wantsSearch else { return }
             model.wantsSearch = false
@@ -199,9 +212,13 @@ private struct Sidebar: View {
         }
     }
 
+    private func heading(_ text: String) -> some View {
+        Text(text).font(.brand(.subheadline, .semibold))
+    }
+
     private func row(_ meeting: ArchivedMeeting) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(meeting.title).lineLimit(1)
+            Text(meeting.title).font(.brand(.body)).lineLimit(1)
             Group {
                 if let snippet = meeting.snippet {
                     Text(snippet).lineLimit(2)
@@ -211,7 +228,7 @@ private struct Sidebar: View {
                             .compactMap(\.self).joined(separator: " · "))
                 }
             }
-            .font(.caption)
+            .font(.brand(.caption1))
             .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
@@ -280,7 +297,7 @@ private struct MeetingDetail: View {
             case .notes:
                 MarkdownEditor(
                     text: model.notes, isEditable: !isRevising, header: header,
-                    accessory: AnyView(TagBar(model: model).tint(.sift)),
+                    accessory: AnyView(MeetingDetails(model: model, showsTags: true)),
                     isArriving: model.arriving != nil && model.arriving == model.meeting?.id
                 ) {
                     [folder = model.selection] in
@@ -293,14 +310,13 @@ private struct MeetingDetail: View {
             case .jottings:
                 MarkdownEditor(
                     text: model.jottings ?? "", isEditable: false, header: header,
-                    accessory: AnyView(PeopleButton(model: model))
+                    accessory: AnyView(MeetingDetails(model: model))
                 ) { _ in }
                     .id(model.selection)
             case .transcript:
                 TranscriptView(
                     transcript: model.transcript, lines: model.transcriptLines, title: title,
-                    subtitle: subtitle,
-                    people: PeopleButton(model: model))
+                    details: MeetingDetails(model: model))
             }
         }
         .onChange(of: model.awaitsArrival, initial: true) {
@@ -351,11 +367,7 @@ private struct MeetingDetail: View {
 
     private var title: String { model.meeting?.title ?? model.selection ?? "" }
 
-    private var subtitle: String {
-        model.meeting?.date?.formatted(date: .complete, time: .shortened) ?? ""
-    }
-
-    private var header: MarkdownEditor.Header { .init(title: title, subtitle: subtitle) }
+    private var header: MarkdownEditor.Header { .init(title: title) }
 
     private var askBar: some View {
         HStack(spacing: 10) {
@@ -405,18 +417,16 @@ private struct TranscriptView: View {
     let transcript: String?
     let lines: [TranscriptLine]
     let title: String
-    let subtitle: String
-    let people: PeopleButton
+    let details: MeetingDetails
 
     private var plain: String? { lines.isEmpty ? transcript : nil }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(Font(BrandFont.title(size: 30)))
-                    Text(subtitle).foregroundStyle(.secondary)
-                    people.padding(.top, 4)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(AttributedString(BrandFont.title(title)))
+                    details
                 }
                 .padding(.bottom, 8)
                 if let plain { Text(plain) }
@@ -427,11 +437,11 @@ private struct TranscriptView: View {
                     let line = lines[index]
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(line.speaker).font(.headline)
-                            Text(line.time).font(.caption).monospacedDigit()
+                            Text(line.speaker).font(.brand(.headline))
+                            Text(line.time).font(.brand(.caption1)).monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
-                        Text(line.text).font(.system(size: 14)).lineSpacing(4)
+                        Text(line.text).font(.brand(size: 14)).lineSpacing(4)
                     }
                 }
             }

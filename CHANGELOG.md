@@ -1,5 +1,13 @@
 # What's new in Sift
 
+## 0.1.13
+
+- **See a meeting at a glance.** Notes open with a bigger title, then when the call was, how long it lasted and which app it was on. Older meetings show about how long they were, going by the transcript.
+- **Faces in the crowd.** Everyone in the meeting has a colored circle with their initials. Click the circles to see who was there.
+- **⌘K now searches.** Press it anywhere in Sift to find a meeting. ⌘F still searches in the meetings window. To ask Claude or ChatGPT to change your notes, press ⇧⌘K instead.
+- **Tidier tags.** Point at a tag to remove it, and press + to add another.
+- **One typeface.** Your notes, transcripts and the rest of Sift now use the same lettering as its name.
+
 ## 0.1.12
 
 - **Know that it copied.** The Copy button turns into a checkmark for a moment when your notes or transcript are on the clipboard. It does the same when you press ⇧⌘C.

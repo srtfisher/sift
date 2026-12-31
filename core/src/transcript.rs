@@ -273,6 +273,15 @@ pub fn transcript_lines(transcript: &str) -> Vec<TranscriptLine> {
     transcript.split("\n\n").filter_map(line).collect()
 }
 
+/// How far into the call someone last started speaking, rounded up.
+pub fn minutes(transcript: &str) -> Option<u32> {
+    let time = transcript_lines(transcript).pop()?.time;
+    let seconds = time
+        .split(':')
+        .try_fold(0u32, |total, part| total.checked_mul(60)?.checked_add(part.parse().ok()?))?;
+    Some(seconds.div_ceil(60).max(1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -432,5 +441,8 @@ mod tests {
             [("Sean", "0:03", "Sean spoke"), ("Speaker 1", "1:02:05", "Speaker 1 spoke")]
         );
         assert!(transcript_lines("just text").is_empty());
+        assert_eq!(minutes("**Al** 1:02:03\nBye\n"), Some(63));
+        assert_eq!(minutes("**Al** 0:00\nHi\n"), Some(1));
+        assert_eq!(minutes("**Al** later\nHi\n"), None);
     }
 }

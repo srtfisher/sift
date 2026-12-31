@@ -46,15 +46,15 @@ private struct TemplateEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(draft.original == nil ? "New Template" : "Edit Template").font(.headline)
+            Text(draft.original == nil ? "New Template" : "Edit Template").font(.brand(.headline))
             TextField("Name, such as Board meeting", text: $draft.name)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel("Name")
             VStack(alignment: .leading, spacing: 6) {
                 Text("Say when to use it and what to add, as you would to a colleague.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.brand(.callout)).foregroundStyle(.secondary)
                 TextEditor(text: $draft.instructions)
-                    .font(.body)
+                    .font(.brand(.body))
                     .scrollContentBackground(.hidden)
                     .padding(8)
                     .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
@@ -62,7 +62,7 @@ private struct TemplateEditor: View {
                     .accessibilityLabel("Instructions")
             }
             if let problem {
-                Label(problem, systemImage: "exclamationmark.triangle").font(.callout)
+                Label(problem, systemImage: "exclamationmark.triangle").font(.brand(.callout))
             }
             HStack {
                 if let original = draft.original {

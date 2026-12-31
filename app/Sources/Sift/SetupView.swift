@@ -16,12 +16,12 @@ struct SetupView: View {
                         .frame(height: 72)
                         .accessibilityHidden(true)
                     Text(setup.title)
-                        .font(.title.weight(.semibold))
+                        .font(.brand(.title1, .semibold))
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($titleIsFocused)
                         .padding(.top, 16)
                     Text(setup.explanation)
-                        .font(.title3)
+                        .font(.brand(.title3))
                         .foregroundStyle(.secondary)
                         .padding(.top, 8)
                     detail.padding(.top, 24)
@@ -92,11 +92,11 @@ struct SetupView: View {
             case .working: waiting("Choose Allow if your Mac asks. You'll hear a soft chime.")
             case .todo, .failed:
                 Text("The test plays a soft chime and checks that Sift hears it. Nothing is recorded.")
-                    .font(.callout)
+                    .font(.brand(.callout))
                     .foregroundStyle(.secondary)
             }
             Text("Sift does not tell the other people on a call that it is recording. Some places require everyone's consent, so ask first.")
-                .font(.callout)
+                .font(.brand(.callout))
                 .padding(14)
                 .frame(maxWidth: .infinity)
                 .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
@@ -115,7 +115,7 @@ struct SetupView: View {
                     ProgressView().controlSize(.small)
                 }
                 Text("Getting it ready. You can carry on while it finishes.")
-                    .font(.callout)
+                    .font(.brand(.callout))
                     .foregroundStyle(.secondary)
             }
         }
@@ -144,7 +144,7 @@ struct SetupView: View {
         case .notInstalled:
             VStack(spacing: 14) {
                 Text(provider.installing)
-                    .font(.callout)
+                    .font(.brand(.callout))
                     .foregroundStyle(.secondary)
                 Link("See \(provider.name) Plans", destination: provider.plans)
             }
@@ -155,7 +155,7 @@ struct SetupView: View {
             }
         case .signedOut:
             Text(provider.signingIn)
-                .font(.callout)
+                .font(.brand(.callout))
                 .foregroundStyle(.secondary)
         case .signingIn:
             VStack(spacing: 14) {
@@ -229,7 +229,7 @@ struct SetupView: View {
                 Text("They can read your notes and transcripts, but not change them. Those include other people's words, so check what an app wants to do before you approve it.")
             }
         }
-        .font(.callout)
+        .font(.brand(.callout))
         .foregroundStyle(.secondary)
     }
 
@@ -249,7 +249,7 @@ struct SetupView: View {
                 }
             }
             .frame(minHeight: 40)
-            .font(.body)
+            .font(.brand(.body))
             .foregroundStyle(.primary)
             if case .failed(let reason) = setup.connections[app] {
                 note(reason).padding(.bottom, 10)
@@ -263,7 +263,7 @@ struct SetupView: View {
             VStack(spacing: 12) {
                 done("Sift is in Raycast")
                 Text("Open Raycast and type “Sift” to try it.")
-                    .font(.callout)
+                    .font(.brand(.callout))
                     .foregroundStyle(.secondary)
             }
         case .working: waiting("Adding Sift to Raycast…")
@@ -300,7 +300,7 @@ struct SetupView: View {
             VStack(spacing: 10) {
                 MenuBarPicture()
                 Text("Look for Sift here, at the top right of your screen.")
-                    .font(.callout)
+                    .font(.brand(.callout))
                     .foregroundStyle(.secondary)
             }
         }
@@ -308,20 +308,20 @@ struct SetupView: View {
 
     private func done(_ text: String) -> some View {
         Label(text, systemImage: "checkmark.circle.fill")
-            .font(.headline)
+            .font(.brand(.headline))
             .foregroundStyle(.green)
     }
 
     private func note(_ text: String) -> some View {
         Label(text, systemImage: "exclamationmark.triangle")
             .multilineTextAlignment(.leading)
-            .font(.callout)
+            .font(.brand(.callout))
     }
 
     private func waiting(_ text: String) -> some View {
         VStack(spacing: 12) {
             ProgressView().controlSize(.small)
-            Text(text).font(.callout).foregroundStyle(.secondary)
+            Text(text).font(.brand(.callout)).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }

@@ -92,9 +92,9 @@ private struct LiveTranscriptView: View {
                 ForEach(Array(live.lines.enumerated()), id: \.offset) { _, line in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(line.isOwner ? "You" : line.speaker)
-                            .font(.caption.weight(.semibold))
+                            .font(.brand(.caption1, .semibold))
                             .foregroundStyle(line.isOwner ? AnyShapeStyle(.sift) : AnyShapeStyle(.secondary))
-                        Text(line.text).font(.callout).lineSpacing(3)
+                        Text(line.text).font(.brand(.callout)).lineSpacing(3)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -122,7 +122,7 @@ private struct LiveTranscriptView: View {
                     "The live transcript stopped. Your recording isn't affected.",
                     systemImage: "exclamationmark.triangle"
                 )
-                .font(.caption)
+                .font(.brand(.caption1))
                 .foregroundStyle(.secondary)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -135,7 +135,7 @@ final class PanelController {
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.contentView = FirstClickHostingView(rootView: PanelView(panel: self).tint(.sift))
+        panel.contentView = FirstClickHostingView(rootView: PanelView(panel: self).branded())
         return panel
     }
 
@@ -226,7 +226,7 @@ struct AlwaysActiveButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.callout.weight(.medium))
+            .font(.brand(.callout, .medium))
             .foregroundStyle(isPrimary ? .white : .primary)
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
@@ -265,13 +265,13 @@ struct PanelView: View {
                 } icon: {
                     Image(nsImage: SiftMark.image(size: 16))
                 }
-                    .font(.callout.weight(.medium))
+                    .font(.brand(.callout, .medium))
                     .padding(.leading, 12)
                     .padding(.vertical, 8)
             }
             Button("Not Now", systemImage: "xmark", action: panel.dismiss)
                 .labelStyle(.iconOnly)
-                .font(.caption.weight(.semibold))
+                .font(.brand(.caption1, .semibold))
                 .foregroundStyle(.secondary)
                 .padding(10)
         }
@@ -293,9 +293,9 @@ struct PanelView: View {
                 if case .ready = content, !reduceMotion { SettlingDots() }
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(content.title).font(.headline).lineLimit(2)
+                Text(content.title).font(.brand(.headline)).lineLimit(2)
                 Text(content.detail)
-                    .font(.callout)
+                    .font(.brand(.callout))
                     .foregroundStyle(.secondary)
                     .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)

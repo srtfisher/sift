@@ -18,7 +18,7 @@ struct MeetingCommands: Commands {
                 }
                 Divider()
                 Button("Search Meetings") { model.inLibrary { $0.wantsSearch = true } }
-                    .keyboardShortcut("f")
+                    .keyboardShortcut("k")
                 Button("Ask Your Meetings") {
                     model.inLibrary { $0.select(LibraryModel.askID) }
                 }
@@ -34,7 +34,7 @@ struct MeetingCommands: Commands {
                         .disabled(library.jottings == nil)
                     Divider()
                     Button("Ask \(library.provider.name) to Change Notes") { library.requestChange() }
-                        .keyboardShortcut("k")
+                        .keyboardShortcut("k", modifiers: [.command, .shift])
                     Button("Undo \(library.provider.name)'s Edit") { library.undoRevision() }
                         .disabled(!library.canUndoRevision)
                     Button("Copy Notes or Transcript") { library.copy() }

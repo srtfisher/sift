@@ -26,7 +26,7 @@ struct MilestoneView: View {
                 HStack(spacing: 12) {
                     Image(nsImage: SiftMark.image(size: 28)).foregroundStyle(Color.siftFill)
                     Text("\(calls) calls. You okay?")
-                        .font(Font(BrandFont.title(size: 24)))
+                        .font(.brand(size: 24, .bold))
                         .foregroundStyle(Color(nsColor: .siftNavy))
                 }
                 .padding(.horizontal, 24)

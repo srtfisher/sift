@@ -22,4 +22,18 @@ struct PeopleTests {
         #expect(priya.isSame(as: person("priya shah")))
         #expect(!priya.isSame(as: person("Priya Shah", "priya@other.com")))
     }
+
+    @Test(arguments: [("Priya Shah", "PS"), ("Ana de la Cruz", "AC"), ("priya", "P"), ("", "")])
+    func initialsComeFromTheFirstAndLastNames(name: String, initials: String) {
+        #expect(person(name).initials == initials)
+    }
+
+    @Test func colorsRepeatOnlyWhenTheyRunOut() {
+        let people = ["Sean Fisher", "Al", "Bo", "Cy", "Di", "Ed", "Flo"].map { person($0) }
+        let colors = AvatarColors(people: people, owner: "Sean Fisher")
+        #expect(colors.isOwner(people[0]))
+        #expect(Set(people[1...5].map { colors[$0] }) == Set(AvatarColors.palette))
+        #expect(AvatarColors.palette.contains(colors[people[6]]))
+        #expect(!AvatarColors.palette.contains(colors[people[0]]))
+    }
 }
