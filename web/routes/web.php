@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Auth\LoginLinkController;
 use App\Http\Controllers\Auth\SessionController;
+use App\Http\Controllers\DeviceApprovalController;
 use App\Http\Controllers\SiteController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -21,4 +22,8 @@ Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
 
 Route::middleware('auth')->group(function () {
     Route::get('/notes', fn () => Inertia::render('Library'))->name('notes');
+
+    Route::get('/devices/connect', [DeviceApprovalController::class, 'create'])->name('devices.connect');
+    Route::post('/devices/connect', [DeviceApprovalController::class, 'store']);
+    Route::get('/devices/approved', [DeviceApprovalController::class, 'approved'])->name('devices.approved');
 });

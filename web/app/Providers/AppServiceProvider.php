@@ -13,6 +13,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(600)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
         RateLimiter::for('login-links', fn (Request $request) => Limit::perHour(20)->by((string) $request->ip()));
     }
 }

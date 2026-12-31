@@ -20,4 +20,9 @@ return [
 
     'login_link_minutes' => 15,
 
+    'device_code_minutes' => 5,
+
+    // The most sealed data one account may store.
+    'account_bytes' => 500 * 1024 * 1024,
+
 ];
