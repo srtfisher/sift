@@ -353,3 +353,14 @@ p.task:hover .circle { box-shadow:none }
 .status:disabled { cursor:default }
 .modal > .text-button { margin-top:18px; font-size:15px; font-weight:580 }
 .public article { max-width:none }
+.option.plain { border-top:0; padding-top:0; margin-top:16px; font-size:15px; font-weight:600 }
+.modal form .wide { margin-top:16px }
+.modal [role=status] { margin-top:14px; color:#1f6f5c }
+.device { align-items:center; margin-top:12px }
+.device small { font-weight:450 }
+.danger-button { background:white; color:var(--tomato); border:1.5px solid var(--tomato); border-radius:30px; font-weight:680; font-size:15px }
+.danger-button:hover:not(:disabled) { background:var(--tomato); color:white }
+.danger-button:disabled { opacity:.45; cursor:default }
+.onboarding .choice.static { display:flex; gap:12px; padding:17px 14px; border-radius:16px; border:1px solid var(--line); font-size:16px; margin-top:12px }
+.onboarding .paper > small { margin-top:16px }
+dialog .modal { max-height:92dvh; overflow:auto }

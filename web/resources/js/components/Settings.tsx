@@ -1,0 +1,153 @@
+import { router } from '@inertiajs/react'
+import { KeyRound, Laptop, LockKeyhole, LogOut, ShieldCheck, Trash2 } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { api, type Device } from '../lib/api'
+import { forget, isRemembered, remember } from '../lib/remember'
+import { loadSeal } from '../lib/seal'
+import { confirmsDeletion, rewrap } from '../lib/settings'
+import type { Vault } from '../lib/vault'
+
+export function Settings({ email, vault, lock }: { email: string; vault: Vault; lock: () => void }) {
+  const [devices, setDevices] = useState<Device[]>()
+  const [stay, setStay] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [typed, setTyped] = useState('')
+
+  useEffect(() => {
+    api<{ devices: Device[] }>('GET', '/devices')
+      .then(result => setDevices(result.devices))
+      .catch(() => setDevices([]))
+    isRemembered(vault.account.id).then(setStay)
+  }, [vault])
+
+  async function changePassphrase(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const fields = new FormData(form)
+    const passphrase = String(fields.get('passphrase'))
+    setMessage('')
+    if (passphrase !== fields.get('confirm')) return setError('The passphrases don’t match.')
+    setBusy(true)
+    setError('')
+    try {
+      await api('PUT', '/key', rewrap(await loadSeal(), vault.key, passphrase, vault.account.generation ?? 1))
+      form.reset()
+      setMessage('Passphrase changed. Use the new one on every device from now on.')
+    } catch {
+      setError('Couldn’t change the passphrase. Nothing was changed.')
+    }
+    setBusy(false)
+  }
+
+  async function deleteEverything() {
+    setBusy(true)
+    try {
+      await api('DELETE', '/account')
+      await forget()
+      location.href = '/'
+    } catch {
+      setError('Couldn’t delete the account. Nothing was deleted.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <h2>Your account</h2>
+      <p>{email}</p>
+
+      <h3>
+        <ShieldCheck />
+        End-to-end encrypted
+      </h3>
+      <p>Your notes were encrypted on your Mac and are opened in this browser. Nobody else can read them, including us.</p>
+      <label className="option plain">
+        <LockKeyhole />
+        Stay unlocked on this device
+        <input
+          type="checkbox"
+          role="switch"
+          checked={stay}
+          onChange={async event => {
+            const on = event.target.checked
+            setStay(on)
+            if (on) await remember(vault.account.id, vault.key)
+            else await forget()
+          }}
+        />
+      </label>
+
+      <h3>
+        <KeyRound />
+        Change passphrase
+      </h3>
+      <form onSubmit={changePassphrase}>
+        <label>
+          New passphrase
+          <input type="password" name="passphrase" required minLength={12} placeholder="At least 12 characters" autoComplete="off" />
+        </label>
+        <label>
+          Type it again
+          <input type="password" name="confirm" required autoComplete="off" />
+        </label>
+        <button className="primary wide" disabled={busy}>
+          Change passphrase
+        </button>
+      </form>
+      {message && <p role="status">{message}</p>}
+
+      <h3>
+        <Laptop />
+        Macs that sync here
+      </h3>
+      {devices?.length === 0 && <p>None yet.</p>}
+      {devices?.map(device => (
+        <div className="row device" key={device.id}>
+          <span>
+            {device.name}
+            <small>{device.last_used_at ? 'Last synced ' + new Date(device.last_used_at).toLocaleString() : 'Hasn’t synced yet'}</small>
+          </span>
+          <button
+            className="danger"
+            onClick={async () => {
+              await api('DELETE', `/devices/${device.id}`)
+              setDevices(devices.filter(other => other.id !== device.id))
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+      ))}
+
+      <h3>
+        <Trash2 />
+        Delete everything
+      </h3>
+      <p>
+        Removes your account, every synced note, your public links and your sign-ins from this server, right away. The notes on your Mac are
+        not touched.
+      </p>
+      <label>
+        Type {email} to confirm
+        <input type="email" autoComplete="off" value={typed} onChange={event => setTyped(event.target.value)} />
+      </label>
+      <button className="danger-button wide" disabled={busy || !confirmsDeletion(email, typed)} onClick={deleteEverything}>
+        Delete everything
+      </button>
+      {error && <p role="alert">{error}</p>}
+
+      <div className="row">
+        <button className="text-button" onClick={() => router.post('/logout')}>
+          <LogOut />
+          Log out
+        </button>
+        <button className="text-button" onClick={lock}>
+          <LockKeyhole />
+          Lock now
+        </button>
+      </div>
+    </>
+  )
+}
