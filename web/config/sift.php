@@ -25,4 +25,11 @@ return [
     // The most sealed data one account may store.
     'account_bytes' => 500 * 1024 * 1024,
 
+    // The most public links one account may have at once.
+    'account_shares' => 200,
+
+    // Addresses of the proxies in front of the app, comma-separated, or "*" when it is only
+    // reachable through one. Needed for rate limits and HTTPS detection behind a load balancer.
+    'trusted_proxies' => env('TRUSTED_PROXIES'),
+
 ];

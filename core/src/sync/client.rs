@@ -29,6 +29,10 @@ pub enum Push {
     /// This Mac holds an older key than the account's.
     KeyOutOfDate,
     Full,
+    /// The server is limiting requests. Stop and come back later.
+    Busy,
+    /// This part is over the server's size limit.
+    TooLarge,
 }
 
 pub struct Account {
@@ -97,14 +101,16 @@ impl Client {
             (410, body) => Ok(Push::Deleted { meeting_version: number(&body, "meeting_version")? }),
             (409, _) => Ok(Push::KeyOutOfDate),
             (507, _) => Ok(Push::Full),
-            other => self.expect(other).map(|_| Push::Full),
+            (429, _) => Ok(Push::Busy),
+            (413, _) => Ok(Push::TooLarge),
+            other => self.expect(other).and_then(|_| Err(unexpected())),
         }
     }
 
     /// Deletes a meeting on the web and returns its tombstone's version.
     pub fn delete(&self, meeting: &str) -> Result<u32> {
         let body = self.expect(self.call("DELETE", &format!("/items/{meeting}"), None, &[])?)?;
-        number(&body, "meeting_version")
+        Ok(body["meeting_version"].as_u64().unwrap_or(0) as u32)
     }
 
     /// The version of a meeting's tombstone, when the meeting is deleted on the web.

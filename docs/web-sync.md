@@ -72,7 +72,7 @@ The associated data binds each sealed item to its place: account ID, meeting ID,
 | Someone takes over your email | They can sign in and see sealed data. They can delete the account. They cannot read anything without the passphrase |
 | Someone has a public link | They can read that one shared copy until it is revoked |
 | The server is compromised and serves changed JavaScript | It could capture a passphrase typed into the browser. This is the limit of any web app that decrypts in the page. A strict content security policy, no third-party scripts and open source code reduce the risk but do not remove it |
-| The server operator looks at what it can see | Your email, how many meetings you have, how big each part is, and when it changed |
+| The server operator looks at what it can see | Your email, the name of each Mac that syncs, how many meetings you have, how big each part is, and when it changed |
 
 ## What is synced
 
@@ -92,7 +92,7 @@ Not synced: audio, working files, templates, settings, the names file, undo hist
 Two small changes to the files on disk:
 
 - **`sync_id`.** A random UUID written into the front matter of `Notes.md` the first time a meeting is synced. The existing `id` is a start time and can collide between Macs. If two folders carry the same `sync_id` (a copy made in Finder), the one Sift has not synced before gets a new one.
-- **`duration`.** Minutes, written into the front matter when a meeting ends. Today the end time is lost when the working folder is cleaned up. Older meetings have none and the web leaves it out.
+- **`minutes`.** How long the call was, which Sift already writes into the front matter when a meeting ends. Older meetings have none, and Sift estimates it from the transcript.
 
 ## Sync
 
@@ -125,7 +125,7 @@ JSON over HTTPS under `/api/v1`, with a bearer token per device.
 | `DELETE /items/{meeting}` | Delete a meeting's parts and leave a tombstone |
 | `DELETE /account` | Delete everything |
 
-A part is at most 2 MB sealed. An account is capped at 500 MB. Requests are rate limited per device.
+A part is at most 2 MB sealed. An account is capped at 500 MB. Requests are rate limited per account. When the server says it is busy, the Mac stops and tries again later.
 
 If `If-Match` does not match, another Mac pushed first. The device fetches the current version number and pushes again: the last Mac to save wins. That is acceptable while the web cannot edit and Macs do not pull.
 
@@ -238,7 +238,7 @@ Each step is a small pull request that can be reviewed on its own.
 8. The web library: unlock, list, meeting, transcript, search and export.
 9. Public links.
 10. Onboarding and settings.
-11. Core: `sync_id`, `duration`, sync state, the API client and the push logic.
+11. Core: `sync_id`, sync state, the API client and the push logic.
 12. Mac app: Keychain, sign-in, the Sync section in Settings, and the triggers.
 13. An end-to-end test: the core syncs to a running web app, and the browser's code opens what arrived.
 14. The public copy, shipped in the release that turns sync on.

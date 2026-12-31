@@ -43,12 +43,16 @@ class ShareController extends Controller
         $existing = Share::find($share);
         abort_if($existing !== null && $existing->user_id !== $user->id, 403);
 
+        $full = $existing === null && $user->shares()->count() >= (int) config('sift.account_shares');
+        $used = $user->bytesUsed() - ($existing->size ?? 0);
+        abort_if($full || $used + strlen($bytes) > (int) config('sift.account_bytes'), 507, 'This account is full.');
+
         $meeting = $user->meetings()->where('sync_id', $data['meeting'])->whereNull('deleted_at')->first();
         abort_if($meeting === null, 422, 'That meeting isn’t on the web.');
 
         $user->shares()->updateOrCreate(
             ['id' => $share],
-            ['meeting_id' => $meeting->id, 'sealed' => $data['sealed'], 'owner_sealed' => $data['owner_sealed']],
+            ['meeting_id' => $meeting->id, 'sealed' => $data['sealed'], 'owner_sealed' => $data['owner_sealed'], 'size' => strlen($bytes)],
         );
 
         return response()->noContent();

@@ -187,7 +187,13 @@ export function Settings({ email, vault, lock }: { email: string; vault: Vault; 
       {error && <p role="alert">{error}</p>}
 
       <div className="row">
-        <button className="text-button" onClick={() => router.post('/logout')}>
+        <button
+          className="text-button"
+          onClick={async () => {
+            await forget()
+            router.post('/logout')
+          }}
+        >
           <LogOut />
           Log out
         </button>

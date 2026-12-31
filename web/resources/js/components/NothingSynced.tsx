@@ -1,8 +1,8 @@
 import { router } from '@inertiajs/react'
-import { LogOut } from 'lucide-react'
+import { ArrowRight, LogOut } from 'lucide-react'
 import { Strays } from './SmallTalk'
 
-export function NothingSynced({ email }: { email: string }) {
+export function NothingSynced({ email, marketing }: { email: string; marketing: boolean }) {
   return (
     <main className="auth">
       <div className="pitch">
@@ -18,6 +18,12 @@ export function NothingSynced({ email }: { email: string }) {
           <li>Under Sync, choose “Turn on sync” and sign in as {email}.</li>
           <li>Pick a passphrase. Your Mac encrypts your notes with it before they leave.</li>
         </ol>
+        <a className="primary wide" href="sift://settings">
+          Open Sift <ArrowRight />
+        </a>
+        <p className="center">
+          Don’t have it yet? <a href={marketing ? '/#get' : 'https://siftnotes.xyz/#get'}>Get Sift for Mac</a>
+        </p>
         <small>We can’t read what you sync, and we can’t reset your passphrase. Keep it somewhere safe.</small>
         <button className="text-button" onClick={() => router.post('/logout')}>
           <LogOut />

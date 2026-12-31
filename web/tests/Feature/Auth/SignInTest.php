@@ -177,3 +177,11 @@ test('signed-in pages share the account with the page', function () {
     $this->actingAs($user)->get('/notes')
         ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.user.email', $user->email));
 });
+
+test('the mail carries the link in both its HTML and plain text', function () {
+    $mail = new SignInLink('the-token');
+    $url = route('login.confirm', ['token' => 'the-token']);
+
+    $mail->assertSeeInHtml('href="'.$url.'"', false);
+    $mail->assertSeeInText($url);
+});

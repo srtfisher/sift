@@ -118,6 +118,7 @@ final class AppModel {
         case .toggle: active == nil ? askToStart() : stop()
         case .library: openLibrary()
         case .notepad: openNotepad()
+        case .settings: showSettings()
         }
     }
 

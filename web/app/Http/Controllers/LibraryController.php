@@ -23,7 +23,7 @@ class LibraryController extends Controller
             return redirect()->route('welcome');
         }
 
-        return Inertia::render('Library');
+        return Inertia::render('Library', ['marketing' => (bool) config('sift.marketing')]);
     }
 
     public function welcome(): Response

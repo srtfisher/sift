@@ -54,6 +54,17 @@ final class SyncModel {
     @ObservationIgnored private var wantsAnother = false
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var delayed: Task<Void, Never>?
+    @ObservationIgnored private var failedRuns = 0
+
+    /// How long until the next try after a run that could not push everything.
+    var retryDelay: Duration? {
+        switch failedRuns {
+        case 0: nil
+        case 1: .seconds(120)
+        case 2: .seconds(600)
+        default: .seconds(3600)
+        }
+    }
 
     init(backend: any SyncBackend, secrets: any SecretStore, deviceName: String, open: @escaping (URL) -> Void) {
         self.backend = backend
@@ -123,14 +134,16 @@ final class SyncModel {
     }
 
     func submit(passphrase: String) async {
-        guard case .needsPassphrase(let isNew) = phase, let token else { return }
+        guard case .needsPassphrase = phase, let token else { return }
         problem = nil
         do {
             let backend = backend
+            // Asked again here, because a setup that was interrupted leaves Sift not knowing
+            // whether the account has a passphrase yet.
             let key = try await offMain {
-                isNew
-                    ? try backend.syncCreateKey(token: token, passphrase: passphrase)
-                    : try backend.syncUnlock(token: token, passphrase: passphrase)
+                try backend.syncHasKey(token: token)
+                    ? try backend.syncUnlock(token: token, passphrase: passphrase)
+                    : try backend.syncCreateKey(token: token, passphrase: passphrase)
             }
             secrets.write(Self.keyKey, key)
             reload()
@@ -159,9 +172,14 @@ final class SyncModel {
     }
 
     func signOut() async {
+        // Turning sync off stops a run after the meeting it is on. Waiting for it keeps the
+        // run from writing the account back after it has been forgotten.
+        try? backend.syncSetEnabled(enabled: false)
         running?.cancel()
+        await running?.value
         secrets.delete(Self.tokenKey)
         secrets.delete(Self.keyKey)
+        failedRuns = 0
         attempt { try backend.syncDisconnect() }
     }
 
@@ -204,9 +222,11 @@ final class SyncModel {
             repeat {
                 wantsAnother = false
                 do {
-                    _ = try await offMain { try backend.syncNow(token: token, masterKey: key) }
-                    problem = nil
+                    let report = try await offMain { try backend.syncNow(token: token, masterKey: key) }
+                    failedRuns = report.failed > 0 ? failedRuns + 1 : 0
+                    problem = report.failed > 0 ? "Some meetings couldn't be synced yet. Sift will try again." : nil
                 } catch {
+                    failedRuns += 1
                     problem = error.syncMessage
                 }
             } while wantsAnother && !Task.isCancelled
@@ -215,6 +235,12 @@ final class SyncModel {
         await work.value
         isSyncing = false
         reload()
+        // A request that arrived as the run was finishing would otherwise be lost.
+        if wantsAnother {
+            requestSync()
+        } else if let retryDelay {
+            requestSync(after: retryDelay)
+        }
     }
 
     /// Waits for a sync that was asked for to finish. For tests.
