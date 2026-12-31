@@ -12,7 +12,7 @@ Route::get('/', [SiteController::class, 'home'])->name('home');
 Route::get('/changelog', [SiteController::class, 'changelog'])->name('site.changelog');
 
 Route::middleware('guest')->group(function () {
-    Route::get('/login', fn () => Inertia::render('Entry'))->name('login');
+    Route::get('/login', [LoginLinkController::class, 'create'])->name('login');
     Route::post('/login', [LoginLinkController::class, 'store'])->middleware('throttle:login-links')->name('login.send');
 });
 Route::get('/login/{token}', [LoginLinkController::class, 'show'])->name('login.confirm');

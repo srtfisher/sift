@@ -1,17 +1,17 @@
 import { Head, useForm, usePage } from '@inertiajs/react'
-import { ArrowRight, MailCheck } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, MailCheck } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { SmallTalk, Strays } from '../components/SmallTalk'
 import type { SharedProps } from '../types'
 
-export default function Entry() {
+export default function Entry({ marketing, needsToken }: { marketing: boolean; needsToken: boolean }) {
   const { status } = usePage<SharedProps>().props
-  const form = useForm({ email: '' })
+  const form = useForm({ email: '', access_token: '' })
   const sent = status === 'link-sent'
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    form.post('/login', { preserveState: false })
+    form.post('/login')
   }
 
   return (
@@ -19,7 +19,9 @@ export default function Entry() {
       <Head title="Sign in" />
       <SmallTalk />
       <div className="pitch">
-        <a href="/"><img className="logo" src="/images/sift.svg" alt="Sift" /></a>
+        <a href={marketing ? '/' : '/login'}>
+          <img className="logo" src="/images/sift.svg" alt="Sift" />
+        </a>
         <h1>
           Your notes.
           <br />
@@ -29,9 +31,15 @@ export default function Entry() {
           Sift works on your Mac without an account. Turn on sync if you want your notes here too. They’re encrypted on your Mac first, so
           nobody else can read them. Not even us.
         </p>
-        <a className="learn" href="/">
-          Learn more about Sift <ArrowRight />
-        </a>
+        {marketing ? (
+          <a className="learn" href="/">
+            Learn more about Sift <ArrowRight />
+          </a>
+        ) : (
+          <a className="learn" href="https://siftnotes.xyz/" target="_blank" rel="noopener">
+            Learn more about Sift <ArrowUpRight />
+          </a>
+        )}
         <Strays label="you’re on mute" />
       </div>
       {sent ? (
@@ -61,10 +69,29 @@ export default function Entry() {
             />
           </label>
           {form.errors.email && <p role="alert">{form.errors.email}</p>}
+          {needsToken && (
+            <label>
+              Access token
+              <input
+                type="password"
+                name="access_token"
+                autoComplete="off"
+                placeholder="Only for a new account"
+                value={form.data.access_token}
+                onChange={event => form.setData('access_token', event.target.value)}
+              />
+            </label>
+          )}
+          {form.errors.access_token && <p role="alert">{form.errors.access_token}</p>}
           <button className="primary wide" disabled={form.processing}>
             Email me a link <ArrowRight />
           </button>
-          <small>New here? The same link creates your account. Sync itself is turned on from Sift on your Mac.</small>
+          <small>
+            {needsToken
+              ? 'New here? This server asks for its access token before it creates an account. '
+              : 'New here? The same link creates your account. '}
+            Sync itself is turned on from Sift on your Mac.
+          </small>
         </form>
       )}
     </main>
