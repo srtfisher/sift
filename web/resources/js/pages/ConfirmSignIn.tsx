@@ -10,7 +10,7 @@ export default function ConfirmSignIn({ token, valid }: { token: string; valid: 
     <main className="auth">
       <Head title="Sign in" />
       <div className="pitch">
-        <img className="logo" src="/brand/sift.svg" alt="Sift" />
+        <img className="logo" src="/images/sift.svg" alt="Sift" />
         <h1>{valid ? 'Almost there.' : 'That link has expired.'}</h1>
         <p>{valid ? 'One more tap, so we know it’s you and not your mail app.' : 'Sign-in links work once and last 15 minutes.'}</p>
         <Strays />
@@ -33,7 +33,7 @@ export default function ConfirmSignIn({ token, valid }: { token: string; valid: 
         ) : (
           <>
             <h2>Ask for a new link</h2>
-            <a className="primary wide" href="/">
+            <a className="primary wide" href="/login">
               Back to sign in
             </a>
           </>

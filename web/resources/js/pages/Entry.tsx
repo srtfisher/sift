@@ -1,5 +1,5 @@
 import { Head, useForm, usePage } from '@inertiajs/react'
-import { ArrowRight, ArrowUpRight, MailCheck } from 'lucide-react'
+import { ArrowRight, MailCheck } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { SmallTalk, Strays } from '../components/SmallTalk'
 import type { SharedProps } from '../types'
@@ -19,7 +19,7 @@ export default function Entry() {
       <Head title="Sign in" />
       <SmallTalk />
       <div className="pitch">
-        <img className="logo" src="/brand/sift.svg" alt="Sift" />
+        <a href="/"><img className="logo" src="/images/sift.svg" alt="Sift" /></a>
         <h1>
           Your notes.
           <br />
@@ -29,8 +29,8 @@ export default function Entry() {
           Sift works on your Mac without an account. Turn on sync if you want your notes here too. They’re encrypted on your Mac first, so
           nobody else can read them. Not even us.
         </p>
-        <a className="learn" href="https://siftnotes.xyz/" target="_blank" rel="noopener">
-          Learn more about Sift <ArrowUpRight />
+        <a className="learn" href="/">
+          Learn more about Sift <ArrowRight />
         </a>
         <Strays label="you’re on mute" />
       </div>
@@ -41,7 +41,7 @@ export default function Entry() {
           </h2>
           <p>If that address can sign in, a link is on its way. It works once and expires in 15 minutes.</p>
           <p className="center">
-            <a href="/">Use a different address</a>
+            <a href="/login">Use a different address</a>
           </p>
         </div>
       ) : (

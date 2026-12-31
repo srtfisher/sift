@@ -22,7 +22,9 @@ class SecurityHeaders
 
         $response->headers->set('Referrer-Policy', 'no-referrer');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('X-Robots-Tag', 'noindex');
+        if (! $request->routeIs('home', 'site.*')) {
+            $response->headers->set('X-Robots-Tag', 'noindex');
+        }
 
         // The Vite dev server injects inline scripts and serves from another origin.
         if (! app()->environment('local')) {
