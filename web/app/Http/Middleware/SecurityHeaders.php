@@ -20,7 +20,9 @@ class SecurityHeaders
     {
         $response = $next($request);
 
-        $response->headers->set('Referrer-Policy', 'no-referrer');
+        // Other sites never learn where a visitor came from. Our own API still does, which
+        // is how Sanctum tells that a request comes from these pages.
+        $response->headers->set('Referrer-Policy', 'same-origin');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         if (! config('sift.marketing') || ! $request->routeIs('home', 'site.*')) {
             $response->headers->set('X-Robots-Tag', 'noindex');

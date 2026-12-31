@@ -55,7 +55,7 @@ test('the notes page renders for a signed-in visitor', function () {
 test('app pages carry the security headers and are not indexed', function () {
     $response = $this->get('/login');
 
-    $response->assertHeader('Referrer-Policy', 'no-referrer');
+    $response->assertHeader('Referrer-Policy', 'same-origin');
     $response->assertHeader('X-Content-Type-Options', 'nosniff');
     $response->assertHeader('X-Robots-Tag', 'noindex');
 
