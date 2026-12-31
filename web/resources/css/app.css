@@ -349,3 +349,7 @@ p.task:hover .circle { box-shadow:none }
 .status.desktop { padding:8px 10px }
 .icon:disabled { opacity:.35; cursor:default }
 .scroll > .empty { margin-top:20vh }
+
+.status:disabled { cursor:default }
+.modal > .text-button { margin-top:18px; font-size:15px; font-weight:580 }
+.public article { max-width:none }

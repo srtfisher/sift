@@ -20,6 +20,10 @@ Route::get('/login/{token}', [LoginLinkController::class, 'show'])->name('login.
 Route::post('/login/{token}', [LoginLinkController::class, 'consume'])->middleware('throttle:60,1')->name('login.consume');
 Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
 
+Route::get('/s/{share}', fn (string $share) => Inertia::render('PublicNote', ['id' => $share, 'marketing' => (bool) config('sift.marketing')]))
+    ->where('share', '[A-Za-z0-9_-]{22}')
+    ->name('share.show');
+
 Route::middleware('auth')->group(function () {
     Route::get('/notes', fn () => Inertia::render('Library'))->name('notes');
 

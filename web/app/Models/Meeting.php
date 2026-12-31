@@ -30,6 +30,14 @@ class Meeting extends Model
     }
 
     /**
+     * @return HasMany<Share, $this>
+     */
+    public function shares(): HasMany
+    {
+        return $this->hasMany(Share::class);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
