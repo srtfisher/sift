@@ -50,8 +50,8 @@ jobs:
             if grep -qvE "$1" <<< "$files"; then echo true; else echo false; fi
           }
           echo "core=$(affects '^(app/|docs/|raycast/|site/|web/|\.gitignore$|wrangler\.jsonc$|[^/]+\.md$|$)')" >> "$GITHUB_OUTPUT"
-          # The web app's tests read the seal crate's shared vectors.
-          if grep -qE '^(web/|seal/|\.github/workflows/ci\.yml$|unknown$)' <<< "$files"; then web=true; else web=false; fi
+          # The web app's tests read the seal crate's shared vectors and compare its copy of site/.
+          if grep -qE '^(web/|seal/|site/|\.github/workflows/ci\.yml$|unknown$)' <<< "$files"; then web=true; else web=false; fi
           echo "web=$web" >> "$GITHUB_OUTPUT"
           echo "app=$(affects '^(docs/|mcp/|raycast/|site/|web/|\.gitignore$|wrangler\.jsonc$|[^/]+\.md$|$)')" >> "$GITHUB_OUTPUT"
 

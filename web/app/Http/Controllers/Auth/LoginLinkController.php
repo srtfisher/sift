@@ -23,7 +23,7 @@ class LoginLinkController extends Controller
 
         $send->handle($validated['email'], $this->intendedPath($request));
 
-        return redirect()->route('home')->with('status', 'link-sent');
+        return redirect()->route('login')->with('status', 'link-sent');
     }
 
     /**
@@ -48,7 +48,7 @@ class LoginLinkController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->to($intended ?? route('home', absolute: false));
+        return redirect()->to($intended ?? route('notes', absolute: false));
     }
 
     /**

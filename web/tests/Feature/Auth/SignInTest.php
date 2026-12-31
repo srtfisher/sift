@@ -15,7 +15,7 @@ beforeEach(function () {
 /** Requests a link and returns the token from the mail that was sent. */
 function requestLink(string $email): string
 {
-    test()->post('/login', ['email' => $email])->assertRedirect('/');
+    test()->post('/login', ['email' => $email])->assertRedirect('/login');
 
     $token = null;
     Mail::assertSent(SignInLink::class, function (SignInLink $mail) use (&$token, $email) {
@@ -39,7 +39,7 @@ test('requesting a link sends one mail and stores only a hash', function () {
 });
 
 test('the address is trimmed and lowercased', function () {
-    $this->post('/login', ['email' => '  Priya@Example.com '])->assertRedirect('/');
+    $this->post('/login', ['email' => '  Priya@Example.com '])->assertRedirect('/login');
 
     expect(LoginLink::sole()->email)->toBe('priya@example.com');
 });
@@ -71,7 +71,7 @@ test('a GET of the sign-in link does not consume it', function () {
 test('posting the link signs in and creates the account', function () {
     $token = requestLink('priya@example.com');
 
-    $this->post("/login/{$token}")->assertRedirect('/');
+    $this->post("/login/{$token}")->assertRedirect('/notes');
 
     $this->assertAuthenticatedAs(User::where('email', 'priya@example.com')->sole());
 });
@@ -129,11 +129,11 @@ test('closed sign-ups send nothing to an unknown email but do to an allowlisted 
 
 test('link requests are rate limited by address', function () {
     foreach (range(1, 5) as $i) {
-        $this->post('/login', ['email' => 'priya@example.com'])->assertRedirect('/');
+        $this->post('/login', ['email' => 'priya@example.com'])->assertRedirect('/login');
     }
     Mail::assertSentCount(5);
 
-    $this->post('/login', ['email' => 'priya@example.com'])->assertRedirect('/');
+    $this->post('/login', ['email' => 'priya@example.com'])->assertRedirect('/login');
     Mail::assertSentCount(5);
 });
 
@@ -174,6 +174,6 @@ test('an intended address on another site is ignored', function () {
 test('signed-in pages share the account with the page', function () {
     $user = User::factory()->create();
 
-    $this->actingAs($user)->get('/')
+    $this->actingAs($user)->get('/notes')
         ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.user.email', $user->email));
 });
