@@ -77,6 +77,9 @@ export default function Onboarding() {
                 <small>Until you do, nothing leaves your Mac and this library stays empty. The audio never leaves it at all.</small>
               </span>
             </div>
+            <a className="secondary wide" href="sift://settings">
+              Open Sift on this Mac
+            </a>
             <div className="choice static">
               <Trash2 />
               <span>

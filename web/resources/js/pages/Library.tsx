@@ -25,7 +25,7 @@ function browseNotes() {
   if (history.state?.note) history.back()
 }
 
-export default function Library() {
+export default function Library({ marketing }: { marketing: boolean }) {
   const email = usePage<SharedProps>().props.auth.user?.email ?? ''
   const [account, setAccount] = useState<Account>()
   const [vault, setVault] = useState<Vault | null>()
@@ -83,7 +83,7 @@ export default function Library() {
     return (
       <>
         <Head title="Notes" />
-        <NothingSynced email={email} />
+        <NothingSynced email={email} marketing={marketing} />
       </>
     )
   }
