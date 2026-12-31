@@ -15,6 +15,15 @@ struct Vectors {
     items: Vec<Item>,
     share: Share,
     wrap: Wrap,
+    server: Server,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Server {
+    secret_key: String,
+    public_key: String,
+    plaintext: String,
+    sealed: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -68,6 +77,16 @@ fn vectors_match() {
     assert_eq!(
         seal_share_with_nonce(&share_key, &share.id, share.plaintext.as_bytes(), &nonce),
         sealed
+    );
+
+    let server = &vectors.server;
+    assert_eq!(
+        sift_seal::open_as_server(&bytes(&server.secret_key), &bytes(&server.sealed)).unwrap(),
+        bytes(&server.plaintext)
+    );
+    assert_eq!(
+        sift_seal::server_public_key(&bytes(&server.secret_key)).unwrap().to_vec(),
+        bytes(&server.public_key)
     );
 
     let opened = unwrap_master_key(&vectors.wrap.wrap, &vectors.wrap.passphrase).unwrap();
@@ -124,6 +143,15 @@ fn write_vectors() {
         wrap: wrap_master_key_with(&key, passphrase, 1, kdf).unwrap(),
     };
 
-    let vectors = Vectors { master_key: B64.encode(key.as_bytes()), items, share, wrap };
+    let secret = [11u8; 32];
+    let public = sift_seal::server_public_key(&secret).unwrap();
+    let server = Server {
+        secret_key: B64.encode(secret),
+        public_key: B64.encode(public),
+        plaintext: B64.encode(key.as_bytes()),
+        sealed: B64.encode(sift_seal::seal_for_server(&public, key.as_bytes()).unwrap()),
+    };
+
+    let vectors = Vectors { master_key: B64.encode(key.as_bytes()), items, share, wrap, server };
     std::fs::write(PATH, serde_json::to_string_pretty(&vectors).unwrap() + "\n").unwrap();
 }
