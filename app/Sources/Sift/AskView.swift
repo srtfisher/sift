@@ -18,7 +18,7 @@ struct AskView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Ask your meetings").font(.system(size: 28, weight: .bold))
+                    Text("Ask your meetings").font(.brand(size: 28, .bold))
                     Text("\(library.provider.name) reads your past notes and transcripts to answer.")
                         .foregroundStyle(.secondary)
                 }
@@ -29,7 +29,7 @@ struct AskView: View {
                 }
                 if let pending = ask.pending {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(pending).font(.headline)
+                        Text(pending).font(.brand(.headline))
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
                             Text("Looking through your meetings…").foregroundStyle(.secondary)
@@ -107,7 +107,7 @@ private struct ExchangeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(exchange.question).font(.headline)
+            Text(exchange.question).font(.brand(.headline))
             VStack(alignment: .leading, spacing: 7) {
                 ForEach(lines.indices, id: \.self) { index in
                     let line = lines[index]
@@ -118,14 +118,14 @@ private struct ExchangeView: View {
                     .padding(.top, line.startsParagraph ? 5 : 0)
                 }
             }
-            .font(.system(size: 14))
+            .font(.brand(size: 14))
             .lineSpacing(4)
             if !sources.isEmpty {
                 FlowLayout(spacing: 6) {
                     ForEach(sources, id: \.folder) { meeting in
                         Button { library.select(meeting.folder) } label: {
                             Label(meeting.title, systemImage: "doc.text")
-                                .font(.caption)
+                                .font(.brand(.caption1))
                                 .padding(.horizontal, 9).padding(.vertical, 4)
                                 .background(.quaternary.opacity(0.7), in: .capsule)
                         }

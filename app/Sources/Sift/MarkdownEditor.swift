@@ -4,7 +4,7 @@ import SwiftUI
 struct MarkdownEditor: NSViewRepresentable {
     struct Header: Equatable {
         let title: String
-        let subtitle: String
+        var subtitle = ""
     }
 
     let text: String
@@ -105,11 +105,12 @@ final class MarkdownTextView: NSTextView {
     private var accessoryWidth: CGFloat = 0
     private var arrival = Arrival.none
 
-    var header = MarkdownEditor.Header(title: "", subtitle: "") {
+    var header = MarkdownEditor.Header(title: "") {
         didSet {
             guard header != oldValue else { return }
-            titleField.stringValue = header.title
+            titleField.attributedStringValue = BrandFont.title(header.title)
             subtitleField.stringValue = header.subtitle
+            subtitleField.isHidden = header.subtitle.isEmpty
             needsLayout = true
         }
     }
@@ -135,11 +136,12 @@ final class MarkdownTextView: NSTextView {
         isAutomaticQuoteSubstitutionEnabled = false
         insertionPointColor = NSColor(Color.siftAccent)
         setAccessibilityLabel("Notes")
-        titleField.font = BrandFont.title(size: 30)
         subtitleField.textColor = .secondaryLabelColor
-        subtitleField.font = .systemFont(ofSize: 13)
+        subtitleField.font = BrandFont.font(size: 14)
         for field in [titleField, subtitleField] {
             field.isSelectable = true
+            // Otherwise selecting the title replaces its spacing with the field's own.
+            field.allowsEditingTextAttributes = true
             addSubview(field)
         }
     }
@@ -183,17 +185,20 @@ final class MarkdownTextView: NSTextView {
         let side = max(32, (bounds.width - Self.columnWidth) / 2)
         let width = max(0, bounds.width - side * 2)
         let title = titleField.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude))
-        let subtitle = subtitleField.sizeThatFits(
-            NSSize(width: width, height: .greatestFiniteMagnitude))
         titleField.frame = NSRect(x: side - 2, y: 28, width: width, height: title.height)
-        subtitleField.frame = NSRect(
-            x: side - 2, y: titleField.frame.maxY + 6, width: width, height: subtitle.height)
-        var bottom = subtitleField.frame.maxY
+        var bottom = titleField.frame.maxY
+        if !subtitleField.isHidden {
+            let subtitle = subtitleField.sizeThatFits(
+                NSSize(width: width, height: .greatestFiniteMagnitude))
+            subtitleField.frame = NSRect(
+                x: side - 2, y: bottom + 8, width: width, height: subtitle.height)
+            bottom = subtitleField.frame.maxY
+        }
         if let accessory {
             let size = accessory.sizeThatFits(
                 in: NSSize(width: width, height: .greatestFiniteMagnitude))
             accessory.view.frame = NSRect(
-                x: side, y: bottom + 10, width: width, height: size.height)
+                x: side, y: bottom + 12, width: width, height: size.height)
             bottom = accessory.view.frame.maxY
         }
         let inset = NSSize(width: side, height: bottom + 22)
@@ -269,7 +274,7 @@ final class MarkdownTextView: NSTextView {
     }
 
     private static func attributes(
-        size: CGFloat = 14, weight: NSFont.Weight = .regular, indent: CGFloat = 0,
+        size: CGFloat = 14, weight: BrandFont.Weight = .regular, indent: CGFloat = 0,
         before: CGFloat = 0
     ) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
@@ -279,7 +284,7 @@ final class MarkdownTextView: NSTextView {
         paragraph.firstLineHeadIndent = indent
         paragraph.headIndent = indent
         return [
-            .font: NSFont.systemFont(ofSize: size, weight: weight),
+            .font: BrandFont.font(size: size, weight),
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: paragraph,
         ]
@@ -320,7 +325,7 @@ final class MarkdownTextView: NSTextView {
         for match in Self.boldPattern.matches(in: string, range: line) {
             let size = (storage.attribute(.font, at: match.range(at: 1).location, effectiveRange: nil) as? NSFont)?.pointSize
             storage.addAttribute(
-                .font, value: NSFont.systemFont(ofSize: size ?? 14, weight: .semibold),
+                .font, value: BrandFont.font(size: size ?? 14, .semibold),
                 range: match.range(at: 1))
             guard !NSEqualRanges(line, activeLine) else { continue }
             for start in [match.range.location, NSMaxRange(match.range) - 2] {

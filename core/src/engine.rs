@@ -455,6 +455,7 @@ impl Engine {
                 id: &id,
                 title,
                 started_at: meeting.started_at,
+                ended_at: meeting.ended_at,
                 app: meeting.app.as_deref(),
                 attendees: &meeting.attendees,
                 location: meeting.location.as_deref(),

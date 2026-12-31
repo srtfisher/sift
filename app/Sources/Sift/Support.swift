@@ -139,6 +139,8 @@ extension NSColor {
     /// Butter alone is too faint on white.
     nonisolated static let siftButterEdge = dynamic(light: 0xD69A12, dark: 0xFFD35C)
     nonisolated static let siftNavy = NSColor(hex: 0x14213A)
+    nonisolated static let siftTitle = dynamic(light: 0x14213A, dark: 0xF2F4F7)
+    nonisolated static let siftTag = NSColor(hex: 0xFDDD88)
     nonisolated static let siftTomato = dynamic(light: 0xC93321, dark: 0xF0533F)
     nonisolated static let siftSidebar = dynamic(light: 0xDFEBF0, dark: 0x202329)
     nonisolated static let siftPaper = dynamic(light: 0xFFFFFF, dark: 0x1A1C20)

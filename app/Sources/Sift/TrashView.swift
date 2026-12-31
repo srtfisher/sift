@@ -14,7 +14,7 @@ struct TrashView: View {
                         ForEach(model.trashed) { row($0) }
                     } footer: {
                         Text("Meetings stay here until you empty the Trash in Finder.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.brand(.caption1)).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -40,7 +40,7 @@ struct TrashView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(meeting.title).lineLimit(1)
                 Text("Deleted \(meeting.trashedAt.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.brand(.caption1)).foregroundStyle(.secondary)
             }
             Spacer()
             Button("Put Back") { model.putBack(meeting) }

@@ -12,7 +12,7 @@ struct TagBar: View {
 
     var body: some View {
         FlowLayout(spacing: 6) {
-            PeopleButton(model: model)
+            PeopleButton(model: model).padding(.trailing, 10)
             ForEach(tags, id: \.self) { tag in
                 TagChip(
                     tag: tag, show: { model.query = "#\(tag)" }, remove: { model.removeTag(tag) })
@@ -26,7 +26,8 @@ struct TagBar: View {
                 }
             } else {
                 Button("Add Tag", systemImage: "plus") { isAdding = true }
-                    .buttonStyle(QuietChipStyle())
+                    .buttonStyle(QuietChipStyle(showsTitle: tags.isEmpty))
+                    .help("Add a tag")
                 if model.isSuggestingTags {
                     ProgressView().controlSize(.mini).padding(.vertical, 4)
                         .accessibilityLabel("\(model.provider.name) is choosing tags")
@@ -37,9 +38,7 @@ struct TagBar: View {
                 }
             }
         }
-        .background {
-            GeometryReader { Color.clear.preference(key: AccessoryWidth.self, value: $0.size.width) }
-        }
+        .reportsAccessoryWidth()
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: model.selection) { close() }
     }
@@ -59,9 +58,7 @@ struct TagBar: View {
                     .task { isFocused = true }
             }
             .lineLimit(1)
-            .font(.caption)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
+            .chip()
             .background(.quaternary.opacity(0.7), in: .capsule)
             .overlay { Capsule().strokeBorder(.sift.opacity(0.7)) }
     }
@@ -97,14 +94,26 @@ struct AccessoryWidth: PreferenceKey {
     }
 }
 
-struct QuietChipStyle: ButtonStyle {
+extension View {
+    func reportsAccessoryWidth() -> some View {
+        background {
+            GeometryReader { Color.clear.preference(key: AccessoryWidth.self, value: $0.size.width) }
+        }
+    }
+
+    fileprivate func chip() -> some View {
+        font(.brand(.body, .medium)).padding(.horizontal, 11).frame(height: 26)
+    }
+}
+
+private struct QuietChipStyle: ButtonStyle {
+    var showsTitle = true
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .labelStyle(TightLabelStyle())
-            .font(.caption)
+            .labelStyle(TightLabelStyle(showsTitle: showsTitle))
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
+            .chip()
             .overlay { Capsule().strokeBorder(.quaternary) }
             .contentShape(.capsule)
             .opacity(configuration.isPressed ? 0.6 : 1)
@@ -112,10 +121,12 @@ struct QuietChipStyle: ButtonStyle {
 }
 
 private struct TightLabelStyle: LabelStyle {
+    let showsTitle: Bool
+
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 4) {
             configuration.icon.imageScale(.small)
-            configuration.title
+            if showsTitle { configuration.title }
         }
     }
 }
@@ -124,29 +135,35 @@ private struct TagChip: View {
     let tag: String
     let show: () -> Void
     let remove: () -> Void
+    @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            Button(action: show) { Text(tag) }
-                .help("Show every meeting tagged \(tag)")
+        Button(action: show) {
+            Text(tag).chip().background(Color(nsColor: .siftTag), in: .capsule)
+        }
+        .help("Show every meeting tagged \(tag)")
+        .overlay(alignment: .trailing) {
             Button("Remove \(tag)", systemImage: "xmark", action: remove)
                 .labelStyle(.iconOnly)
                 .font(.system(size: 8, weight: .bold))
-                .opacity(0.7)
+                .frame(width: 18, height: 18)
+                .background(Color(nsColor: .siftButter), in: .circle)
+                .contentShape(.circle)
+                .padding(.trailing, 4)
+                .opacity(isHovered ? 1 : 0)
+                .allowsHitTesting(isHovered)
                 .help("Remove this tag")
         }
         .buttonStyle(.plain)
-        .font(.caption)
-        .padding(.leading, 9)
-        .padding(.trailing, 7)
-        .padding(.vertical, 4)
         .foregroundStyle(Color(nsColor: .siftNavy))
-        .background(Color(nsColor: .siftButter), in: .capsule)
+        .onHover { isHovered = $0 }
+        .contextMenu { Button("Remove Tag", action: remove) }
     }
 }
 
 struct FlowLayout: Layout {
     let spacing: CGFloat
+    var lineSpacing: CGFloat?
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = arrange(subviews, within: proposal.width ?? .infinity)
@@ -180,7 +197,7 @@ struct FlowLayout: Layout {
             let size = subview.sizeThatFits(.unspecified)
             let last = rows[rows.count - 1]
             if !last.items.isEmpty && last.width + spacing + size.width > width {
-                rows.append(Row(y: last.y + last.height + spacing))
+                rows.append(Row(y: last.y + last.height + (lineSpacing ?? spacing)))
             }
             let i = rows.count - 1
             let x = rows[i].items.isEmpty ? 0 : rows[i].width + spacing

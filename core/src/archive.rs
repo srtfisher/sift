@@ -5,6 +5,7 @@ use crate::library::single_component;
 use crate::names::{self, Book, Names};
 use crate::people::Person;
 use crate::tags;
+use crate::transcript;
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
@@ -53,6 +54,8 @@ pub struct MeetingText {
     pub revision: String,
     pub transcript: Option<String>,
     pub jottings: Option<String>,
+    /// How long the call was. For meetings that don't say, when someone last spoke.
+    pub minutes: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -67,6 +70,7 @@ struct Header {
     id: Option<serde_yaml_ng::Value>,
     title: Option<serde_yaml_ng::Value>,
     date: Option<serde_yaml_ng::Value>,
+    minutes: Option<serde_yaml_ng::Value>,
     app: Option<serde_yaml_ng::Value>,
     attendees: Option<serde_yaml_ng::Value>,
     location: Option<serde_yaml_ng::Value>,
@@ -78,6 +82,7 @@ pub struct NewMeeting<'a> {
     pub id: &'a str,
     pub title: &'a str,
     pub started_at: Timestamp,
+    pub ended_at: Option<Timestamp>,
     pub app: Option<&'a str>,
     pub attendees: &'a [String],
     pub location: Option<&'a str>,
@@ -267,11 +272,18 @@ impl Archive {
     pub fn read(&self, folder: &str) -> Result<MeetingText> {
         let dir = self.resolve(folder)?;
         let raw = read_or_empty(&dir.join(NOTES))?;
-        let notes = split(&raw).1.to_owned();
+        let (front, notes) = split(&raw);
+        let transcript = read_lossy(&dir.join(TRANSCRIPT)).map(|t| split(&t).1.to_owned());
+        let header: Header = serde_yaml_ng::from_str(yaml(front)).unwrap_or_default();
         Ok(MeetingText {
-            revision: revision(&notes),
-            notes,
-            transcript: read_lossy(&dir.join(TRANSCRIPT)).map(|t| split(&t).1.to_owned()),
+            minutes: header
+                .minutes
+                .and_then(text)
+                .and_then(|m| m.parse().ok())
+                .or_else(|| transcript::minutes(transcript.as_deref()?)),
+            revision: revision(notes),
+            notes: notes.to_owned(),
+            transcript,
             jottings: read_lossy(&dir.join(JOTTINGS)).map(|t| split(&t).1.to_owned()),
         })
     }
@@ -476,6 +488,10 @@ fn header(meeting: &NewMeeting, start: &ZonedDateTime) -> String {
         quote(meeting.title),
         start.strftime("%Y-%m-%dT%H:%M:%S%:z"),
     );
+    if let Some(ended_at) = meeting.ended_at {
+        let minutes = ended_at.duration_since(meeting.started_at).as_secs_f64() / 60.0;
+        out.push_str(&format!("minutes: {}\n", minutes.round().max(1.0)));
+    }
     if let Some(app) = meeting.app {
         out.push_str(&format!("app: {}\n", quote(app)));
     }
@@ -572,6 +588,7 @@ mod tests {
                 id,
                 title,
                 started_at: format!("2026-12-{day:02}T14:00:00Z").parse().unwrap(),
+                ended_at: None,
                 app: Some("Zoom"),
                 attendees: &["Priya".into(), "O'Neil, \"Al\"".into()],
                 location: Some("Room 4: \"North\""),
@@ -591,6 +608,38 @@ mod tests {
     fn put(archive: &Archive, folder: &str, contents: &[u8]) {
         std::fs::create_dir_all(archive.root.join(folder)).unwrap();
         std::fs::write(archive.root.join(folder).join(NOTES), contents).unwrap();
+    }
+
+    #[test]
+    fn knows_how_long_calls_were() {
+        let (_dir, archive) = archive();
+        let folder = add(&archive, "a", "Old", 1, "x");
+        assert_eq!(archive.read(&folder).unwrap().minutes, Some(1));
+
+        let length = |ended_at: &str| {
+            let folder = archive
+                .create(&NewMeeting {
+                    id: "b",
+                    title: "New",
+                    started_at: "2026-12-05T14:00:00Z".parse().unwrap(),
+                    ended_at: Some(ended_at.parse().unwrap()),
+                    app: None,
+                    attendees: &[],
+                    location: None,
+                    event_link: None,
+                    tags: &[],
+                    notes: "y",
+                    transcript: "**Priya** 0:01\nHello\n",
+                    jottings: "",
+                })
+                .unwrap();
+            archive.read(&folder).unwrap().minutes
+        };
+        assert_eq!(length("2026-12-05T14:31:40Z"), Some(32));
+        assert_eq!(length("2026-12-05T14:00:05Z"), Some(1));
+
+        put(&archive, "By hand", b"---\nminutes: a while\n---\n\nHi");
+        assert_eq!(archive.read("By hand").unwrap().minutes, None);
     }
 
     #[test]

@@ -21,7 +21,7 @@ struct ZoomAccessOffer: View {
         if !isAllowed && !isDeclined {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Sift can use Zoom's names for the people talking. macOS calls this Accessibility access.")
-                    .font(.callout)
+                    .font(.brand(.callout))
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Allow…") { ZoomPeople.askForAccess() }

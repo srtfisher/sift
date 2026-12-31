@@ -556,7 +556,7 @@ final class AppModel {
                 backing: .buffered, defer: false)
             window.title = title
             window.isReleasedWhenClosed = false
-            let controller = NSHostingController(rootView: content().tint(.sift))
+            let controller = NSHostingController(rootView: content().branded())
             // Otherwise the window grows to fit the notes, past the edge of the screen.
             controller.sizingOptions = []
             window.contentViewController = controller

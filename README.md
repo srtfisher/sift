@@ -53,7 +53,7 @@ The notes are ready within a few minutes: your action items first, then decision
 
 ## Notes that work the way you do
 
-- **Change them by asking.** Press ⌘K and say "shorter, and move the budget item to Priya". You can undo it.
+- **Change them by asking.** Press ⇧⌘K and say "shorter, and move the budget item to Priya". You can undo it.
 - **Fit the kind of call.** One-on-ones, client calls and interviews each get their own template. Edit them or add yours.
 - **Find anything.** Search notes, transcripts and people, or filter by the tags Sift adds for you.
 - **Remember who was there.** See everyone in a meeting, and the other meetings you've had with them.

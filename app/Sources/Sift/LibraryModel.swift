@@ -52,6 +52,8 @@ final class LibraryModel {
     private(set) var transcript: String?
     private(set) var transcriptLines: [TranscriptLine] = []
     private(set) var jottings: String?
+    /// How long the selected call was.
+    private(set) var minutes: Int?
     private(set) var canUndoRevision = false
     private(set) var revising: Set<String> = []
     var page = Page.notes
@@ -283,6 +285,7 @@ final class LibraryModel {
             transcriptLines = SiftCore.transcriptLines(transcript: transcript ?? "")
         }
         jottings = text.jottings
+        minutes = text.minutes.map(Int.init)
         if page == .jottings && jottings == nil { page = .notes }
         canUndoRevision = selection.map { engine.canUndo(folder: $0) } ?? false
     }
@@ -408,6 +411,8 @@ final class LibraryModel {
     }
 
     // MARK: People
+
+    var ownerName: String { engine.ownerName() }
 
     /// People to offer while the owner types a name into the search field, with or without an `@`.
     var peopleSuggestions: [Person] {
