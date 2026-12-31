@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 return [
 
-    // "open" lets any address create an account. "closed" limits sign-in links
-    // to existing accounts and the allowlist.
-    'signups' => env('SIFT_SIGNUPS', 'open'),
+    // Serve the marketing pages at "/". Off for a self-hosted server, which shows sign-in instead.
+    'marketing' => (bool) env('SIFT_MARKETING', false),
+
+    // Who may create an account: "open" is anyone, "token" is anyone who knows
+    // SIFT_SIGNUP_TOKEN, "closed" is nobody. Existing accounts and the allowlist can always sign in.
+    'signups' => env('SIFT_SIGNUPS', 'token'),
+
+    'signup_token' => env('SIFT_SIGNUP_TOKEN'),
 
     'allowlist' => array_values(array_filter(array_map(
         static fn (string $email): string => strtolower(trim($email)),

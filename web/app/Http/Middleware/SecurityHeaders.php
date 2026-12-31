@@ -22,7 +22,7 @@ class SecurityHeaders
 
         $response->headers->set('Referrer-Policy', 'no-referrer');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
-        if (! $request->routeIs('home', 'site.*')) {
+        if (! config('sift.marketing') || ! $request->routeIs('home', 'site.*')) {
             $response->headers->set('X-Robots-Tag', 'noindex');
         }
 

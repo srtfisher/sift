@@ -18,6 +18,19 @@ npm run dev        # in one terminal
 php artisan serve  # in another
 ```
 
+## Host your own
+
+Sift on the Mac can sync to any server running this app: set the server address in Sift's Settings. A self-hosted server is private by default.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `SIFT_MARKETING` | `false` | Serve the Sift marketing pages at `/`. Leave off; `/` then goes to sign-in |
+| `SIFT_SIGNUPS` | `token` | Who may create an account: `open`, `token` or `closed` |
+| `SIFT_SIGNUP_TOKEN` | none | The access token a new account must give when `SIFT_SIGNUPS=token`. With none set, nobody new can sign up |
+| `SIFT_ALLOWLIST` | none | Comma-separated addresses that can always sign in |
+
+Existing accounts can always sign in. The server needs a database (SQLite works for one person, PostgreSQL otherwise) and a way to send mail for sign-in links. Everything it stores is sealed on the Mac, so the person running the server cannot read the notes either.
+
 ## Check it
 
 ```sh

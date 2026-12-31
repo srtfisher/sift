@@ -19,9 +19,9 @@ class SendLoginLink
      * Sends a link unless the address may not sign in or has asked too often.
      * Callers show the same result either way, so the reply reveals nothing about an address.
      */
-    public function handle(string $email, ?string $intended): void
+    public function handle(string $email, ?string $intended, ?string $accessToken = null): void
     {
-        if (! $this->maySignIn($email)) {
+        if (! $this->maySignIn($email, $accessToken)) {
             return;
         }
 
@@ -42,10 +42,21 @@ class SendLoginLink
         Mail::to($email)->send(new SignInLink($token));
     }
 
-    private function maySignIn(string $email): bool
+    public static function tokenMatches(?string $accessToken): bool
     {
-        return config('sift.signups') === 'open'
-            || in_array($email, (array) config('sift.allowlist'), true)
-            || User::where('email', $email)->exists();
+        $expected = config('sift.signup_token');
+
+        return is_string($expected) && $expected !== '' && $accessToken !== null && hash_equals($expected, $accessToken);
+    }
+
+    private function maySignIn(string $email, ?string $accessToken): bool
+    {
+        return match (config('sift.signups')) {
+            'open' => true,
+            'token' => self::tokenMatches($accessToken),
+            default => false,
+        }
+        || in_array($email, (array) config('sift.allowlist'), true)
+        || User::where('email', $email)->exists();
     }
 }
