@@ -16,6 +16,7 @@ Route::get('/public/shares/{share}', [ShareController::class, 'show'])->where('s
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/account', [AccountController::class, 'show']);
     Route::delete('/account', [AccountController::class, 'destroy']);
+    Route::get('/passkeys', [AccountController::class, 'passkeys']);
 
     Route::get('/key', [KeyController::class, 'show']);
     Route::put('/key', [KeyController::class, 'update']);

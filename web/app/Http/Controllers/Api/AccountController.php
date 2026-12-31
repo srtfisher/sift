@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Laravel\Passkeys\Passkey;
 
 class AccountController extends Controller
 {
@@ -28,6 +29,18 @@ class AccountController extends Controller
             'bytes_used' => $user->bytesUsed(),
             'bytes_limit' => (int) config('sift.account_bytes'),
         ]);
+    }
+
+    public function passkeys(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return response()->json(['passkeys' => $user->passkeys()->orderBy('id')->get()->map(fn (Passkey $passkey) => [
+            'id' => $passkey->id,
+            'name' => $passkey->name,
+            'last_used_at' => $passkey->last_used_at?->toIso8601String(),
+        ])]);
     }
 
     public function destroy(Request $request, DeleteAccount $delete): Response

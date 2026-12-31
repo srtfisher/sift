@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react'
-import { KeyRound, Laptop, LockKeyhole, LogOut, ShieldCheck, Trash2 } from 'lucide-react'
+import { Passkeys, UserCancelledError } from '@laravel/passkeys'
+import { Fingerprint, KeyRound, Laptop, LockKeyhole, LogOut, ShieldCheck, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, type Device } from '../lib/api'
 import { forget, isRemembered, remember } from '../lib/remember'
@@ -14,12 +15,37 @@ export function Settings({ email, vault, lock }: { email: string; vault: Vault; 
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [typed, setTyped] = useState('')
+  const [passkeys, setPasskeys] = useState<{ id: number; name: string; last_used_at: string | null }[]>([])
+
+  const loadPasskeys = () =>
+    api<{ passkeys: typeof passkeys }>('GET', '/passkeys')
+      .then(result => setPasskeys(result.passkeys))
+      .catch(() => undefined)
+
+  async function addPasskey() {
+    setError('')
+    try {
+      await Passkeys.register({ name: navigator.platform || 'This device' })
+      await loadPasskeys()
+    } catch (error) {
+      if (!(error instanceof UserCancelledError)) setError('Couldn’t add a passkey on this device.')
+    }
+  }
+
+  async function removePasskey(id: number) {
+    await fetch(`/user/passkeys/${id}`, {
+      method: 'DELETE',
+      headers: { Accept: 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '') },
+    })
+    await loadPasskeys()
+  }
 
   useEffect(() => {
     api<{ devices: Device[] }>('GET', '/devices')
       .then(result => setDevices(result.devices))
       .catch(() => setDevices([]))
     isRemembered(vault.account.id).then(setStay)
+    loadPasskeys()
   }, [vault])
 
   async function changePassphrase(event: FormEvent<HTMLFormElement>) {
@@ -97,6 +123,28 @@ export function Settings({ email, vault, lock }: { email: string; vault: Vault; 
         </button>
       </form>
       {message && <p role="status">{message}</p>}
+
+      <h3>
+        <Fingerprint />
+        Passkeys
+      </h3>
+      <p>Sign in with your fingerprint, face or device PIN, without waiting for an email. You still need your passphrase to read your notes.</p>
+      {passkeys.map(passkey => (
+        <div className="row device" key={passkey.id}>
+          <span>
+            {passkey.name}
+            <small>{passkey.last_used_at ? 'Last used ' + new Date(passkey.last_used_at).toLocaleString() : 'Not used yet'}</small>
+          </span>
+          <button className="danger" onClick={() => removePasskey(passkey.id)}>
+            Remove
+          </button>
+        </div>
+      ))}
+      {Passkeys.isSupported() && (
+        <button className="secondary wide" onClick={addPasskey}>
+          Add a passkey for this device
+        </button>
+      )}
 
       <h3>
         <Laptop />
