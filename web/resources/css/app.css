@@ -323,3 +323,29 @@ label input:not([type=checkbox],[type=radio]) { margin-top:6px }
 
 .auth .paper > small { margin-top:16px }
 .auth .paper h2 svg { vertical-align:-2px }
+
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.quiet { color:var(--muted) }
+.tone-0 { background:var(--navy); color:white }
+.tone-1 { background:#ffc9b8 }
+.tone-2 { background:#bde2da }
+.tone-3 { background:#dfd6fb }
+.tone-4 { background:#bfdeec }
+.notes h2, .notes h3 { margin:32px 0 14px }
+.notes h3 { font-size:19px; letter-spacing:-.02em }
+.notes p:not(.summary,.task) { margin-top:14px }
+.notes code { font:.9em ui-monospace, Menlo, monospace; background:#f0f3f6; padding:1px 5px; border-radius:5px }
+.notes a { color:var(--tomato) }
+p.task { display:flex; margin:0 }
+.task.done .circle { background:var(--tomato); border-color:var(--tomato) }
+.task.done .circle::after { content:''; width:9px; height:5px; border:solid white; border-width:0 0 2px 2px; rotate:-45deg; translate:0 -1px }
+.task.done .circle + span { text-decoration:line-through; color:#708092 }
+p.task:hover .circle { box-shadow:none }
+.my-notes { border-top:1px solid var(--line); padding-top:6px }
+.steps { padding-left:22px; margin:6px 0 4px; color:var(--navy) }
+.steps li { padding:6px 0 6px 4px }
+.auth .paper .text-button { margin-top:22px; font-weight:600; font-size:15px }
+.profile span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.status.desktop { padding:8px 10px }
+.icon:disabled { opacity:.35; cursor:default }
+.scroll > .empty { margin-top:20vh }

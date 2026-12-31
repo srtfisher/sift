@@ -2,9 +2,18 @@
 
 declare(strict_types=1);
 
-use Illuminate\Foundation\Inspiring;
+use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+Artisan::command('sift:token {email} {--name=Development}', function (string $email) {
+    if (app()->environment('production')) {
+        $this->error('Device tokens are issued through the approval page in production.');
+
+        return 1;
+    }
+
+    $user = User::firstOrCreate(['email' => strtolower($email)]);
+    $this->line($user->createToken((string) $this->option('name'))->plainTextToken);
+
+    return 0;
+})->purpose('Create a device token for local development and tests');
