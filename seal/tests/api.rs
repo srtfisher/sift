@@ -113,16 +113,13 @@ fn unwrap_fails_when_the_generation_is_changed() {
 #[test]
 fn wrap_rejects_short_passphrase() {
     let key = MasterKey::generate();
-    assert!(matches!(
-        wrap_master_key_with(&key, "elevenchars", 1, FAST),
-        Err(Error::PassphraseTooShort)
-    ));
-    assert!(wrap_master_key_with(&key, "ééééééééééééé", 1, FAST).is_ok());
-    assert!(wrap_master_key_with(&key, "éééééééééééé", 1, FAST).is_ok());
-    assert!(matches!(
-        wrap_master_key_with(&key, "ééééééééééé", 1, FAST),
-        Err(Error::PassphraseTooShort)
-    ));
+    assert!(matches!(wrap_master_key_with(&key, "abc", 1, FAST), Err(Error::PassphraseTooShort)));
+    assert!(wrap_master_key_with(&key, "abcd", 1, FAST).is_ok());
+    assert!(
+        wrap_master_key_with(&key, "éééé", 1, FAST).is_ok(),
+        "characters are counted, not bytes"
+    );
+    assert!(matches!(wrap_master_key_with(&key, "ééé", 1, FAST), Err(Error::PassphraseTooShort)));
 }
 
 #[test]
@@ -173,4 +170,19 @@ fn keys_must_be_32_bytes() {
     assert!(matches!(MasterKey::from_bytes(&[0; 31]), Err(Error::Malformed)));
     assert!(MasterKey::from_bytes(&[0; 32]).is_ok());
     assert!(matches!(ShareKey::from_bytes(&[0; 33]), Err(Error::Malformed)));
+}
+
+#[test]
+fn only_the_server_key_opens_what_is_sealed_for_the_server() {
+    let secret = [3u8; 32];
+    let public = sift_seal::server_public_key(&secret).unwrap();
+    let key = MasterKey::generate();
+
+    let sealed = sift_seal::seal_for_server(&public, key.as_bytes()).unwrap();
+
+    assert_eq!(sealed.len(), 32 + 16 + 32);
+    assert_ne!(sealed, sift_seal::seal_for_server(&public, key.as_bytes()).unwrap());
+    assert_eq!(sift_seal::open_as_server(&secret, &sealed).unwrap(), key.as_bytes());
+    assert_eq!(sift_seal::open_as_server(&[4u8; 32], &sealed), Err(Error::Tampered));
+    assert_eq!(sift_seal::seal_for_server(&[0u8; 31], b"x"), Err(Error::Malformed));
 }

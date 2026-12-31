@@ -6,6 +6,7 @@ import { api, type Device } from '../lib/api'
 import { forget, isRemembered, remember } from '../lib/remember'
 import { loadSeal } from '../lib/seal'
 import { confirmsDeletion, rewrap } from '../lib/settings'
+import { strength } from '../lib/strength'
 import type { Vault } from '../lib/vault'
 
 export function Settings({ email, vault, lock }: { email: string; vault: Vault; lock: () => void }) {
@@ -15,6 +16,8 @@ export function Settings({ email, vault, lock }: { email: string; vault: Vault; 
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [typed, setTyped] = useState('')
+  const [draft, setDraft] = useState('')
+  const rating = strength(draft)
   const [passkeys, setPasskeys] = useState<{ id: number; name: string; last_used_at: string | null }[]>([])
 
   const loadPasskeys = () =>
@@ -60,6 +63,7 @@ export function Settings({ email, vault, lock }: { email: string; vault: Vault; 
     try {
       await api('PUT', '/key', rewrap(await loadSeal(), vault.key, passphrase, vault.account.generation ?? 1))
       form.reset()
+      setDraft('')
       setMessage('Passphrase changed. Use the new one on every device from now on.')
     } catch {
       setError('Couldn’t change the passphrase. Nothing was changed.')
@@ -112,8 +116,23 @@ export function Settings({ email, vault, lock }: { email: string; vault: Vault; 
       <form onSubmit={changePassphrase}>
         <label>
           New passphrase
-          <input type="password" name="passphrase" required minLength={12} placeholder="At least 12 characters" autoComplete="off" />
+          <input type="password" name="passphrase" required minLength={4}
+            placeholder="At least 4 characters. Longer is safer."
+            autoComplete="off"
+            onChange={event => setDraft(event.target.value)}
+          />
         </label>
+        {rating && (
+          <div className="strength" data-level={rating.level} role="status">
+            <span className="bars" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+            <small>{rating.label}</small>
+          </div>
+        )}
         <label>
           Type it again
           <input type="password" name="confirm" required autoComplete="off" />

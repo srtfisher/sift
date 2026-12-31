@@ -19,11 +19,6 @@ struct SyncSection: View {
             case .needsPassphrase(let isNew): needsPassphrase(isNew: isNew)
             case .on: on
             }
-        } header: {
-            Text("Sync")
-            Text(
-                "Sift works without it. If you turn it on, your notes and transcripts are encrypted on this Mac with a passphrase only you know, then sent to the web so you can read and share them there. The audio never leaves this Mac."
-            )
         }
         .onAppear {
             model.reload()
@@ -132,35 +127,96 @@ private struct PassphraseSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var passphrase = ""
     @State private var again = ""
+    @State private var isShown = false
     @State private var isWorking = false
+    @FocusState private var focused: Field?
 
-    private var needsConfirmation: Bool { purpose != .enter }
-    private var isReady: Bool {
-        purpose == .enter ? !passphrase.isEmpty : passphrase.count >= 12 && passphrase == again
-    }
+    private enum Field { case passphrase, again }
+
+    private var isNew: Bool { purpose != .enter }
+    private var isLongEnough: Bool { passphrase.count >= PassphraseStrength.minimumLength }
+    private var matches: Bool { !again.isEmpty && passphrase == again }
+    private var isReady: Bool { isNew ? isLongEnough && matches : !passphrase.isEmpty }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.headline)
-            Text(explanation).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            SecureField(needsConfirmation ? "Passphrase, at least 12 characters" : "Passphrase", text: $passphrase)
-            if needsConfirmation {
-                SecureField("Type it again", text: $again)
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: purpose == .enter ? "lock.open" : "lock.shield")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(.tint)
+                    .frame(width: 44, height: 44)
+                    .background(.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 11))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.title3.weight(.semibold))
+                    Text(explanation)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+
+            VStack(alignment: .leading, spacing: 12) {
+                field("Passphrase", text: $passphrase, focus: .passphrase)
+                if isNew {
+                    PassphraseStrengthMeter(passphrase: passphrase)
+                    field("Type it again", text: $again, focus: .again)
+                    VStack(alignment: .leading, spacing: 4) {
+                        requirement("At least \(PassphraseStrength.minimumLength) characters", met: isLongEnough)
+                        requirement("Both entries match", met: matches)
+                    }
+                }
+                Toggle("Show passphrase", isOn: $isShown).toggleStyle(.checkbox)
+            }
+
             if let problem = model.problem {
-                Label(problem, systemImage: "exclamationmark.triangle")
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+
             HStack {
+                if isWorking { ProgressView().controlSize(.small) }
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                Button(purpose == .enter ? "Unlock" : "Save") { submit() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!isReady || isWorking)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(action: submit) {
+                    Text(actionTitle).frame(minWidth: 70)
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!isReady || isWorking)
             }
+            .controlSize(.large)
         }
-        .textFieldStyle(.roundedBorder)
-        .padding(20)
-        .frame(width: 420)
+        .padding(24)
+        .frame(width: 460)
+        .onAppear {
+            model.problem = nil
+            focused = .passphrase
+        }
+    }
+
+    /// A labeled field that hides what is typed unless the owner asks to see it.
+    private func field(_ label: String, text: Binding<String>, focus: Field) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label).font(.callout.weight(.medium))
+            Group {
+                if isShown {
+                    TextField(label, text: text)
+                } else {
+                    SecureField(label, text: text)
+                }
+            }
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .controlSize(.large)
+            .focused($focused, equals: focus)
+            .onSubmit { if isReady { submit() } }
+        }
+    }
+
+    private func requirement(_ text: String, met: Bool) -> some View {
+        Label(text, systemImage: met ? "checkmark.circle.fill" : "circle")
+            .font(.callout)
+            .foregroundStyle(met ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
     }
 
     private var title: String {
@@ -171,14 +227,22 @@ private struct PassphraseSheet: View {
         }
     }
 
+    private var actionTitle: String {
+        switch purpose {
+        case .choose: "Turn On Sync"
+        case .enter: "Unlock"
+        case .change: "Change"
+        }
+    }
+
     private var explanation: String {
         switch purpose {
         case .choose:
-            "Your notes are encrypted with it before they leave this Mac. Nobody else can read them, and nobody can reset it for you. You'll need it to read your notes on the web."
+            "It encrypts your notes before they leave this Mac. Only you know it, so nobody else can read them, and nobody can reset it for you."
         case .enter:
             "This account already has a passphrase. It opens your notes, and it stays on this Mac."
         case .change:
-            "You'll use the new passphrase on the web and on any other Mac from now on. Your notes don't need to be sent again."
+            "You'll use the new one on the web and on any other Mac from now on. Your notes don't need to be sent again."
         }
     }
 

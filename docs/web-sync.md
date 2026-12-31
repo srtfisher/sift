@@ -47,7 +47,7 @@ Until hosting moves, the marketing pages keep deploying to Cloudflare from `site
 - **Key wrap.** The master key sealed under the passphrase key. The server stores it along with the salt and the Argon2 settings. Key wraps live in their own table and carry a version number, so new kinds of wrap can be added later.
 - **Share key.** 32 random bytes per public link. It only ever exists in the link itself.
 
-The passphrase is at least 12 characters. It never leaves the device it is typed on.
+The passphrase is at least 4 characters, and Sift shows how strong it is as you type. A short one is your choice to make, but it is the only thing between a leaked copy of the server's data and your notes, so longer is safer. It never leaves the device it is typed on.
 
 ### Sealing
 

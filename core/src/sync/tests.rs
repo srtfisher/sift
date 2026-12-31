@@ -564,7 +564,7 @@ fn a_key_is_created_once_and_opened_with_its_passphrase() {
     mac.sync.change_passphrase(TOKEN, &key, "a brand new passphrase").unwrap();
     assert_eq!(mac.sync.unlock(TOKEN, "a brand new passphrase").unwrap(), key);
     assert!(mac.sync.unlock(TOKEN, PASSPHRASE).is_err());
-    assert!(mac.sync.change_passphrase(TOKEN, &key, "too short").is_err());
+    assert!(mac.sync.change_passphrase(TOKEN, &key, "abc").is_err());
 }
 
 #[test]

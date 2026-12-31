@@ -480,7 +480,7 @@ fn seal_error(error: sift_seal::Error) -> SiftError {
             sift_seal::Error::WrongPassphrase => {
                 "That passphrase isn't right. Check it and try again."
             }
-            sift_seal::Error::PassphraseTooShort => "A passphrase needs at least 12 characters.",
+            sift_seal::Error::PassphraseTooShort => "A passphrase needs at least 4 characters.",
             _ => "Sift couldn't read the sync key. Enter your passphrase again.",
         }
         .into(),

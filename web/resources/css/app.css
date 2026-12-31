@@ -368,3 +368,11 @@ dialog .modal { max-height:92dvh; overflow:auto }
 .secondary { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1.5px solid #14213a33; border-radius:30px; font-size:15px; font-weight:650; padding:10px 19px; margin-top:12px }
 .secondary:hover { background:#14213a0c }
 .secondary.wide { margin-top:12px }
+.strength { margin-top:10px }
+.strength .bars { display:flex; gap:4px }
+.strength .bars i { flex:1; height:4px; border-radius:4px; background:#14213a1a }
+.strength[data-level="1"] .bars i:nth-child(-n+1) { background:var(--tomato) }
+.strength[data-level="2"] .bars i:nth-child(-n+2) { background:#e08a1e }
+.strength[data-level="3"] .bars i:nth-child(-n+3) { background:#d6a91f }
+.strength[data-level="4"] .bars i { background:#2f8f6b }
+.strength small { margin-top:6px }

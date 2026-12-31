@@ -19,8 +19,8 @@ test('changing the passphrase re-wraps the same master key', () => {
   expect(after.generation).toBe(3)
 })
 
-test('a new passphrase must be at least 12 characters', () => {
-  expect(() => rewrap(seal, seal.generateMasterKey(), 'elevenchars', 1)).toThrow('PassphraseTooShort')
+test('a new passphrase must be at least 4 characters', () => {
+  expect(() => rewrap(seal, seal.generateMasterKey(), 'abc', 1)).toThrow('PassphraseTooShort')
 })
 
 test('delete everything needs the exact email', () => {
@@ -28,4 +28,15 @@ test('delete everything needs the exact email', () => {
   expect(confirmsDeletion('priya@example.com', ' Priya@Example.com ')).toBe(true)
   expect(confirmsDeletion('priya@example.com', 'priya@example.co')).toBe(false)
   expect(confirmsDeletion('priya@example.com', '')).toBe(false)
+})
+
+test('strength grows with length and variety, as it does on the Mac', async () => {
+  const { strength } = await import('../../resources/js/lib/strength')
+
+  expect(strength('')).toBeNull()
+  expect(strength('abcd')?.level).toBe(1)
+  expect(strength('aaaaaaaaaaaaaaaa')?.level).toBe(1)
+  expect(strength('blue-kite7')?.level).toBe(2)
+  expect(strength('correct horse')?.level).toBe(3)
+  expect(strength('correct horse battery staple')?.level).toBe(4)
 })

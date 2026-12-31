@@ -6,6 +6,7 @@ export const generateShareKey: () => [number, number];
 export const openItem: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
 export const openShare: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const openShareOwner: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
+export const sealForServer: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const sealItem: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
 export const sealShare: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const sealShareOwner: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];

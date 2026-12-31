@@ -8,7 +8,7 @@ use crate::{
     sealed::{aad, open, random, random_nonce, seal},
 };
 
-pub const MIN_PASSPHRASE_CHARS: usize = 12;
+pub const MIN_PASSPHRASE_CHARS: usize = 4;
 
 const WRAP_VERSION: u8 = 1;
 const WRAP: &[u8] = b"sift/v1/wrap";
