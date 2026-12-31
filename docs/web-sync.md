@@ -32,9 +32,11 @@ This is the design for Sift's optional web companion: a place to read, export an
 | Web app | `web/` | Laravel. Accounts, the sync API, the encrypted store, and the React pages served through Inertia |
 | Core sync | `core/src/sync/` | Decides what to push, seals it, and talks to the API |
 | Mac app | `app/` | Sign-in through the browser, the Keychain, a Sync section in Settings, and when to run a sync |
-| Marketing site | `site/` | Stays static on Cloudflare. Its copy changes when sync ships |
+| Marketing pages | `site/` | The homepage and changelog. The web app serves them, so the homepage stays at `/` |
 
-The web app runs on its own subdomain, apart from the marketing site, so a session cookie for an app that holds notes is never sent to the marketing pages.
+Everything is on one domain. The homepage stays at `/`, sign-in is at `/login`, and the library is at `/notes`. The marketing pages run no script that reads account data, and the session cookie cannot be read by scripts at all.
+
+Until hosting moves, the marketing pages keep deploying to Cloudflare from `site/` as they do today. The web app serves a copy of the same files, and CI fails if the copy is out of date.
 
 ## Encryption
 
@@ -170,7 +172,7 @@ Devices are listed on the web and in Settings, and each can be signed out on its
 
 A shared copy is a snapshot. It does not change when the notes change; you can replace it from the share panel.
 
-The public page sends no referrer, is not indexed, and loads no third-party resources. Without JavaScript it shows only "Shared Sift note", so link previews are generic.
+The public page sends no referrer, is not indexed (nor is any page but the marketing ones), and loads no third-party resources. Without JavaScript it shows only "Shared Sift note", so link previews are generic.
 
 ## Web app
 
@@ -200,7 +202,7 @@ The copy must say it plainly: while an AI app is connected, Sift's server can re
 - A managed Laravel host with managed PostgreSQL, and a transactional mail service for sign-in links. No queues, caches or object storage are required at the start.
 - Backups are the host's database backups. They contain sealed data only.
 - Application logs record request paths, status codes and device IDs. They never record request bodies.
-- Setting up the host, the subdomain and the mail domain is done by the owner and is not part of the pull requests below.
+- Setting up the host, pointing the domain at it and setting up the mail domain is done by the owner and is not part of the pull requests below.
 - The Mac app's Sync section stays hidden behind a setting until the release that launches sync, so the work can merge in steps. The server address has a default and can be overridden in `sync.json` for development.
 - CI gains a `web` job (format, static analysis, tests, front-end build, WebAssembly freshness) that runs on Linux and joins the required `tests` gate. Changes under `web/` do not trigger Mac builds.
 
