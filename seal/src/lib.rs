@@ -3,6 +3,7 @@
 
 mod keys;
 mod sealed;
+mod server;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
@@ -15,6 +16,9 @@ pub use sealed::{
 };
 #[doc(hidden)]
 pub use sealed::{seal_item_with_nonce, seal_share_with_nonce};
+pub use server::seal_for_server;
+#[doc(hidden)]
+pub use server::{open_as_server, server_public_key};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Error {

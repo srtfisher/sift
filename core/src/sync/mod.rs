@@ -36,6 +36,8 @@ pub struct SyncStatus {
     pub missing: Vec<SyncedMeeting>,
     /// Deleted on the web by another Mac, and still here.
     pub refused: Vec<SyncedMeeting>,
+    /// AI apps that can read the synced notes through Sift's server.
+    pub ai_apps: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -103,6 +105,7 @@ impl Sync {
                 Vec::new()
             },
             refused: listed(|synced, present| present && synced.refused),
+            ai_apps: state.ai_apps.clone(),
         }
     }
 
@@ -300,9 +303,11 @@ impl Sync {
             return self
                 .pause("Your sync key changed on another device. Enter your passphrase again.");
         }
+        let ai_apps = account.ai_apps.clone();
         self.update(|state| {
             state.notes_dir = Some(root);
             state.paused = None;
+            state.ai_apps = ai_apps;
         })?;
 
         let folders = self.by_sync_id(&state);
@@ -480,7 +485,7 @@ fn seal_error(error: sift_seal::Error) -> SiftError {
             sift_seal::Error::WrongPassphrase => {
                 "That passphrase isn't right. Check it and try again."
             }
-            sift_seal::Error::PassphraseTooShort => "A passphrase needs at least 12 characters.",
+            sift_seal::Error::PassphraseTooShort => "A passphrase needs at least 4 characters.",
             _ => "Sift couldn't read the sync key. Enter your passphrase again.",
         }
         .into(),

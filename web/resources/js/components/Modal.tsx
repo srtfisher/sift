@@ -1,7 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 
-export function Modal({ label, children, close }: { label: string; children: ReactNode; close: () => void }) {
+export function Modal({ label, children, close, wide }: { label: string; children: ReactNode; close: () => void; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     ref.current?.showModal()
@@ -10,6 +10,7 @@ export function Modal({ label, children, close }: { label: string; children: Rea
   return (
     <dialog
       ref={ref}
+      className={wide ? 'roomy' : undefined}
       aria-label={label}
       onCancel={close}
       onClick={event => {

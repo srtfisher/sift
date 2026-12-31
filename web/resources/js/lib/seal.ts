@@ -12,6 +12,7 @@ export type Seal = Pick<
   | 'openShare'
   | 'sealShareOwner'
   | 'openShareOwner'
+  | 'sealForServer'
 >
 
 let loading: Promise<Seal> | undefined

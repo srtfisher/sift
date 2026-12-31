@@ -390,7 +390,7 @@ function Workspace({ email, vault, meetings, lock }: { email: string; vault: Vau
         </Modal>
       )}
       {modal === 'account' && (
-        <Modal label="Account" close={() => setModal(null)}>
+        <Modal label="Settings" close={() => setModal(null)} wide>
           <Settings email={email} vault={vault} lock={lock} />
         </Modal>
       )}

@@ -24,6 +24,8 @@ pub struct State {
     /// Why sync is not running, in words to show the owner.
     pub paused: Option<String>,
     pub meetings: BTreeMap<String, Synced>,
+    /// AI apps the account has connected on the web, as of the last sync.
+    pub ai_apps: Vec<String>,
     /// Meetings deleted here whose deletion the server has not heard of yet.
     pub pending_deletes: Vec<String>,
 }

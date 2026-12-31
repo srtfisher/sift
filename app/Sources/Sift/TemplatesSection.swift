@@ -7,7 +7,7 @@ struct TemplatesSection: View {
     @State private var editing: Draft?
 
     var body: some View {
-        Section {
+        SettingsGroup {
             ForEach(library.templates, id: \.name) { template in
                 LabeledContent(template.name) {
                     Button("Edit…") { editing = Draft(template) }
@@ -15,9 +15,6 @@ struct TemplatesSection: View {
                 }
             }
             Button("Add Template…") { editing = Draft(nil) }
-        } header: {
-            Text("Templates")
-            Text("Sift follows the one that fits each call. If none does, you get Sift's usual notes.")
         }
         .onAppear(perform: library.loadTemplates)
         .sheet(item: $editing) { TemplateEditor(draft: $0, library: library) }

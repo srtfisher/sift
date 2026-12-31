@@ -26,6 +26,7 @@ struct Model {
     bodies: Vec<String>,
     puts: u32,
     offline: bool,
+    ai_apps: Vec<&'static str>,
     /// Answers 429 to every push after this many.
     busy_after: Option<u32>,
     /// A part name the server calls too large.
@@ -95,7 +96,7 @@ impl Model {
         match (method, path.as_slice()) {
             ("GET", ["account"]) => (
                 200,
-                json!({ "id": ACCOUNT, "email": "priya@example.com", "generation": self.key.as_ref().map(|k| k["generation"].clone()) }),
+                json!({ "id": ACCOUNT, "email": "priya@example.com", "generation": self.key.as_ref().map(|k| k["generation"].clone()), "ai_apps": self.ai_apps }),
             ),
             ("GET", ["key"]) => self.key.clone().map_or((404, Value::Null), |key| (200, key)),
             ("PUT", ["key"]) => {
@@ -564,7 +565,7 @@ fn a_key_is_created_once_and_opened_with_its_passphrase() {
     mac.sync.change_passphrase(TOKEN, &key, "a brand new passphrase").unwrap();
     assert_eq!(mac.sync.unlock(TOKEN, "a brand new passphrase").unwrap(), key);
     assert!(mac.sync.unlock(TOKEN, PASSPHRASE).is_err());
-    assert!(mac.sync.change_passphrase(TOKEN, &key, "too short").is_err());
+    assert!(mac.sync.change_passphrase(TOKEN, &key, "abc").is_err());
 }
 
 #[test]
@@ -701,4 +702,18 @@ fn deleting_a_meeting_the_server_never_had_is_not_an_error() {
     let mac = Mac::syncing(&server);
 
     assert!(mac.sync.remove_from_web(TOKEN, "5f0c1c5e-2f0b-4d5e-9b1a-00000000ffff").is_ok());
+}
+
+#[test]
+fn the_mac_learns_which_ai_apps_can_read_the_notes() {
+    let server = Server::start();
+    let mac = Mac::syncing(&server);
+    mac.meeting("a", "Weekly sync", "Notes.\n");
+    mac.run();
+    assert!(mac.sync.status().ai_apps.is_empty());
+
+    server.model().ai_apps = vec!["Claude"];
+    mac.run();
+
+    assert_eq!(mac.sync.status().ai_apps, vec!["Claude".to_owned()]);
 }

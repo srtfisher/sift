@@ -33,7 +33,11 @@ class SecurityHeaders
 
         // The Vite dev server injects inline scripts and serves from another origin.
         if (! app()->environment('local')) {
-            $response->headers->set('Content-Security-Policy', self::POLICY);
+            // Approving an AI app ends by sending the browser to that app's own address.
+            $policy = $request->routeIs('passport.authorizations.*')
+                ? str_replace("form-action 'self'", "form-action 'self' https:", self::POLICY)
+                : self::POLICY;
+            $response->headers->set('Content-Security-Policy', $policy);
         }
 
         return $response;

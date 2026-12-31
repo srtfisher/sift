@@ -51,8 +51,14 @@
         "passes": 1,
         "lanes": 1
       },
-      "salt": "75NJMsdPdssEK30nZMESqw",
-      "sealed": "AUTY3W_HpzMnj5XZtYBkzyciC8OGjfi9IeF1uY3I8KHW0M756wCe62-inxe_FGvrcwq4H2t2IaBZxiNzRiJK3RJraCqd0At1xg"
+      "salt": "tfruguNMbet5sXanT4JXGA",
+      "sealed": "AdWvNjCY5uWe3xcxzubfrTk8Wj--Domcwkb7vmNgdN8vibXalet1hALOPFlr1eIqj-VwjoS_ppTH76j2AXJWThICvjiKGEWDqw"
     }
+  },
+  "server": {
+    "secret_key": "CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws",
+    "public_key": "c7LYt2qptTZgAyvI9di-46OuTjs6f9Sa3oH3NHo0qmg",
+    "plaintext": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+    "sealed": "eLPOqdxqo-fKiEOW0rq_Jm4CX_v_alW22320r07szmLxlmNiwHnn7Bd_HfDgKX-x1SkS6cyhoYMXxzYzhGi8wu17IckLCukFNqMAFTu2zZg"
   }
 }

@@ -89,3 +89,8 @@ pub fn open_share_owner(
 ) -> Result<Vec<u8>, JsError> {
     crate::open_share_owner(&master(key)?, account, share_id, sealed).map_err(js)
 }
+
+#[wasm_bindgen(js_name = sealForServer)]
+pub fn seal_for_server(public_key: &[u8], data: &[u8]) -> Result<Vec<u8>, JsError> {
+    crate::seal_for_server(public_key, data).map_err(js)
+}

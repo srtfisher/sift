@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\AiAppController;
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\ItemController;
 use App\Http\Controllers\Api\KeyController;
@@ -30,6 +31,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/shares', [ShareController::class, 'index']);
     Route::put('/shares/{share}', [ShareController::class, 'update'])->where('share', '[A-Za-z0-9_-]{22}');
     Route::delete('/shares/{share}', [ShareController::class, 'destroy'])->where('share', '[A-Za-z0-9_-]{22}');
+
+    Route::get('/ai-apps', [AiAppController::class, 'index']);
+    Route::put('/ai-apps/{client}', [AiAppController::class, 'update'])->whereUuid('client');
+    Route::delete('/ai-apps/{client}', [AiAppController::class, 'destroy'])->whereUuid('client');
 
     Route::get('/devices', [DeviceController::class, 'index']);
     Route::delete('/devices/{device}', [DeviceController::class, 'destroy'])->whereNumber('device');

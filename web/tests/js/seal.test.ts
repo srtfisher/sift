@@ -31,5 +31,5 @@ test('round-trips a key wrap', () => {
   const wrap = seal.wrapMasterKey(key, 'a long enough phrase', 1)
   expect(JSON.parse(wrap).kdf).toEqual({ mem_kib: 65536, passes: 3, lanes: 1 })
   expect(seal.unwrapMasterKey(wrap, 'a long enough phrase')).toEqual(key)
-  expect(() => seal.wrapMasterKey(key, 'too short', 1)).toThrow('PassphraseTooShort')
+  expect(() => seal.wrapMasterKey(key, 'abc', 1)).toThrow('PassphraseTooShort')
 })

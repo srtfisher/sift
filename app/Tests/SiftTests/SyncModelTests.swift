@@ -1,5 +1,7 @@
+import AppKit
 import Foundation
 import SiftKit
+import SwiftUI
 import Testing
 
 @testable import Sift
@@ -8,7 +10,7 @@ import Testing
 nonisolated private final class FakeSync: SyncBackend, @unchecked Sendable {
     var status = SyncStatus(
         signedIn: false, enabled: false, email: nil, server: "https://siftnotes.xyz", lastSyncedAt: nil,
-        paused: nil, missing: [], refused: [])
+        paused: nil, missing: [], refused: [], aiApps: [])
     var hasKey = false
     var finished: [(code: String, verifier: String)] = []
     var runs = 0
@@ -29,7 +31,7 @@ nonisolated private final class FakeSync: SyncBackend, @unchecked Sendable {
     }
     func syncHasKey(token: String) throws -> Bool { hasKey }
     func syncCreateKey(token: String, passphrase: String) throws -> Data {
-        guard passphrase.count >= 12 else { throw SiftError.Sync(message: "A passphrase needs at least 12 characters.") }
+        guard passphrase.count >= 4 else { throw SiftError.Sync(message: "A passphrase needs at least 4 characters.") }
         hasKey = true
         status.enabled = true
         return Data(repeating: 7, count: 32)
@@ -230,10 +232,50 @@ struct SyncModelTests {
         #expect(model.problem == nil && model.retryDelay == nil)
     }
 
+    @Test func theMenuOffersSyncNowOnlyWhileSyncIsOn() async throws {
+        let backend = FakeSync()
+        let secrets = MemorySecrets()
+        let (model, _) = model(backend, secrets: secrets)
+        let off = NSHostingMenu(rootView: SyncMenuItem(sync: model))
+        off.update()
+        #expect(off.items.isEmpty)
+
+        secrets.write(SyncModel.tokenKey, Data("device-token".utf8))
+        secrets.write(SyncModel.keyKey, Data(repeating: 7, count: 32))
+        backend.status.signedIn = true
+        backend.status.enabled = true
+        model.reload()
+        let on = NSHostingMenu(rootView: SyncMenuItem(sync: model))
+        on.update()
+        let item = try #require(on.items.first)
+        #expect(item.title == "Sync Now" && item.isEnabled)
+
+        model.requestSync()
+        await model.idle()
+        #expect(backend.runs == 1)
+    }
+
     @Test func theSectionIsHiddenUnlessSyncAvailableIsSet() {
         let defaults = UserDefaults(suiteName: "sync-model-tests-\(UUID())")!
         #expect(!SyncModel.isAvailable(defaults))
         defaults.set(true, forKey: "syncAvailable")
         #expect(SyncModel.isAvailable(defaults))
+    }
+}
+
+struct PassphraseStrengthTests {
+    @Test func strengthGrowsWithLengthAndVariety() {
+        #expect(PassphraseStrength("") == nil)
+        #expect(PassphraseStrength("abcd") == .weak)
+        #expect(PassphraseStrength("aaaaaaaaaaaaaaaa") == .weak, "repeats add nothing")
+        #expect(PassphraseStrength("blue-kite7") == .fair)
+        #expect(PassphraseStrength("correct horse") == .good)
+        #expect(PassphraseStrength("correct horse battery staple") == .strong)
+    }
+
+    @Test func settingsListsSyncOnlyWhenItIsAvailable() {
+        #expect(!SettingsPane.shown(syncAvailable: false).contains(.sync))
+        #expect(SettingsPane.shown(syncAvailable: true).map(\.title)
+            == ["General", "Notes", "Templates", "Recordings", "Sync", "Connections"])
     }
 }

@@ -28,6 +28,8 @@ Sift on the Mac can sync to any server running this app: set the server address 
 | `SIFT_SIGNUPS` | `token` | Who may create an account: `open`, `token` or `closed` |
 | `SIFT_SIGNUP_TOKEN` | none | The access token a new account must give when `SIFT_SIGNUPS=token`. With none set, nobody new can sign up |
 | `SIFT_ALLOWLIST` | none | Comma-separated addresses that can always sign in |
+| `SIFT_AI_SECRET_KEY` | none | Lets accounts connect AI apps over MCP at `/mcp`. Base64 of 32 random bytes. Off while empty. Run `php artisan passport:keys` once as well |
+| `TRUSTED_PROXIES` | none | The addresses of a load balancer or proxy in front of the app, or `*` |
 
 Before going live, set `APP_ENV=production`, `APP_DEBUG=false` and `SESSION_SECURE_COOKIE=true`. The strict content security policy is only sent outside the `local` environment. If the app sits behind a load balancer or proxy, set `TRUSTED_PROXIES` to its addresses (or `*`), or rate limits will treat every visitor as one.
 

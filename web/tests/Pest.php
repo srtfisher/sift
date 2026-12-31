@@ -40,3 +40,16 @@ function syncingUser(): User
 
     return $user;
 }
+
+/** Seals text the way the Mac does, so tests can stand in for a synced meeting. */
+function sealForTest(string $masterKey, string $account, string $meeting, string $part, string $text): string
+{
+    $context = 'sift/v1/item';
+    foreach ([$account, $meeting, $part] as $field) {
+        $context .= pack('N', strlen($field)).$field;
+    }
+    $nonce = random_bytes(24);
+    $key = hash_hkdf('sha256', $masterKey, 32, 'sift/v1/item');
+
+    return base64_encode("\x01".$nonce.sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($text, $context, $nonce, $key));
+}
