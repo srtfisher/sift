@@ -23,6 +23,7 @@ jobs:
     outputs:
       core: ${{ steps.diff.outputs.core }}
       app: ${{ steps.diff.outputs.app }}
+      web: ${{ steps.diff.outputs.web }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,8 +49,11 @@ jobs:
           affects() {
             if grep -qvE "$1" <<< "$files"; then echo true; else echo false; fi
           }
-          echo "core=$(affects '^(app/|docs/|raycast/|site/|\.gitignore$|wrangler\.jsonc$|[^/]+\.md$|$)')" >> "$GITHUB_OUTPUT"
-          echo "app=$(affects '^(docs/|mcp/|raycast/|site/|\.gitignore$|wrangler\.jsonc$|[^/]+\.md$|$)')" >> "$GITHUB_OUTPUT"
+          echo "core=$(affects '^(app/|docs/|raycast/|site/|web/|\.gitignore$|wrangler\.jsonc$|[^/]+\.md$|$)')" >> "$GITHUB_OUTPUT"
+          # The web app's tests read the seal crate's shared vectors.
+          if grep -qE '^(web/|seal/|\.github/workflows/ci\.yml$|unknown$)' <<< "$files"; then web=true; else web=false; fi
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "app=$(affects '^(docs/|mcp/|raycast/|site/|web/|\.gitignore$|wrangler\.jsonc$|[^/]+\.md$|$)')" >> "$GITHUB_OUTPUT"
 
   core:
     needs: changes
@@ -126,8 +130,38 @@ jobs:
           path: app/.build
           key: ${{ steps.swift-cache.outputs.cache-primary-key }}
 
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.4'
+          coverage: none
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: npm ci
+      - run: vendor/bin/pint --test
+      - run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+      - run: npm run types
+      - run: npm test
+      # The PHP tests render pages, which needs the built asset manifest.
+      - run: npm run build
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test
+
   tests:
-    needs: [changes, core, app]
+    needs: [changes, core, app, web]
     # GitHub treats a skipped required check as passed, so this must run even when a job fails.
     if: always()
     runs-on: ubuntu-latest
@@ -137,10 +171,11 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           CORE: ${{ needs.changes.outputs.core }}:${{ needs.core.result }}
           APP: ${{ needs.changes.outputs.app }}:${{ needs.app.result }}
+          WEB: ${{ needs.changes.outputs.web }}:${{ needs.web.result }}
         run: |
-          echo "changes=$CHANGES core=$CORE app=$APP"
+          echo "changes=$CHANGES core=$CORE app=$APP web=$WEB"
           [ "$CHANGES" = success ]
-          for job in "$CORE" "$APP"; do
+          for job in "$CORE" "$APP" "$WEB"; do
             case $job in
               true:success | false:skipped) ;;
               *) exit 1 ;;
