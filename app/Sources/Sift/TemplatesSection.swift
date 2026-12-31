@@ -15,9 +15,6 @@ struct TemplatesSection: View {
                 }
             }
             Button("Add Template…") { editing = Draft(nil) }
-        } header: {
-            Text("Templates")
-            Text("Sift follows the one that fits each call. If none does, you get Sift's usual notes.")
         }
         .onAppear(perform: library.loadTemplates)
         .sheet(item: $editing) { TemplateEditor(draft: $0, library: library) }

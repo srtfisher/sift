@@ -543,10 +543,15 @@ final class AppModel {
 
     func showSettings() {
         setup.refresh()
-        let window = open("settings", title: "Sift Settings", size: NSSize(width: 540, height: 720)) {
+        let window = open("settings", title: "Sift Settings", size: NSSize(width: 780, height: 580)) {
             SettingsView(model: self)
         }
-        window.minSize = NSSize(width: 480, height: 360)
+        window.minSize = NSSize(width: 680, height: 420)
+        // A size remembered from the old, narrower Settings would squeeze the sidebar layout.
+        if window.frame.width < 680 {
+            window.setContentSize(NSSize(width: 780, height: 580))
+            window.center()
+        }
     }
 
     func showAbout() {
