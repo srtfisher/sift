@@ -20,7 +20,7 @@ class ShareController extends Controller
             ->map(fn (Share $share) => [
                 'id' => $share->id,
                 'meeting' => $share->meeting->sync_id,
-                'owner_sealed' => $share->owner_sealed,
+                'action_items' => $share->action_items,
                 'created_at' => $share->created_at?->toIso8601String(),
             ]);
 
@@ -32,27 +32,38 @@ class ShareController extends Controller
         $user = $this->user($request);
         $data = $request->validate([
             'meeting' => ['required', 'uuid'],
-            'sealed' => ['required', 'string'],
-            'owner_sealed' => ['required', 'string', 'max:2048'],
+            'title' => ['present', 'nullable', 'string', 'max:1000'],
+            'started_at' => ['present', 'nullable', 'integer', 'min:0'],
+            'duration_minutes' => ['present', 'nullable', 'integer', 'min:0', 'max:100000'],
+            'markdown' => ['present', 'nullable', 'string'],
+            'action_items' => ['required', 'boolean'],
         ]);
 
-        $bytes = base64_decode($data['sealed'], true);
-        abort_if($bytes === false || $bytes === '', 422, 'The sealed data must be base64.');
-        abort_if(strlen($bytes) > Part::MAX_BYTES, 413, 'A shared copy can be at most 2 MB.');
+        $markdown = $data['markdown'] ?? '';
+        $size = strlen($markdown);
+        abort_if($size > Part::MAX_BYTES, 413, 'A shared copy can be at most 2 MB.');
 
         $existing = Share::find($share);
         abort_if($existing !== null && $existing->user_id !== $user->id, 403);
 
         $full = $existing === null && $user->shares()->count() >= (int) config('sift.account_shares');
         $used = $user->bytesUsed() - ($existing->size ?? 0);
-        abort_if($full || $used + strlen($bytes) > (int) config('sift.account_bytes'), 507, 'This account is full.');
+        abort_if($full || $used + $size > (int) config('sift.account_bytes'), 507, 'This account is full.');
 
         $meeting = $user->meetings()->where('sync_id', $data['meeting'])->whereNull('deleted_at')->first();
         abort_if($meeting === null, 422, 'That meeting isn’t on the web.');
 
         $user->shares()->updateOrCreate(
             ['id' => $share],
-            ['meeting_id' => $meeting->id, 'sealed' => $data['sealed'], 'owner_sealed' => $data['owner_sealed'], 'size' => strlen($bytes)],
+            [
+                'meeting_id' => $meeting->id,
+                'title' => $data['title'] ?? 'Untitled meeting',
+                'started_at' => $data['started_at'],
+                'duration_minutes' => $data['duration_minutes'],
+                'markdown' => $markdown,
+                'action_items' => $data['action_items'],
+                'size' => $size,
+            ],
         );
 
         return response()->noContent();
@@ -63,17 +74,6 @@ class ShareController extends Controller
         abort_if($this->user($request)->shares()->whereKey($share)->delete() === 0, 404);
 
         return response()->noContent();
-    }
-
-    /**
-     * Anyone with the link may fetch the sealed copy. Only the link's key can open it.
-     */
-    public function show(string $share): JsonResponse
-    {
-        $found = Share::find($share);
-        abort_if($found === null, 404);
-
-        return response()->json(['sealed' => $found->sealed]);
     }
 
     private function user(Request $request): User

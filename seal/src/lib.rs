@@ -8,14 +8,12 @@ mod server;
 mod wasm;
 
 pub use keys::{
-    KdfParams, KeyWrap, MIN_PASSPHRASE_CHARS, MasterKey, ShareKey, unwrap_master_key,
-    wrap_master_key, wrap_master_key_with,
-};
-pub use sealed::{
-    ItemContext, open_item, open_share, open_share_owner, seal_item, seal_share, seal_share_owner,
+    KdfParams, KeyWrap, MIN_PASSPHRASE_CHARS, MasterKey, unwrap_master_key, wrap_master_key,
+    wrap_master_key_with,
 };
 #[doc(hidden)]
-pub use sealed::{seal_item_with_nonce, seal_share_with_nonce};
+pub use sealed::seal_item_with_nonce;
+pub use sealed::{ItemContext, open_item, seal_item};
 pub use server::seal_for_server;
 #[doc(hidden)]
 pub use server::{open_as_server, server_public_key};

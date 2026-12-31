@@ -21,7 +21,7 @@ export function SharePanel({
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const [updated, setUpdated] = useState(false)
-  const url = link ? shareUrl(location.origin, link.id, link.key) : ''
+  const url = link ? shareUrl(location.origin, link.id) : ''
 
   async function run(action: () => Promise<void>, after?: () => void) {
     setBusy(true)
@@ -47,7 +47,7 @@ export function SharePanel({
           </h3>
           <p>
             The shared copy has the title, date, summary and decisions{link.actionItems ? ', plus action items and follow-ups' : ' only'}. It
-            opens without signing in. The key to read it is part of the link, so we can’t read the copy either.
+            opens without signing in and isn’t encrypted. AI assistants can read it too: paste the link into a chat.
           </p>
           <div className="link-row">
             <input aria-label="Share link" readOnly value={url} onFocus={event => event.target.select()} />
@@ -92,7 +92,7 @@ export function SharePanel({
           </h3>
           <p>
             Create a read-only copy with the title, date, summary and decisions. Anyone with the link can read it. The transcript, the people
-            and the tags are never included.
+            and the tags are never included. Your synced notes stay encrypted, but this copy isn’t.
           </p>
           <label className="check-row">
             <input type="checkbox" checked={actionItems} onChange={event => setActionItems(event.target.checked)} />

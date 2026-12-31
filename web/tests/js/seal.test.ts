@@ -16,8 +16,6 @@ test('opens every shared vector', () => {
   for (const item of vectors.items) {
     expect(text(seal.openItem(key, item.account, item.meeting, item.part, bytes(item.sealed)))).toBe(item.plaintext)
   }
-  const { share } = vectors
-  expect(text(seal.openShare(bytes(share.key), share.id, bytes(share.sealed)))).toBe(share.plaintext)
 })
 
 test('opens the shared key wrap, and only with its passphrase', () => {

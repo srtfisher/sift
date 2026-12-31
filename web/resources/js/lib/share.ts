@@ -1,12 +1,11 @@
 import { api } from './api'
-import { fromBase64, text, toBase64, toBase64Url, utf8 } from './bytes'
-import type { Seal } from './seal'
-import type { Meeting, Vault } from './vault'
+import { toBase64Url } from './bytes'
+import type { Meeting } from './vault'
 
-/** What a public link shows. It is built in the browser and sealed before it is uploaded. */
+/** What a public link shows. It is built in the browser and uploaded unsealed, so anyone with the link can read it. */
 export type SharedCopy = { title: string; started_at: number | null; duration_minutes: number | null; markdown: string }
 
-export type ShareLink = { id: string; meeting: string; key: Uint8Array; actionItems: boolean }
+export type ShareLink = { id: string; meeting: string; actionItems: boolean }
 
 const ALWAYS = new Map([['decisions', 'Decisions']])
 const WITH_ACTION_ITEMS = new Map([
@@ -52,53 +51,26 @@ export function buildSharedCopy(meeting: Meeting, notes: string, options: { acti
   }
 }
 
-export function shareUrl(origin: string, id: string, key: Uint8Array): string {
-  return `${origin}/s/${id}#${toBase64Url(key)}`
+export function shareUrl(origin: string, id: string): string {
+  return `${origin}/s/${id}`
 }
 
-type OwnerRecord = { meeting: string; key: string; actionItems: boolean }
-
-/** The owner's links, read from the copies of each key sealed under the master key. */
-export async function listShares(vault: Vault, seal: Seal): Promise<ShareLink[]> {
-  const { shares } = await api<{ shares: { id: string; meeting: string; owner_sealed: string }[] }>('GET', '/shares')
-  const links: ShareLink[] = []
-  for (const share of shares) {
-    try {
-      const record: OwnerRecord = JSON.parse(text(seal.openShareOwner(vault.key, vault.account.id, share.id, fromBase64(share.owner_sealed))))
-      links.push({ id: share.id, meeting: share.meeting, key: fromBase64(record.key), actionItems: record.actionItems })
-    } catch {
-      continue
-    }
-  }
-  return links
+export async function listShares(): Promise<ShareLink[]> {
+  const { shares } = await api<{ shares: { id: string; meeting: string; action_items: boolean }[] }>('GET', '/shares')
+  return shares.map(share => ({ id: share.id, meeting: share.meeting, actionItems: share.action_items }))
 }
 
 /** Creates a link, or replaces the copy behind an existing one so its address stays the same. */
-export async function saveShare(vault: Vault, seal: Seal, meeting: Meeting, notes: string, actionItems: boolean, existing?: ShareLink): Promise<ShareLink> {
-  const link: ShareLink = existing
-    ? { ...existing, actionItems }
-    : { id: toBase64Url(crypto.getRandomValues(new Uint8Array(16))), meeting: meeting.id, key: seal.generateShareKey(), actionItems }
-  const copy = buildSharedCopy(meeting, notes, { actionItems })
-  const owner: OwnerRecord = { meeting: meeting.id, key: toBase64Url(link.key), actionItems }
-
-  await api('PUT', `/shares/${link.id}`, {
+export async function saveShare(meeting: Meeting, notes: string, actionItems: boolean, existing?: ShareLink): Promise<ShareLink> {
+  const id = existing?.id ?? toBase64Url(crypto.getRandomValues(new Uint8Array(16)))
+  await api('PUT', `/shares/${id}`, {
     meeting: meeting.id,
-    sealed: toBase64(seal.sealShare(link.key, link.id, utf8(JSON.stringify(copy)))),
-    owner_sealed: toBase64(seal.sealShareOwner(vault.key, vault.account.id, link.id, utf8(JSON.stringify(owner)))),
+    action_items: actionItems,
+    ...buildSharedCopy(meeting, notes, { actionItems }),
   })
-  return link
+  return { id, meeting: meeting.id, actionItems }
 }
 
 export function revokeShare(id: string): Promise<void> {
   return api('DELETE', `/shares/${id}`)
-}
-
-/** Opens a public link's copy with the key from the address. Null when it is gone or the key is wrong. */
-export async function openShare(seal: Seal, id: string, key: string): Promise<SharedCopy | null> {
-  try {
-    const { sealed } = await api<{ sealed: string }>('GET', `/public/shares/${id}`)
-    return JSON.parse(text(seal.openShare(fromBase64(key), id, fromBase64(sealed))))
-  } catch {
-    return null
-  }
 }

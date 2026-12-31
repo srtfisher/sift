@@ -31,6 +31,23 @@ function keyWrap(int $generation = 1): array
     ];
 }
 
+/**
+ * What the browser uploads to make a public link.
+ *
+ * @return array<string, mixed>
+ */
+function sharedCopy(string $meeting, string $markdown = "The launch moves to Friday.\n\n## Decisions\n\n- Launch on Friday"): array
+{
+    return [
+        'meeting' => $meeting,
+        'title' => 'Northwind website launch',
+        'started_at' => 1798000000000,
+        'duration_minutes' => 32,
+        'markdown' => $markdown,
+        'action_items' => false,
+    ];
+}
+
 /** A signed-in account that already has a key, as after turning sync on. */
 function syncingUser(): User
 {

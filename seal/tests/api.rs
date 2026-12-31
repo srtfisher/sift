@@ -1,7 +1,6 @@
 use sift_seal::{
-    Error, ItemContext, KdfParams, KeyWrap, MasterKey, ShareKey, open_item, open_share,
-    open_share_owner, seal_item, seal_share, seal_share_owner, unwrap_master_key, wrap_master_key,
-    wrap_master_key_with,
+    Error, ItemContext, KdfParams, KeyWrap, MasterKey, open_item, seal_item, unwrap_master_key,
+    wrap_master_key, wrap_master_key_with,
 };
 
 const FAST: KdfParams = KdfParams { mem_kib: 64, passes: 1, lanes: 1 };
@@ -147,29 +146,10 @@ fn default_params_are_64_mib_3_1() {
 }
 
 #[test]
-fn share_round_trip_and_wrong_id_fails() {
-    let key = ShareKey::generate();
-    let sealed = seal_share(&key, "share-1", b"shared copy");
-    assert_eq!(open_share(&key, "share-1", &sealed).unwrap(), b"shared copy");
-    assert_eq!(open_share(&key, "share-2", &sealed), Err(Error::Tampered));
-    assert_eq!(open_share(&ShareKey::generate(), "share-1", &sealed), Err(Error::Tampered));
-}
-
-#[test]
-fn share_owner_round_trip_is_separate_from_items() {
-    let key = MasterKey::generate();
-    let sealed = seal_share_owner(&key, "acct-1", "share-1", b"{}");
-    assert_eq!(open_share_owner(&key, "acct-1", "share-1", &sealed).unwrap(), b"{}");
-    assert_eq!(open_share_owner(&key, "acct-2", "share-1", &sealed), Err(Error::Tampered));
-    let as_item = ItemContext { account: "acct-1", meeting: "share-1", part: "" };
-    assert_eq!(open_item(&key, &as_item, &sealed), Err(Error::Tampered));
-}
-
-#[test]
 fn keys_must_be_32_bytes() {
     assert!(matches!(MasterKey::from_bytes(&[0; 31]), Err(Error::Malformed)));
     assert!(MasterKey::from_bytes(&[0; 32]).is_ok());
-    assert!(matches!(ShareKey::from_bytes(&[0; 33]), Err(Error::Malformed)));
+    assert!(matches!(MasterKey::from_bytes(&[0; 33]), Err(Error::Malformed)));
 }
 
 #[test]

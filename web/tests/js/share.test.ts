@@ -68,10 +68,6 @@ test('notes with no headings share only their opening text', () => {
   expect(buildSharedCopy(meeting, 'Just a summary.\n', { actionItems: true }).markdown).toBe('Just a summary.\n')
 })
 
-test('the share URL keeps the key after the #', () => {
-  const url = new URL(shareUrl('https://example.com', 'c2hhcmUtaWQtMDAwMDAwMQ', new Uint8Array(32).fill(255)))
-
-  expect(url.pathname).toBe('/s/c2hhcmUtaWQtMDAwMDAwMQ')
-  expect(url.search).toBe('')
-  expect(url.hash).toBe('#' + '_'.repeat(42) + '8')
+test('the share URL is only the ID', () => {
+  expect(shareUrl('https://example.com', 'c2hhcmUtaWQtMDAwMDAwMQ')).toBe('https://example.com/s/c2hhcmUtaWQtMDAwMDAwMQ')
 })

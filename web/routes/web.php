@@ -6,9 +6,9 @@ use App\Http\Controllers\Auth\LoginLinkController;
 use App\Http\Controllers\Auth\SessionController;
 use App\Http\Controllers\DeviceApprovalController;
 use App\Http\Controllers\LibraryController;
+use App\Http\Controllers\PublicNoteController;
 use App\Http\Controllers\SiteController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 Route::get('/', [SiteController::class, 'home'])->name('home');
 Route::get('/changelog', [SiteController::class, 'changelog'])->name('site.changelog');
@@ -21,9 +21,8 @@ Route::get('/login/{token}', [LoginLinkController::class, 'show'])->name('login.
 Route::post('/login/{token}', [LoginLinkController::class, 'consume'])->middleware('throttle:60,1')->name('login.consume');
 Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
 
-Route::get('/s/{share}', fn (string $share) => Inertia::render('PublicNote', ['id' => $share, 'marketing' => (bool) config('sift.marketing')]))
-    ->where('share', '[A-Za-z0-9_-]{22}')
-    ->name('share.show');
+Route::get('/s/{share}', [PublicNoteController::class, 'show'])->where('share', '[A-Za-z0-9_-]{22}')->name('share.show');
+Route::get('/s/{share}.md', [PublicNoteController::class, 'markdown'])->where('share', '[A-Za-z0-9_-]{22}')->name('share.markdown');
 
 Route::middleware('auth')->group(function () {
     Route::get('/notes', [LibraryController::class, 'show'])->name('notes');

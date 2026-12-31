@@ -6,15 +6,13 @@ use hkdf::Hkdf;
 use sha2::Sha256;
 use zeroize::Zeroizing;
 
-use crate::{Error, MasterKey, ShareKey};
+use crate::{Error, MasterKey};
 
 pub(crate) const VERSION: u8 = 1;
 pub(crate) const NONCE_LEN: usize = 24;
 const TAG_LEN: usize = 16;
 
 const ITEM: &[u8] = b"sift/v1/item";
-const SHARE: &[u8] = b"sift/v1/share";
-const SHARE_OWNER: &[u8] = b"sift/v1/share-owner";
 
 /// Where a sealed part belongs. Opening fails if any of these differ from when it was sealed.
 #[derive(Debug, Clone, Copy)]
@@ -39,42 +37,6 @@ pub fn seal_item_with_nonce(
 
 pub fn open_item(key: &MasterKey, ctx: &ItemContext, sealed: &[u8]) -> Result<Vec<u8>, Error> {
     open(&subkey(key, ITEM), &item_aad(ctx), sealed)
-}
-
-pub fn seal_share(key: &ShareKey, share_id: &str, plaintext: &[u8]) -> Vec<u8> {
-    seal_share_with_nonce(key, share_id, plaintext, &random_nonce())
-}
-
-pub fn seal_share_with_nonce(
-    key: &ShareKey,
-    share_id: &str,
-    plaintext: &[u8],
-    nonce: &[u8; NONCE_LEN],
-) -> Vec<u8> {
-    seal(key.as_bytes(), &aad(SHARE, &[share_id]), plaintext, nonce)
-}
-
-pub fn open_share(key: &ShareKey, share_id: &str, sealed: &[u8]) -> Result<Vec<u8>, Error> {
-    open(key.as_bytes(), &aad(SHARE, &[share_id]), sealed)
-}
-
-pub fn seal_share_owner(
-    key: &MasterKey,
-    account: &str,
-    share_id: &str,
-    plaintext: &[u8],
-) -> Vec<u8> {
-    let aad = aad(SHARE_OWNER, &[account, share_id]);
-    seal(&subkey(key, SHARE_OWNER), &aad, plaintext, &random_nonce())
-}
-
-pub fn open_share_owner(
-    key: &MasterKey,
-    account: &str,
-    share_id: &str,
-    sealed: &[u8],
-) -> Result<Vec<u8>, Error> {
-    open(&subkey(key, SHARE_OWNER), &aad(SHARE_OWNER, &[account, share_id]), sealed)
 }
 
 pub(crate) fn seal(
