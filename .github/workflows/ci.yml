@@ -160,8 +160,32 @@ jobs:
       - run: cp .env.example .env && php artisan key:generate
       - run: php artisan test
 
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup update stable && rustup default stable
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.4'
+          coverage: none
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: composer install --no-interaction --no-progress --prefer-dist
+        working-directory: web
+      - run: npm ci
+        working-directory: web
+      # The core signs in and syncs to a running web app, then the browser's code opens what arrived.
+      - run: scripts/e2e-sync.sh
+
   tests:
-    needs: [changes, core, app, web]
+    needs: [changes, core, app, web, e2e]
     # GitHub treats a skipped required check as passed, so this must run even when a job fails.
     if: always()
     runs-on: ubuntu-latest
@@ -172,10 +196,11 @@ jobs:
           CORE: ${{ needs.changes.outputs.core }}:${{ needs.core.result }}
           APP: ${{ needs.changes.outputs.app }}:${{ needs.app.result }}
           WEB: ${{ needs.changes.outputs.web }}:${{ needs.web.result }}
+          E2E: ${{ (needs.changes.outputs.core == 'true' || needs.changes.outputs.web == 'true') && 'true' || 'false' }}:${{ needs.e2e.result }}
         run: |
-          echo "changes=$CHANGES core=$CORE app=$APP web=$WEB"
+          echo "changes=$CHANGES core=$CORE app=$APP web=$WEB e2e=$E2E"
           [ "$CHANGES" = success ]
-          for job in "$CORE" "$APP" "$WEB"; do
+          for job in "$CORE" "$APP" "$WEB" "$E2E"; do
             case $job in
               true:success | false:skipped) ;;
               *) exit 1 ;;
