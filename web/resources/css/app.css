@@ -320,3 +320,6 @@ label input:not([type=checkbox],[type=radio]) { margin-top:6px }
   .sample-meeting { padding:16px }
   .hint { font-size:13px }
 }
+
+.auth .paper > small { margin-top:16px }
+.auth .paper h2 svg { vertical-align:-2px }
