@@ -5,7 +5,7 @@ This is the design for Sift's optional web companion: a place to read, export an
 ## Goals
 
 - Sync is opt-in. No account, no network calls to Sift's server, until you turn it on.
-- Synced notes are end-to-end encrypted, always. The server stores sealed data and cannot read titles, dates, attendees, tags, notes or transcripts.
+- Synced notes are end-to-end encrypted, always. The server stores sealed data and cannot read titles, dates, attendees, tags, notes or transcripts. The one exception is a copy you choose to share with a public link.
 - On the web you can sign in, read notes and transcripts, export Markdown, create and revoke public links, and delete everything.
 - The Mac stays the source of truth. The audio never leaves it.
 - One person can run and maintain the service.
@@ -20,7 +20,7 @@ This is the design for Sift's optional web companion: a place to read, export an
 ## What must never happen
 
 - A change in the notes folder (moved, renamed, unmounted, pointed somewhere else) deletes anything on the web.
-- The server, its logs or its error reports hold readable note content, a passphrase or an unsealed key.
+- The server, its logs or its error reports hold readable note content (other than a copy shared with a public link), a passphrase or an unsealed key.
 - Turning sync off or deleting the account touches the files on the Mac.
 
 ## Parts
@@ -44,7 +44,6 @@ Until hosting moves, the marketing pages keep deploying to Cloudflare from `site
 - **Master key.** 32 random bytes, made on the device that first turns sync on. It encrypts everything in the account.
 - **Passphrase key.** Derived from the passphrase with Argon2id (64 MiB, 3 passes, 1 lane) and a random 16-byte salt. It does one job: sealing the master key.
 - **Key wrap.** The master key sealed under the passphrase key. The server stores it along with the salt and the Argon2 settings. Key wraps live in their own table and carry a version number, so new kinds of wrap can be added later.
-- **Share key.** 32 random bytes per public link. It only ever exists in the link itself.
 
 The passphrase is at least 4 characters, and Sift shows how strong it is as you type. A short one is your choice to make, but it is the only thing between a leaked copy of the server's data and your notes, so longer is safer. It never leaves the device it is typed on.
 
@@ -52,7 +51,7 @@ The passphrase is at least 4 characters, and Sift shows how strong it is as you 
 
 Everything is sealed with XChaCha20-Poly1305 and a random 24-byte nonce. The choice matches libsodium, which PHP ships with, so the server could open data it has been given a key for (see the MCP phase) without new code.
 
-Each use gets its own subkey from the master key through HKDF-SHA-256 (`sift/v1/item`, `sift/v1/share-owner`). The sealed bytes start with a one-byte format version.
+Items are sealed with a subkey made from the master key through HKDF-SHA-256 (`sift/v1/item`). The sealed bytes start with a one-byte format version.
 
 The associated data binds each sealed item to its place: account ID, meeting ID, part name. The server cannot swap one meeting's notes for another's without the browser noticing. Rolling an item back to an older version is not detected in this version; the Mac is the source of truth and would overwrite it on the next sync.
 
@@ -67,7 +66,7 @@ The associated data binds each sealed item to its place: account ID, meeting ID,
 
 | Situation | Result |
 | --- | --- |
-| The database or a backup leaks | Sealed data, email addresses, sizes and timestamps. No content |
+| The database or a backup leaks | Sealed data, email addresses, sizes and timestamps. No content, except copies shared with a public link |
 | Someone takes over your email | They can sign in and see sealed data. They can delete the account. They cannot read anything without the passphrase |
 | Someone has a public link | They can read that one shared copy until it is revoked |
 | The server is compromised and serves changed JavaScript | It could capture a passphrase typed into the browser. This is the limit of any web app that decrypts in the page. A strict content security policy, no third-party scripts and open source code reduce the risk but do not remove it |
@@ -165,25 +164,26 @@ Devices are listed on the web and in Settings, and each can be signed out on its
 
 The web app is the same code whether Sift runs it or you do, and the Mac app can sync with either: the server address is a setting, chosen before signing in.
 
-A server is private unless told otherwise. By default it has no marketing pages (`/` goes to sign-in), is never indexed, and creates an account only for someone who gives the access token set by whoever runs it. Sift's own deployment turns the marketing pages on and opens sign-up. Because everything is sealed on the Mac, the person running a server cannot read the notes on it either.
+A server is private unless told otherwise. By default it has no marketing pages (`/` goes to sign-in), is never indexed, and creates an account only for someone who gives the access token set by whoever runs it. Sift's own deployment turns the marketing pages on and opens sign-up. Because everything is sealed on the Mac, the person running a server cannot read the notes on it either, apart from copies shared with a public link.
 
 ## Public links
 
 1. In the browser, with the library unlocked, you choose a meeting and which sections to include. The default is the title, date, summary and decisions. Action items and other people's items are a separate choice. The transcript, attendee list and tags are never included.
-2. The browser builds that copy from the notes, makes a share key, seals the copy with it, and uploads the sealed copy. The server records which meeting ID the link belongs to, so it can remove the link when the meeting is deleted.
-3. The link is `/s/{id}#{share key}`. Browsers do not send the part after `#` to a server, so the server stores a copy it cannot read.
-4. So that your own library can show the link again later, the browser also stores the share key sealed under your master key.
-5. Revoking deletes the sealed copy. The link stops working at once. Copies people already saved are theirs.
+2. The browser builds that copy from the notes and uploads it unsealed. The server records which meeting ID the link belongs to, so it can remove the link when the meeting is deleted.
+3. The link is `/s/{id}`, where the ID is 16 random bytes. Whoever has the link can read the copy. Nobody can guess one.
+4. Revoking deletes the copy. The link stops working at once. Copies people already saved are theirs.
 
 A shared copy is a snapshot. It does not change when the notes change; you can replace it from the share panel.
 
-The public page tells other sites nothing about where a visitor came from, is not indexed (nor is any page but the marketing ones), and loads no third-party resources. Without JavaScript it shows only "Shared Sift note", so link previews are generic.
+The public page tells other sites nothing about where a visitor came from, is not indexed (nor is any page but the marketing ones), and loads no third-party resources. Without JavaScript it shows the note as plain Markdown. Link previews can show the note's title.
+
+AI agents can read a shared note without running the page. The same address answers `Accept: text/markdown` with the note as Markdown, following [acceptmarkdown.com](https://acceptmarkdown.com/): quality values are honored, a request for neither HTML nor Markdown gets a 406, and responses carry `Vary: Accept`. Adding `.md` to the address always gives Markdown, for tools that cannot set headers. The page advertises that address in a `Link` header and a `<link rel="alternate">`.
 
 ## Web app
 
 - Laravel with Inertia and React in TypeScript. The pages follow the approved prototype: the blue list, the white reading pane, the Notes and Transcript switch, yellow tags, round action items, and the drifting small-talk bubbles on the sign-in page.
 - Pages: sign in, unlock, library, meeting, share panel, export, settings (devices, passphrase, stay unlocked, delete everything), and the public page. A phone opens on the list and moves to a meeting through normal navigation.
-- The server never renders note content. It sends sealed parts and the browser opens them.
+- The server never renders synced notes. It sends sealed parts and the browser opens them. Only shared copies are readable on the server.
 - Notes are Markdown, so the web renders Markdown and exports it unchanged. The transcript export is the transcript file as is.
 - Search runs in the browser over the decrypted `meta` parts, and over notes it has already opened.
 - Onboarding shows a made-up sample meeting bundled with the page, then explains that sync is turned on from the Mac and that a passphrase protects it.
@@ -218,7 +218,7 @@ Today the site, the README and the privacy page say Sift has no server. When syn
 - Sift works without an account, and your notes are files on your Mac.
 - Sync is there if you want it. Nothing is sent until you turn it on.
 - What you sync is encrypted on your Mac with a passphrase only you know. Sift's server cannot read it.
-- A public link shares only the sections you pick, and you can take it back.
+- A public link shares only the sections you pick, in a copy that is not encrypted, and you can take it back.
 - You can delete everything from the web at any time. The audio never leaves your Mac.
 
 The privacy page's table gains a column for what is sent to Sift's server.

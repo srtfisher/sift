@@ -13,6 +13,12 @@ test('the homepage is the marketing page and can be indexed', function () {
         ->and($response->headers->get('Content-Security-Policy'))->toContain("default-src 'self'");
 });
 
+test('the homepage offers sign-in here, though the copy served elsewhere does not', function () {
+    $this->get('/')->assertSee('<a href="/login">Sign in</a>', false);
+
+    expect((string) file_get_contents(resource_path('site/index.html')))->not->toContain('/login');
+});
+
 test('a signed-in visitor still sees the marketing homepage', function () {
     $this->actingAs(User::factory()->create())->get('/')->assertOk()->assertSee('Get Sift for Mac');
 });

@@ -68,7 +68,7 @@ export default function ApproveAiApp({ client, authToken, state, serverKey, csrf
             <p className="caution">
               <TriangleAlert />
               <span>
-                This is the one exception to “only you can read them.” While {client.name} is connected, Sift’s server can open your
+                This is an exception to “only you can read them.” While {client.name} is connected, Sift’s server can open your
                 notes to pass them along, and {client.name} will see what it reads. You can disconnect it at any time.
               </span>
             </p>

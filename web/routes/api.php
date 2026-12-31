@@ -12,8 +12,6 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/devices/token', [DeviceController::class, 'token'])->middleware('throttle:20,1');
 
-Route::get('/public/shares/{share}', [ShareController::class, 'show'])->where('share', '[A-Za-z0-9_-]{22}')->middleware('throttle:60,1');
-
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/account', [AccountController::class, 'show']);
     Route::delete('/account', [AccountController::class, 'destroy']);

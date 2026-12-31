@@ -34,13 +34,6 @@
       "sealed": "AQQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBOQ9d8eQ_Qtr8JjM7WHwiK0"
     }
   ],
-  "share": {
-    "key": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk",
-    "id": "c2hhcmUtaWQtMDAwMDAwMQ",
-    "nonce": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUF",
-    "plaintext": "{\"title\":\"Northwind website launch\",\"markdown\":\"Launch on Friday.\"}",
-    "sealed": "AQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBb_kAPnDaseT93kPN5vHHWx_5FdxkrlyTQMLmJKDJlvacnl1GdqLf5py6pKKC1dVxdoZAgpnbQMb4yvwPZMfHlCeeB_pNoDH29quj89DT7th-kNo"
-  },
   "wrap": {
     "passphrase": "correct horse battery",
     "wrap": {

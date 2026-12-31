@@ -35,9 +35,7 @@ test('shared copies count toward the account limit', function () {
     config(['sift.account_bytes' => 300]);
     $meeting = '5f0c1c5e-2f0b-4d5e-9b1a-000000000002';
     $this->withHeaders(['If-Match' => '*'])->putJson("/api/v1/items/{$meeting}/meta", ['sealed' => sealed(100), 'generation' => 1]);
-    $share = fn (string $id, int $bytes) => $this->putJson("/api/v1/shares/{$id}", [
-        'meeting' => $meeting, 'sealed' => sealed($bytes), 'owner_sealed' => sealed(),
-    ]);
+    $share = fn (string $id, int $bytes) => $this->putJson("/api/v1/shares/{$id}", sharedCopy($meeting, str_repeat('a', $bytes)));
 
     $share('c2hhcmUtaWQtMDAwMDAwMQ', 150)->assertNoContent();
     $share('c2hhcmUtaWQtMDAwMDAwMg', 51)->assertStatus(507);
@@ -52,9 +50,7 @@ test('an account can have only so many public links', function () {
     config(['sift.account_shares' => 2]);
     $meeting = '5f0c1c5e-2f0b-4d5e-9b1a-000000000002';
     $this->withHeaders(['If-Match' => '*'])->putJson("/api/v1/items/{$meeting}/meta", ['sealed' => sealed(), 'generation' => 1]);
-    $share = fn (string $id) => $this->putJson("/api/v1/shares/{$id}", [
-        'meeting' => $meeting, 'sealed' => sealed(), 'owner_sealed' => sealed(),
-    ]);
+    $share = fn (string $id) => $this->putJson("/api/v1/shares/{$id}", sharedCopy($meeting));
 
     $share('c2hhcmUtaWQtMDAwMDAwMQ')->assertNoContent();
     $share('c2hhcmUtaWQtMDAwMDAwMg')->assertNoContent();

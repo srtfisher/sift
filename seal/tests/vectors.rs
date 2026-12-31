@@ -3,8 +3,8 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use serde::{Deserialize, Serialize};
 use sift_seal::{
-    ItemContext, KdfParams, KeyWrap, MasterKey, ShareKey, open_item, open_share,
-    seal_item_with_nonce, seal_share_with_nonce, unwrap_master_key, wrap_master_key_with,
+    ItemContext, KdfParams, KeyWrap, MasterKey, open_item, seal_item_with_nonce, unwrap_master_key,
+    wrap_master_key_with,
 };
 
 const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/vectors.json");
@@ -13,7 +13,6 @@ const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/vectors.json");
 struct Vectors {
     master_key: String,
     items: Vec<Item>,
-    share: Share,
     wrap: Wrap,
     server: Server,
 }
@@ -31,15 +30,6 @@ struct Item {
     account: String,
     meeting: String,
     part: String,
-    nonce: String,
-    plaintext: String,
-    sealed: String,
-}
-
-#[derive(Serialize, Deserialize)]
-struct Share {
-    key: String,
-    id: String,
     nonce: String,
     plaintext: String,
     sealed: String,
@@ -68,16 +58,6 @@ fn vectors_match() {
         let nonce = bytes(&item.nonce).try_into().unwrap();
         assert_eq!(seal_item_with_nonce(&key, &ctx, item.plaintext.as_bytes(), &nonce), sealed);
     }
-
-    let share = &vectors.share;
-    let share_key = ShareKey::from_bytes(&bytes(&share.key)).unwrap();
-    let sealed = bytes(&share.sealed);
-    assert_eq!(open_share(&share_key, &share.id, &sealed).unwrap(), share.plaintext.as_bytes());
-    let nonce = bytes(&share.nonce).try_into().unwrap();
-    assert_eq!(
-        seal_share_with_nonce(&share_key, &share.id, share.plaintext.as_bytes(), &nonce),
-        sealed
-    );
 
     let server = &vectors.server;
     assert_eq!(
@@ -121,21 +101,6 @@ fn write_vectors() {
         })
         .collect();
 
-    let share_key = ShareKey::from_bytes(&[9; 32]).unwrap();
-    let share_plaintext = r#"{"title":"Northwind website launch","markdown":"Launch on Friday."}"#;
-    let share = Share {
-        key: B64.encode(share_key.as_bytes()),
-        id: "c2hhcmUtaWQtMDAwMDAwMQ".into(),
-        nonce: B64.encode([5; 24]),
-        plaintext: share_plaintext.into(),
-        sealed: B64.encode(seal_share_with_nonce(
-            &share_key,
-            "c2hhcmUtaWQtMDAwMDAwMQ",
-            share_plaintext.as_bytes(),
-            &[5; 24],
-        )),
-    };
-
     let passphrase = "correct horse battery";
     let kdf = KdfParams { mem_kib: 64, passes: 1, lanes: 1 };
     let wrap = Wrap {
@@ -152,6 +117,6 @@ fn write_vectors() {
         sealed: B64.encode(sift_seal::seal_for_server(&public, key.as_bytes()).unwrap()),
     };
 
-    let vectors = Vectors { master_key: B64.encode(key.as_bytes()), items, share, wrap, server };
+    let vectors = Vectors { master_key: B64.encode(key.as_bytes()), items, wrap, server };
     std::fs::write(PATH, serde_json::to_string_pretty(&vectors).unwrap() + "\n").unwrap();
 }

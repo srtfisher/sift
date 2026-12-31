@@ -1,31 +1,20 @@
-import { Head } from '@inertiajs/react'
+import { Head, router } from '@inertiajs/react'
 import { CalendarDays, Clock3, Globe2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { ExportPanel } from '../components/ExportPanel'
 import { fullDate, timeLabel } from '../lib/dates'
 import { fileName, notesMarkdown } from '../lib/export'
 import { Markdown } from '../lib/markdown'
-import { loadSeal } from '../lib/seal'
-import { openShare, type SharedCopy } from '../lib/share'
+import type { SharedCopy } from '../lib/share'
 
-export default function PublicNote({ id, marketing }: { id: string; marketing: boolean }) {
-  const [copy, setCopy] = useState<SharedCopy | null>()
+export default function PublicNote({ id, marketing, note: copy }: { id: string; marketing: boolean; note: SharedCopy | null }) {
   const home = marketing ? '/' : 'https://siftnotes.xyz/'
 
   useEffect(() => {
-    let active = true
-    const key = location.hash.slice(1)
-    async function open() {
-      const opened = key ? await openShare(await loadSeal(), id, key) : null
-      if (active) setCopy(opened)
-    }
-    open()
-    window.addEventListener('focus', open)
-    return () => {
-      active = false
-      window.removeEventListener('focus', open)
-    }
-  }, [id])
+    const refresh = () => router.reload({ only: ['note'] })
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [])
 
   const meeting = copy && {
     id,
@@ -81,7 +70,7 @@ export default function PublicNote({ id, marketing }: { id: string; marketing: b
             <ExportPanel content={notesMarkdown(meeting, copy.markdown)} name={fileName(meeting)} />
           </>
         ) : (
-          <h2>{copy === undefined ? 'Opening note…' : 'This link is no longer available.'}</h2>
+          <h2>This link is no longer available.</h2>
         )}
       </div>
     </main>

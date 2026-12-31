@@ -1,6 +1,6 @@
 # Sift on the web
 
-The optional web companion for Sift: a place to read, export and share the notes a Mac has synced. Everything it stores is sealed on the Mac first, so the server cannot read it. The design is in [docs/web-sync.md](../docs/web-sync.md).
+The optional web companion for Sift: a place to read, export and share the notes a Mac has synced. Synced notes are sealed on the Mac first, so the server cannot read them. Only a copy shared with a public link is readable. The design is in [docs/web-sync.md](../docs/web-sync.md).
 
 ## Run it
 
@@ -33,7 +33,7 @@ Sift on the Mac can sync to any server running this app: set the server address 
 
 Before going live, set `APP_ENV=production`, `APP_DEBUG=false` and `SESSION_SECURE_COOKIE=true`. The strict content security policy is only sent outside the `local` environment. If the app sits behind a load balancer or proxy, set `TRUSTED_PROXIES` to its addresses (or `*`), or rate limits will treat every visitor as one.
 
-Existing accounts can always sign in. The server needs a database (SQLite works for one person, PostgreSQL otherwise) and a way to send mail for sign-in links. Everything it stores is sealed on the Mac, so the person running the server cannot read the notes either.
+Existing accounts can always sign in. The server needs a database (SQLite works for one person, PostgreSQL otherwise) and a way to send mail for sign-in links. Synced notes are sealed on the Mac, so the person running the server can read only the copies shared with a public link.
 
 ## Check it
 

@@ -165,8 +165,7 @@ function Workspace({ email, vault, meetings, lock }: { email: string; vault: Vau
 
   useEffect(() => {
     let active = true
-    loadSeal()
-      .then(seal => listShares(vault, seal))
+    listShares()
       .then(list => active && setLinks(Object.fromEntries(list.map(link => [link.meeting, link]))))
       .catch(() => undefined)
     return () => {
@@ -379,7 +378,7 @@ function Workspace({ email, vault, meetings, lock }: { email: string; vault: Vau
             ready={typeof parts === 'object' && parts.notes !== null}
             save={async actionItems => {
               if (typeof parts !== 'object' || parts.notes === null) return
-              const link = await saveShare(vault, await loadSeal(), current, parts.notes, actionItems, links[current.id])
+              const link = await saveShare(current, parts.notes, actionItems, links[current.id])
               setLinks(all => ({ ...all, [current.id]: link }))
             }}
             revoke={async () => {

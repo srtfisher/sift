@@ -22,10 +22,6 @@ const MAX_LANES: u32 = 8;
 #[derive(Clone, Zeroize, ZeroizeOnDrop)]
 pub struct MasterKey([u8; 32]);
 
-/// The key for one public link. It only ever travels in the link itself.
-#[derive(Clone, Zeroize, ZeroizeOnDrop)]
-pub struct ShareKey([u8; 32]);
-
 macro_rules! key_methods {
     ($name:ident) => {
         impl $name {
@@ -44,7 +40,6 @@ macro_rules! key_methods {
     };
 }
 key_methods!(MasterKey);
-key_methods!(ShareKey);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KdfParams {
