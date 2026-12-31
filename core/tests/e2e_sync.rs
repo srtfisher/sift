@@ -13,7 +13,11 @@ const PASSPHRASE: &str = "correct horse battery staple";
 
 fn artisan(web: &Path, args: &[&str]) -> String {
     let output = Command::new("php").arg("artisan").args(args).current_dir(web).output().unwrap();
-    assert!(output.status.success(), "artisan {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "artisan {args:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     String::from_utf8(output.stdout).unwrap().trim().lines().last().unwrap_or_default().to_owned()
 }
 
@@ -52,7 +56,9 @@ fn a_mac_signs_in_and_syncs_to_the_web_app() {
     let request = sync.begin_connect("End-to-end Mac");
     let challenge = request.url.rsplit("challenge=").next().unwrap();
     let code = artisan(&web, &["sift:approve-device", EMAIL, "End-to-end Mac", challenge]);
-    assert!(sync.finish_connect(&code, "the-wrong-verifier-the-wrong-verifier-0123456789").is_err());
+    assert!(
+        sync.finish_connect(&code, "the-wrong-verifier-the-wrong-verifier-0123456789").is_err()
+    );
     let token = sync.finish_connect(&code, &request.verifier).unwrap();
     assert!(sync.finish_connect(&code, &request.verifier).is_err(), "a code works once");
 
@@ -62,12 +68,34 @@ fn a_mac_signs_in_and_syncs_to_the_web_app() {
     assert!(sync.unlock(&token, "not the passphrase at all").is_err());
 
     let launch_notes = "The launch moves to Friday.\n\n## Your action items\n\n- [ ] Send the budget\n\n## Decisions\n\n- Launch on Friday\n";
-    let launch = meeting(&archive, "a", "Northwind website launch", launch_notes, "**Priya Shah** 0:08\nAre we still on for Friday?\n");
-    let standup = meeting(&archive, "b", "Daily standup", "Search is ready to try.\n", "**Marcus Lane** 0:15\nImports are passing now.\n");
-    let scrapped = meeting(&archive, "c", "Scrapped idea", "Never mind.\n", "**Marcus Lane** 0:01\nNever mind.\n");
+    let launch = meeting(
+        &archive,
+        "a",
+        "Northwind website launch",
+        launch_notes,
+        "**Priya Shah** 0:08\nAre we still on for Friday?\n",
+    );
+    let standup = meeting(
+        &archive,
+        "b",
+        "Daily standup",
+        "Search is ready to try.\n",
+        "**Marcus Lane** 0:15\nImports are passing now.\n",
+    );
+    let scrapped = meeting(
+        &archive,
+        "c",
+        "Scrapped idea",
+        "Never mind.\n",
+        "**Marcus Lane** 0:01\nNever mind.\n",
+    );
 
     assert_eq!(sync.run(&token, &key).unwrap(), SyncReport { pushed: 9, deleted: 0, failed: 0 });
-    assert_eq!(sync.run(&token, &key).unwrap(), SyncReport::default(), "a second run has nothing to do");
+    assert_eq!(
+        sync.run(&token, &key).unwrap(),
+        SyncReport::default(),
+        "a second run has nothing to do"
+    );
 
     // Edit one meeting, and delete another the way Sift does.
     let edited = "Search is ready, and it stays internal until Monday.\n";
