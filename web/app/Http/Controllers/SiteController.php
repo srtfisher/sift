@@ -19,7 +19,16 @@ class SiteController extends Controller
             return redirect()->route('login');
         }
 
-        return self::page('index.html');
+        // The copy in site/ is also served on its own, where there is nothing to sign in to,
+        // so the link is added here.
+        $page = self::page('index.html');
+        $page->setContent(str_replace(
+            "<a href=\"#get\">Get Sift</a>\n  </nav>",
+            "<a href=\"#get\">Get Sift</a>\n    <a href=\"/login\">Sign in</a>\n  </nav>",
+            (string) $page->getContent(),
+        ));
+
+        return $page;
     }
 
     public function changelog(): Response
