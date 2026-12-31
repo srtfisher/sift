@@ -24,6 +24,9 @@ class SecurityHeaders
         // is how Sanctum tells that a request comes from these pages.
         $response->headers->set('Referrer-Policy', 'same-origin');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
+        if ($request->isSecure()) {
+            $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+        }
         if (! config('sift.marketing') || ! $request->routeIs('home', 'site.*')) {
             $response->headers->set('X-Robots-Tag', 'noindex');
         }

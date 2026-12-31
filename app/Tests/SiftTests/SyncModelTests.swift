@@ -14,6 +14,7 @@ nonisolated private final class FakeSync: SyncBackend, @unchecked Sendable {
     var runs = 0
     var deleted: [String] = []
     var whileRunning: (() -> Void)?
+    var failures: UInt32 = 0
 
     func syncStatus() -> SyncStatus { status }
     func syncSetServer(server: String) throws { status.server = server }
@@ -45,7 +46,7 @@ nonisolated private final class FakeSync: SyncBackend, @unchecked Sendable {
         runs += 1
         whileRunning?()
         whileRunning = nil
-        return SyncReport(pushed: 1, deleted: 0, failed: 0)
+        return SyncReport(pushed: 1, deleted: 0, failed: failures)
     }
     func syncMarkDeleted(folder: String) throws { deleted.append(folder) }
     func syncRemoveFromWeb(token: String, syncId: String) throws {}
@@ -191,6 +192,42 @@ struct SyncModelTests {
         model.reload()
         model.markDeleted("2026-12-22 1400 Weekly sync")
         #expect(backend.deleted == ["2026-12-22 1400 Weekly sync"])
+    }
+
+    @Test func anInterruptedFirstSetupStillLetsTheOwnerChooseAPassphrase() async {
+        let backend = FakeSync()
+        let secrets = MemorySecrets()
+        secrets.write(SyncModel.tokenKey, Data("device-token".utf8))
+        backend.status.signedIn = true
+        let (model, _) = model(backend, secrets: secrets)
+        #expect(model.phase == .needsPassphrase(isNew: false), "after a restart Sift does not know yet")
+
+        await model.submit(passphrase: "a long enough passphrase")
+
+        #expect(model.phase == .on && model.problem == nil)
+        #expect(secrets.read(SyncModel.keyKey) != nil)
+    }
+
+    @Test func aRunWithFailuresSaysSoAndTriesAgainLater() async {
+        let backend = FakeSync()
+        let secrets = MemorySecrets()
+        secrets.write(SyncModel.tokenKey, Data("device-token".utf8))
+        secrets.write(SyncModel.keyKey, Data(repeating: 7, count: 32))
+        backend.status.signedIn = true
+        backend.status.enabled = true
+        backend.failures = 2
+        let (model, _) = model(backend, secrets: secrets)
+
+        await model.sync()
+
+        #expect(model.problem == "Some meetings couldn't be synced yet. Sift will try again.")
+        #expect(model.retryDelay == .seconds(120))
+        await model.sync()
+        #expect(model.retryDelay == .seconds(600))
+
+        backend.failures = 0
+        await model.sync()
+        #expect(model.problem == nil && model.retryDelay == nil)
     }
 
     @Test func theSectionIsHiddenUnlessSyncAvailableIsSet() {

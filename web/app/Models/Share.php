@@ -16,9 +16,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $user_id
  * @property string $sealed
  * @property string $owner_sealed
+ * @property int $size
  * @property-read Meeting $meeting
  */
-#[Fillable(['id', 'meeting_id', 'sealed', 'owner_sealed'])]
+#[Fillable(['id', 'meeting_id', 'sealed', 'owner_sealed', 'size'])]
 class Share extends Model
 {
     public $incrementing = false;

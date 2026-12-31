@@ -26,6 +26,12 @@ struct Model {
     bodies: Vec<String>,
     puts: u32,
     offline: bool,
+    /// Answers 429 to every push after this many.
+    busy_after: Option<u32>,
+    /// A part name the server calls too large.
+    too_large: Option<&'static str>,
+    /// Run once, during the first push, to stand in for something the owner does mid-sync.
+    during_first_push: Option<Box<dyn FnOnce() + Send>>,
 }
 
 /// A stand-in for the sync server that follows the same rules for versions and tombstones.
@@ -106,6 +112,15 @@ impl Model {
             }
             ("PUT", ["items", meeting, part]) => {
                 self.puts += 1;
+                if let Some(action) = self.during_first_push.take() {
+                    action();
+                }
+                if self.busy_after.is_some_and(|limit| self.puts > limit) {
+                    return (429, Value::Null);
+                }
+                if self.too_large == Some(*part) {
+                    return (413, Value::Null);
+                }
                 let stored = self
                     .meetings
                     .entry((*meeting).to_owned())
@@ -590,4 +605,100 @@ fn the_connect_link_carries_a_challenge_for_its_verifier() {
         )
     );
     assert_ne!(sync.begin_connect("Mac").verifier, request.verifier);
+}
+
+#[test]
+fn turning_sync_off_during_a_run_stops_it_and_stays_off() {
+    let server = Server::start();
+    let mac = Mac::syncing(&server);
+    for id in ["a", "b", "c"] {
+        mac.meeting(id, &format!("Meeting {id}"), "Notes.\n");
+    }
+    let owner = Sync::new(mac.state_path.clone(), mac.archive.clone());
+    server.model().during_first_push = Some(Box::new(move || owner.set_enabled(false).unwrap()));
+
+    let report = mac.run();
+
+    assert!(report.pushed <= 4, "the run stopped after the meeting it was on");
+    assert!(!mac.state().enabled, "the owner's choice was not overwritten");
+    assert_eq!(mac.run(), SyncReport::default());
+}
+
+#[test]
+fn a_delete_marked_during_a_run_is_kept() {
+    let server = Server::start();
+    let mac = Mac::syncing(&server);
+    let first = mac.meeting("a", "First", "Notes.\n");
+    mac.meeting("b", "Second", "Notes.\n");
+    mac.run();
+    let id = mac.archive.sync_id(&first).unwrap();
+    let revision = mac.archive.read(&first).unwrap().revision;
+    mac.archive.write(&first, "## Decisions\n\n- Changed\n", &revision).unwrap();
+
+    let owner = Sync::new(mac.state_path.clone(), mac.archive.clone());
+    let folder = first.clone();
+    server.model().during_first_push = Some(Box::new(move || owner.mark_deleted(&folder).unwrap()));
+    mac.run();
+
+    assert_eq!(mac.state().pending_deletes, vec![id.clone()]);
+    std::fs::remove_dir_all(mac.archive.resolve(&first).unwrap()).unwrap();
+    assert_eq!(mac.run().deleted, 1);
+    assert!(server.model().meetings[&id].deleted);
+}
+
+#[test]
+fn a_busy_server_stops_the_run_and_counts_a_failure() {
+    let server = Server::start();
+    let mac = Mac::syncing(&server);
+    for id in ["a", "b", "c"] {
+        mac.meeting(id, &format!("Meeting {id}"), "Notes.\n");
+    }
+    server.model().busy_after = Some(5);
+
+    let report = mac.run();
+
+    assert_eq!((report.pushed, report.failed), (5, 1));
+    assert_eq!(server.model().puts, 6, "it stopped asking once the server said it was busy");
+    assert!(mac.state().last_synced_at.is_none());
+
+    server.model().busy_after = None;
+    assert_eq!(mac.run(), SyncReport { pushed: 7, deleted: 0, failed: 0 });
+}
+
+#[test]
+fn an_oversized_part_does_not_block_the_others() {
+    let server = Server::start();
+    let mac = Mac::syncing(&server);
+    mac.meeting("a", "Weekly sync", "Notes.\n");
+    server.model().too_large = Some("transcript");
+
+    let report = mac.run();
+
+    assert_eq!((report.pushed, report.failed), (3, 1));
+    let id = only_id(&mac);
+    assert!(server.model().meetings[&id].parts.contains_key("my-notes"));
+    assert!(mac.sync.status().paused.is_none());
+}
+
+#[test]
+fn a_folder_with_no_notes_file_is_left_alone() {
+    let server = Server::start();
+    let mac = Mac::syncing(&server);
+    mac.meeting("a", "Weekly sync", "Notes.\n");
+    let bare = mac.archive.root().join("Hand-made folder");
+    std::fs::create_dir(&bare).unwrap();
+    std::fs::write(bare.join("Transcript.md"), "**Priya Shah** 0:01\nHello\n").unwrap();
+
+    assert_eq!(mac.run().pushed, 4);
+
+    assert!(!bare.join(NOTES).exists(), "sync did not create a notes file");
+    assert_eq!(server.model().meetings.len(), 1);
+}
+
+#[test]
+fn deleting_a_meeting_the_server_never_had_is_not_an_error() {
+    let server = Server::start();
+    let mac = Mac::syncing(&server);
+
+    assert!(mac.sync.remove_from_web(TOKEN, "5f0c1c5e-2f0b-4d5e-9b1a-00000000ffff").is_ok());
 }

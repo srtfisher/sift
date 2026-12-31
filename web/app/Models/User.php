@@ -76,9 +76,10 @@ class User extends Authenticatable implements PasskeyUser
         return $this->keyWraps()->where('kind', KeyWrap::PASSPHRASE)->first();
     }
 
-    /** Bytes of sealed data stored for this account. */
+    /** Bytes of sealed data stored for this account, public links included. */
     public function bytesUsed(): int
     {
-        return (int) Part::whereIn('meeting_id', $this->meetings()->select('id'))->sum('size');
+        return (int) Part::whereIn('meeting_id', $this->meetings()->select('id'))->sum('size')
+            + (int) $this->shares()->sum('size');
     }
 }

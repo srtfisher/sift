@@ -19,6 +19,8 @@ use std::sync::Mutex;
 
 /// One sync at a time, so two runs never push the same part twice.
 static RUNNING: Mutex<()> = Mutex::new(());
+/// Held for each read-change-save of `sync.json`.
+static STATE: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct SyncStatus {
@@ -137,16 +139,16 @@ impl Sync {
 
     /// Finishes signing in and returns this Mac's token, for the app to keep in the Keychain.
     pub fn finish_connect(&self, code: &str, verifier: &str) -> Result<String> {
-        let mut state = self.state();
-        let (token, account) = Client::exchange(state.server(), code, verifier)?;
-        if state.account_id.as_deref().is_some_and(|id| id != account.id) {
-            state.meetings.clear();
-            state.pending_deletes.clear();
-        }
-        state.account_id = Some(account.id);
-        state.email = Some(account.email);
-        state.paused = None;
-        state.save(&self.state_path)?;
+        let (token, account) = Client::exchange(self.state().server(), code, verifier)?;
+        self.update(|state| {
+            if state.account_id.as_deref().is_some_and(|id| id != account.id) {
+                state.meetings.clear();
+                state.pending_deletes.clear();
+            }
+            state.account_id = Some(account.id);
+            state.email = Some(account.email);
+            state.paused = None;
+        })?;
         Ok(token)
     }
 
@@ -192,79 +194,82 @@ impl Sync {
     }
 
     fn unlocked(&self, generation: u32) -> Result<()> {
-        let mut state = self.state();
-        state.generation = generation;
-        state.enabled = true;
-        state.paused = None;
-        state.notes_dir = Some(self.archive.root().to_owned());
-        state.save(&self.state_path)
+        let root = self.archive.root().to_owned();
+        self.update(|state| {
+            state.generation = generation;
+            state.enabled = true;
+            state.paused = None;
+            state.notes_dir = Some(root);
+        })
     }
 
     /// Turning sync off stops pushing. What is on the web stays there.
     pub fn set_enabled(&self, enabled: bool) -> Result<()> {
-        let mut state = self.state();
-        state.enabled = enabled && state.signed_in();
-        if state.enabled {
-            // Turning sync back on is how the owner confirms a notes folder that moved.
-            state.notes_dir = Some(self.archive.root().to_owned());
-            state.paused = None;
-        }
-        state.save(&self.state_path)
+        let root = self.archive.root().to_owned();
+        self.update(|state| {
+            state.enabled = enabled && state.signed_in();
+            if state.enabled {
+                // Turning sync back on is how the owner confirms a notes folder that moved.
+                state.notes_dir = Some(root);
+                state.paused = None;
+            }
+        })
     }
 
     /// Forgets the account on this Mac. The web copy and the notes are untouched.
     pub fn disconnect(&self) -> Result<()> {
-        let server = self.state().server;
-        State { server, ..State::default() }.save(&self.state_path)
+        self.update(|state| {
+            *state = State { server: std::mem::take(&mut state.server), ..State::default() }
+        })
     }
 
     /// Records that Sift is deleting a meeting, so the next sync deletes it on the web too.
     /// Call it before the folder goes, while its `sync_id` can still be read.
     pub fn mark_deleted(&self, folder: &str) -> Result<()> {
-        let mut state = self.state();
-        let id = self.archive.sync_id(folder).or_else(|| {
-            state
-                .meetings
-                .iter()
-                .find(|(_, synced)| synced.folder == folder)
-                .map(|(id, _)| id.clone())
-        });
-        let Some(id) = id.filter(|id| state.meetings.contains_key(id)) else {
-            return Ok(());
-        };
-        if !state.pending_deletes.contains(&id) {
-            state.pending_deletes.push(id);
-        }
-        state.save(&self.state_path)
+        let on_disk = self.archive.sync_id(folder);
+        self.update(|state| {
+            let id = on_disk.or_else(|| {
+                state
+                    .meetings
+                    .iter()
+                    .find(|(_, synced)| synced.folder == folder)
+                    .map(|(id, _)| id.clone())
+            });
+            if let Some(id) = id.filter(|id| state.meetings.contains_key(id))
+                && !state.pending_deletes.contains(&id)
+            {
+                state.pending_deletes.push(id);
+            }
+        })
     }
 
     /// Deletes a meeting on the web that is no longer on this Mac.
     pub fn remove_from_web(&self, token: &str, sync_id: &str) -> Result<()> {
         let version = self.client(token).delete(sync_id)?;
-        let mut state = self.state();
-        if let Some(synced) = state.meetings.get_mut(sync_id) {
-            synced.tombstone = Some(version);
-            synced.parts.clear();
-        }
-        state.save(&self.state_path)
+        self.update(|state| {
+            if let Some(synced) = state.meetings.get_mut(sync_id) {
+                synced.tombstone = Some(version);
+                synced.parts.clear();
+            }
+        })
     }
 
     /// Lets the next sync bring back a meeting that another Mac deleted on the web.
     pub fn sync_again(&self, token: &str, sync_id: &str) -> Result<()> {
         let tombstone = self.client(token).tombstone(sync_id)?;
-        let mut state = self.state();
-        if let Some(synced) = state.meetings.get_mut(sync_id) {
-            synced.tombstone = tombstone;
-            synced.refused = false;
-            synced.parts.clear();
-        }
-        state.save(&self.state_path)
+        self.update(|state| {
+            if let Some(synced) = state.meetings.get_mut(sync_id) {
+                synced.tombstone = tombstone;
+                synced.refused = false;
+                synced.parts.clear();
+            }
+        })
     }
 
     /// Pushes whatever changed since the last run.
     pub fn run(&self, token: &str, key: &[u8]) -> Result<SyncReport> {
         let _running = RUNNING.lock().held();
-        let mut state = self.state();
+        let state = self.state();
         let mut report = SyncReport::default();
         if !state.enabled || !state.signed_in() {
             return Ok(report);
@@ -274,7 +279,6 @@ impl Sync {
         let root = self.archive.root().to_owned();
         if !root.is_dir() {
             return self.pause(
-                state,
                 "Sift can't find your notes folder, so sync is paused. Nothing was deleted.",
             );
         }
@@ -282,61 +286,67 @@ impl Sync {
             && !state.meetings.is_empty()
         {
             return self.pause(
-                state,
                 "Your notes folder changed, so sync is paused. Turn sync off and on again to sync the new folder. Nothing was deleted.",
             );
         }
-        state.notes_dir = Some(root);
 
         let client = self.client(token);
         let account = client.account()?;
         if state.account_id.as_deref() != Some(account.id.as_str()) {
-            return self.pause(
-                state,
-                "This Mac is signed in to a different account. Sign in again to sync.",
-            );
+            return self
+                .pause("This Mac is signed in to a different account. Sign in again to sync.");
         }
         if account.generation.is_some_and(|server| server > state.generation) {
-            return self.pause(
-                state,
-                "Your sync key changed on another device. Enter your passphrase again.",
-            );
+            return self
+                .pause("Your sync key changed on another device. Enter your passphrase again.");
         }
-        state.paused = None;
+        self.update(|state| {
+            state.notes_dir = Some(root);
+            state.paused = None;
+        })?;
 
-        let folders = self.by_sync_id(&mut state);
+        let folders = self.by_sync_id(&state);
 
-        for id in std::mem::take(&mut state.pending_deletes) {
-            if folders.iter().any(|(found, _)| *found == id) {
+        for id in self.state().pending_deletes {
+            let back = folders.iter().find(|(found, _)| *found == id);
+            if back.is_some_and(|(_, folder)| self.archive.resolve(folder).is_ok()) {
                 // The folder is back, so the deletion was undone before it was ever sent.
+                self.update(|state| state.pending_deletes.retain(|pending| *pending != id))?;
                 continue;
             }
             match client.delete(&id) {
                 Ok(version) => {
-                    if let Some(synced) = state.meetings.get_mut(&id) {
-                        synced.tombstone = Some(version);
-                        synced.parts.clear();
-                    }
+                    self.update(|state| {
+                        state.pending_deletes.retain(|pending| *pending != id);
+                        if let Some(synced) = state.meetings.get_mut(&id) {
+                            synced.tombstone = Some(version);
+                            synced.parts.clear();
+                        }
+                    })?;
                     report.deleted += 1;
                 }
-                Err(_) => {
-                    state.pending_deletes.push(id);
-                    report.failed += 1;
-                }
+                Err(_) => report.failed += 1,
             }
         }
-        state.save(&self.state_path)?;
 
         for (id, folder) in folders {
-            let Some(scanned) = scan::scan(&self.archive, &folder) else { continue };
-            let synced = state.meetings.entry(id.clone()).or_default();
-            synced.folder = folder;
-            synced.title = scanned.title;
-            if synced.refused {
+            // Read again each time: the owner may have turned sync off, signed out or
+            // deleted this meeting since the run began.
+            let now = self.state();
+            if !now.enabled || now.account_id.as_deref() != Some(account.id.as_str()) {
+                break;
+            }
+            if now.pending_deletes.contains(&id) {
                 continue;
             }
+            let Some(scanned) = scan::scan(&self.archive, &folder) else { continue };
+            let mut synced = now.meetings.get(&id).cloned().unwrap_or_default();
+            synced.folder = folder;
+            synced.title = scanned.title;
+
+            let mut stop = None;
             let ctx = |part| ItemContext { account: &account.id, meeting: &id, part };
-            for (part, text) in &scanned.parts {
+            for (part, text) in scanned.parts.iter().filter(|_| !synced.refused) {
                 let hash = scan::hash(text);
                 let known = synced.parts.get(*part);
                 if synced.tombstone.is_none() && known.is_some_and(|pushed| pushed.hash == hash) {
@@ -345,12 +355,12 @@ impl Sync {
                 let sealed = sift_seal::seal_item(&key, &ctx(part), text.as_bytes());
                 let mut seen =
                     known.map(|pushed| pushed.version).filter(|_| synced.tombstone.is_none());
-                let mut outcome =
-                    client.push(&id, part, &sealed, state.generation, seen, synced.tombstone);
+                let push =
+                    |seen| client.push(&id, part, &sealed, now.generation, seen, synced.tombstone);
+                let mut outcome = push(seen);
                 if let Ok(Push::Stale { version }) = outcome {
                     seen = (version > 0).then_some(version);
-                    outcome =
-                        client.push(&id, part, &sealed, state.generation, seen, synced.tombstone);
+                    outcome = push(seen);
                 }
                 match outcome {
                     Ok(Push::Stored { version }) => {
@@ -362,37 +372,55 @@ impl Sync {
                         synced.refused = true;
                         break;
                     }
+                    Ok(Push::TooLarge) => report.failed += 1,
                     Ok(Push::KeyOutOfDate) => {
-                        return self.pause(
-                            state,
+                        stop = Some(Some(
                             "Your sync key changed on another device. Enter your passphrase again.",
-                        );
+                        ));
+                        break;
                     }
                     Ok(Push::Full) => {
-                        return self.pause(
-                            state,
+                        stop = Some(Some(
                             "Your sync account is full. Remove meetings from the web to make room.",
-                        );
+                        ));
+                        break;
                     }
-                    Ok(Push::Stale { .. }) | Err(_) => {
+                    // Nothing more will get through for now, so stop asking.
+                    Ok(Push::Busy) | Ok(Push::Stale { .. }) | Err(_) => {
                         report.failed += 1;
+                        stop = Some(None);
                         break;
                     }
                 }
             }
-            state.save(&self.state_path)?;
+            self.update(|state| state.meetings.insert(id, synced))?;
+            match stop {
+                Some(Some(why)) => return self.pause(why),
+                Some(None) => break,
+                None => {}
+            }
         }
 
         if report.failed == 0 {
-            state.last_synced_at = Some(jiff::Timestamp::now().as_millisecond());
+            self.update(|state| {
+                state.last_synced_at = Some(jiff::Timestamp::now().as_millisecond())
+            })?;
         }
-        state.save(&self.state_path)?;
         Ok(report)
     }
 
-    fn pause(&self, mut state: State, why: &str) -> Result<SyncReport> {
-        state.paused = Some(why.to_owned());
+    /// Changes the saved state in one step, so a sync that is running and something the
+    /// owner does at the same time never overwrite each other.
+    fn update<T>(&self, change: impl FnOnce(&mut State) -> T) -> Result<T> {
+        let _guard = STATE.lock().held();
+        let mut state = self.state();
+        let out = change(&mut state);
         state.save(&self.state_path)?;
+        Ok(out)
+    }
+
+    fn pause(&self, why: &str) -> Result<SyncReport> {
+        self.update(|state| state.paused = Some(why.to_owned()))?;
         Ok(SyncReport::default())
     }
 
@@ -405,7 +433,7 @@ impl Sync {
 
     /// Every meeting folder with its sync ID, giving one to any meeting that has none.
     /// A folder copied in Finder carries its original's ID; the copy gets a new one.
-    fn by_sync_id(&self, state: &mut State) -> Vec<(String, String)> {
+    fn by_sync_id(&self, state: &State) -> Vec<(String, String)> {
         let mut folders = self.folders();
         // A folder the state already knows goes first, so it keeps the ID when a copy shares it.
         folders
@@ -413,6 +441,10 @@ impl Sync {
         let mut seen = HashSet::new();
         let mut out = Vec::new();
         for folder in folders {
+            // A folder someone made by hand may have no notes file, and sync never creates one.
+            if !self.archive.has_notes(&folder) {
+                continue;
+            }
             let id = match self
                 .archive
                 .sync_id(&folder)

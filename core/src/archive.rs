@@ -111,11 +111,14 @@ pub struct Archive {
     names: Option<Names>,
     /// What the last listing read, so the next one only reads notes that changed.
     known: Arc<Mutex<Arc<Known>>>,
+    /// Held while notes are read, changed and written back, so a save and a sync never
+    /// overwrite each other's change to the same file.
+    writing: Arc<Mutex<()>>,
 }
 
 impl Archive {
     pub fn new(root: &Path) -> Self {
-        Self { root: root.to_owned(), names: None, known: Arc::default() }
+        Self { root: root.to_owned(), names: None, known: Arc::default(), writing: Arc::default() }
     }
 
     /// Shows people by the names kept here.
@@ -293,6 +296,7 @@ impl Archive {
     pub fn write(&self, folder: &str, text: &str, based_on: &str) -> Result<Saved> {
         let dir = self.resolve(folder)?;
         let path = dir.join(NOTES);
+        let _writing = self.writing.lock().held();
         let raw = read_or_empty(&path)?;
         let (front, on_disk) = split(&raw);
         if on_disk == text {
@@ -310,6 +314,7 @@ impl Archive {
 
     pub fn set_tags(&self, folder: &str, tags: &[String]) -> Result<()> {
         let path = self.resolve(folder)?.join(NOTES);
+        let _writing = self.writing.lock().held();
         let raw = read_or_empty(&path)?;
         let (front, body) = split(&raw);
         if serde_yaml_ng::from_str::<Header>(yaml(front)).is_err() {
@@ -331,8 +336,13 @@ impl Archive {
         header.sync_id.and_then(text).filter(|id| !id.is_empty())
     }
 
+    pub fn has_notes(&self, folder: &str) -> bool {
+        self.resolve(folder).is_ok_and(|dir| dir.join(NOTES).is_file())
+    }
+
     pub fn set_sync_id(&self, folder: &str, id: &str) -> Result<()> {
         let path = self.resolve(folder)?.join(NOTES);
+        let _writing = self.writing.lock().held();
         let raw = read_or_empty(&path)?;
         let (front, body) = split(&raw);
         let changed = crate::front::set(front, "sync_id", id);

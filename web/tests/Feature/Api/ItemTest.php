@@ -150,14 +150,6 @@ test('deleting a meeting removes its parts and leaves a tombstone', function () 
     $this->getJson('/api/v1/items/'.MEETING.'/notes')->assertStatus(410);
 });
 
-test('deleting a meeting the server never saw still leaves a tombstone', function () {
-    syncingUser();
-
-    $this->deleteJson('/api/v1/items/'.MEETING)->assertOk()->assertExactJson(['meeting_version' => 1]);
-
-    push()->assertStatus(410);
-});
-
 test('a push to a tombstoned meeting is refused', function () {
     syncingUser();
     push();

@@ -29,6 +29,8 @@ Sift on the Mac can sync to any server running this app: set the server address 
 | `SIFT_SIGNUP_TOKEN` | none | The access token a new account must give when `SIFT_SIGNUPS=token`. With none set, nobody new can sign up |
 | `SIFT_ALLOWLIST` | none | Comma-separated addresses that can always sign in |
 
+Before going live, set `APP_ENV=production`, `APP_DEBUG=false` and `SESSION_SECURE_COOKIE=true`. The strict content security policy is only sent outside the `local` environment. If the app sits behind a load balancer or proxy, set `TRUSTED_PROXIES` to its addresses (or `*`), or rate limits will treat every visitor as one.
+
 Existing accounts can always sign in. The server needs a database (SQLite works for one person, PostgreSQL otherwise) and a way to send mail for sign-in links. Everything it stores is sealed on the Mac, so the person running the server cannot read the notes either.
 
 ## Check it
