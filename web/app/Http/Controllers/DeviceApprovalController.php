@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Actions\ApproveDevice;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,19 +24,12 @@ class DeviceApprovalController extends Controller
         return Inertia::render('ApproveDevice', $request);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, ApproveDevice $approve): RedirectResponse
     {
         $data = $this->validated($request);
         /** @var User $user */
         $user = $request->user();
-
-        $code = Str::random(48);
-        $user->deviceRequests()->create([
-            'device_name' => $data['name'],
-            'challenge' => $data['challenge'],
-            'code_hash' => hash('sha256', $code),
-            'expires_at' => now()->addMinutes((int) config('sift.device_code_minutes')),
-        ]);
+        $code = $approve->handle($user, $data['name'], $data['challenge']);
 
         return redirect()->route('devices.approved')->with('device_url', 'sift://sync/connected?code='.$code);
     }
