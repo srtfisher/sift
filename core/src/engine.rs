@@ -675,8 +675,13 @@ fn desktop_config() -> PathBuf {
 }
 
 impl Engine {
-    fn archive(&self) -> Archive {
+    pub(crate) fn archive(&self) -> Archive {
         self.archive.read().held().clone()
+    }
+
+    /// A file next to config.toml, where Sift keeps its own state.
+    pub(crate) fn data_file(&self, name: &str) -> PathBuf {
+        self.config_path.with_file_name(name)
     }
 
     fn config(&self) -> Config {

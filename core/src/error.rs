@@ -12,6 +12,8 @@ pub enum SiftError {
     Assistant(String),
     #[error("{0}")]
     Meeting(String),
+    #[error("{0}")]
+    Sync(String),
     #[error("The notes changed on disk in the meantime, so nothing was replaced. Try again.")]
     Conflict,
 }

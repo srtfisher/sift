@@ -76,6 +76,7 @@ struct Header {
     location: Option<serde_yaml_ng::Value>,
     event: Option<serde_yaml_ng::Value>,
     tags: Option<serde_yaml_ng::Value>,
+    sync_id: Option<serde_yaml_ng::Value>,
 }
 
 pub struct NewMeeting<'a> {
@@ -319,6 +320,27 @@ impl Archive {
         let changed = tags::set(front, tags);
         if serde_yaml_ng::from_str::<Header>(yaml(&changed)).is_err() {
             return Err(SiftError::Meeting("These notes' tags can't be changed here.".into()));
+        }
+        write_atomically(&path, &format!("{changed}{body}"))
+    }
+
+    /// The ID a meeting is known by on the web, once it has been synced.
+    pub fn sync_id(&self, folder: &str) -> Option<String> {
+        let raw = read_lossy(&self.resolve(folder).ok()?.join(NOTES))?;
+        let header: Header = serde_yaml_ng::from_str(yaml(split(&raw).0)).ok()?;
+        header.sync_id.and_then(text).filter(|id| !id.is_empty())
+    }
+
+    pub fn set_sync_id(&self, folder: &str, id: &str) -> Result<()> {
+        let path = self.resolve(folder)?.join(NOTES);
+        let raw = read_or_empty(&path)?;
+        let (front, body) = split(&raw);
+        let changed = crate::front::set(front, "sync_id", id);
+        if serde_yaml_ng::from_str::<Header>(yaml(&changed)).is_err() {
+            return Err(SiftError::Meeting(
+                "The details at the top of these notes have a typo, so they can't be synced."
+                    .into(),
+            ));
         }
         write_atomically(&path, &format!("{changed}{body}"))
     }
