@@ -34,6 +34,8 @@ jobs:
             echo "::error::Run scripts/build-changelog.mjs and commit site/changelog.html."
             exit 1
           fi
+      - name: Check that the browser build of seal matches its source
+        run: scripts/check-seal-wasm.sh
       - id: diff
         env:
           BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
