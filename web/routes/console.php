@@ -13,7 +13,8 @@ Artisan::command('sift:token {email} {--name=Development}', function (string $em
     }
 
     $user = User::firstOrCreate(['email' => strtolower($email)]);
-    $this->line($user->createToken((string) $this->option('name'))->plainTextToken);
+    $name = $this->option('name');
+    $this->line($user->createToken(is_string($name) ? $name : 'Development')->plainTextToken);
 
     return 0;
 })->purpose('Create a device token for local development and tests');
