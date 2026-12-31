@@ -44,6 +44,7 @@ struct SettingsView: View {
                 .disabled(provider != .claude)
             }
             TemplatesSection(library: model.library)
+            if SyncModel.isAvailable() { SyncSection(model: model.sync) }
             Section("Recordings") {
                 Picker(selection: $model.preferences.audioRetentionDays) {
                     ForEach(AudioRetention.choices(including: model.preferences.audioRetentionDays), id: \.self) {
