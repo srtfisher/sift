@@ -152,7 +152,7 @@ test('an invalid address is rejected', function () {
 });
 
 test('the link returns to the page that asked for sign-in', function () {
-    $this->withSession(['url.intended' => 'http://localhost/devices/connect?name=Mac'])
+    $this->withSession(['url.intended' => url('/devices/connect?name=Mac')])
         ->post('/login', ['email' => 'priya@example.com']);
     $token = null;
     Mail::assertSent(SignInLink::class, function (SignInLink $mail) use (&$token) {

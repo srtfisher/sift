@@ -73,7 +73,7 @@ test('token sign-ups with no token configured let nobody new in', function () {
 });
 
 test('the defaults are a self-hosted server that needs a token', function () {
-    $defaults = require config_path('sift.php');
+    $config = (string) file_get_contents(config_path('sift.php'));
 
-    expect($defaults['marketing'])->toBeFalse()->and($defaults['signups'])->toBe('token');
+    expect($config)->toContain("env('SIFT_MARKETING', false)")->toContain("env('SIFT_SIGNUPS', 'token')");
 });
