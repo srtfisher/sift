@@ -80,6 +80,14 @@ struct SyncSection: View {
         if model.status.server != SyncSection.siftServer {
             LabeledContent("Server", value: model.status.server)
         }
+        if !model.status.aiApps.isEmpty {
+            LabeledContent {
+                Label("On", systemImage: "exclamationmark.shield").foregroundStyle(.orange)
+            } label: {
+                Text("AI apps can read your notes")
+                Text("\(model.status.aiApps.formatted(.list(type: .and))) can read your synced notes through Sift's server. Disconnect an app from your account on the web.")
+            }
+        }
         if let paused = model.status.paused {
             Label(paused, systemImage: "pause.circle")
         }
@@ -259,6 +267,18 @@ private struct PassphraseSheet: View {
                 if model.phase == .on { dismiss() }
             }
             isWorking = false
+        }
+    }
+}
+
+/// "Sync Now" in the menu bar menu. Only there while sync is on.
+struct SyncMenuItem: View {
+    let sync: SyncModel
+
+    var body: some View {
+        if sync.phase == .on, sync.status.enabled {
+            Button(sync.isSyncing ? "Syncing…" : "Sync Now") { sync.requestSync() }
+                .disabled(sync.isSyncing)
         }
     }
 }

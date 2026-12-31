@@ -39,6 +39,8 @@ pub struct Account {
     pub id: String,
     pub email: String,
     pub generation: Option<u32>,
+    /// The AI apps the account has let read its notes.
+    pub ai_apps: Vec<String>,
 }
 
 impl Client {
@@ -63,6 +65,12 @@ impl Client {
             id: string(&body, "id")?,
             email: string(&body, "email")?,
             generation: body["generation"].as_u64().map(|g| g as u32),
+            ai_apps: body["ai_apps"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|name| name.as_str().map(str::to_owned))
+                .collect(),
         })
     }
 
@@ -139,6 +147,7 @@ impl Client {
             id: string(&body["account"], "id")?,
             email: string(&body["account"], "email")?,
             generation: None,
+            ai_apps: Vec::new(),
         };
         Ok((string(&body, "token")?, account))
     }

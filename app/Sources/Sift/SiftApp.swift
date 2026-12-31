@@ -131,6 +131,7 @@ struct MenuContent: View {
             RecentMeetingButton(meeting: meeting) { model.openLibrary(selecting: meeting.folder) }
         }
         Button("All Meetings") { model.openLibrary() }
+        SyncMenuItem(sync: model.sync)
         Divider()
         Button("Show Notes Folder") { model.showNotesFolder() }
         Button("Change Notes Folder…") { model.changeNotesFolder() }

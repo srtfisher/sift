@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\AiAppUser;
 use App\Models\User;
 
 return [
@@ -44,6 +45,10 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+        'ai' => [
+            'driver' => 'passport',
+            'provider' => 'ai_users',
+        ],
     ],
 
     /*
@@ -67,6 +72,10 @@ return [
         'users' => [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', User::class),
+        ],
+        'ai_users' => [
+            'driver' => 'eloquent',
+            'model' => AiAppUser::class,
         ],
 
         // 'users' => [

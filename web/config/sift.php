@@ -32,4 +32,9 @@ return [
     // reachable through one. Needed for rate limits and HTTPS detection behind a load balancer.
     'trusted_proxies' => env('TRUSTED_PROXIES'),
 
+    // The server's secret key for AI apps: base64 of 32 random bytes. With none set, AI apps
+    // are off. Keep it out of the database and its backups; it is what lets this server read
+    // the notes of an account that connected an AI app, and nothing else can.
+    'ai_secret_key' => env('SIFT_AI_SECRET_KEY'),
+
 ];

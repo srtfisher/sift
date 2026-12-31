@@ -1,5 +1,7 @@
+import AppKit
 import Foundation
 import SiftKit
+import SwiftUI
 import Testing
 
 @testable import Sift
@@ -8,7 +10,7 @@ import Testing
 nonisolated private final class FakeSync: SyncBackend, @unchecked Sendable {
     var status = SyncStatus(
         signedIn: false, enabled: false, email: nil, server: "https://siftnotes.xyz", lastSyncedAt: nil,
-        paused: nil, missing: [], refused: [])
+        paused: nil, missing: [], refused: [], aiApps: [])
     var hasKey = false
     var finished: [(code: String, verifier: String)] = []
     var runs = 0
@@ -228,6 +230,29 @@ struct SyncModelTests {
         backend.failures = 0
         await model.sync()
         #expect(model.problem == nil && model.retryDelay == nil)
+    }
+
+    @Test func theMenuOffersSyncNowOnlyWhileSyncIsOn() async throws {
+        let backend = FakeSync()
+        let secrets = MemorySecrets()
+        let (model, _) = model(backend, secrets: secrets)
+        let off = NSHostingMenu(rootView: SyncMenuItem(sync: model))
+        off.update()
+        #expect(off.items.isEmpty)
+
+        secrets.write(SyncModel.tokenKey, Data("device-token".utf8))
+        secrets.write(SyncModel.keyKey, Data(repeating: 7, count: 32))
+        backend.status.signedIn = true
+        backend.status.enabled = true
+        model.reload()
+        let on = NSHostingMenu(rootView: SyncMenuItem(sync: model))
+        on.update()
+        let item = try #require(on.items.first)
+        #expect(item.title == "Sync Now" && item.isEnabled)
+
+        model.requestSync()
+        await model.idle()
+        #expect(backend.runs == 1)
     }
 
     @Test func theSectionIsHiddenUnlessSyncAvailableIsSet() {

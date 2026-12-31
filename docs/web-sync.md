@@ -16,7 +16,6 @@ This is the design for Sift's optional web companion: a place to read, export an
 - Syncing between two Macs. A second Mac can push its own meetings to the same account, but nothing is pulled down to a Mac.
 - Server-side search. The browser searches after decrypting.
 - Teams, shared libraries or comments.
-- A remote MCP server. It is designed below as a later phase.
 
 ## What must never happen
 
@@ -72,7 +71,7 @@ The associated data binds each sealed item to its place: account ID, meeting ID,
 | Someone takes over your email | They can sign in and see sealed data. They can delete the account. They cannot read anything without the passphrase |
 | Someone has a public link | They can read that one shared copy until it is revoked |
 | The server is compromised and serves changed JavaScript | It could capture a passphrase typed into the browser. This is the limit of any web app that decrypts in the page. A strict content security policy, no third-party scripts and open source code reduce the risk but do not remove it |
-| The server operator looks at what it can see | Your email, the name of each Mac that syncs, how many meetings you have, how big each part is, and when it changed |
+| The server operator looks at what it can see | Your email, the name of each Mac that syncs and each AI app you connected, how many meetings you have, how big each part is, and when it changed |
 
 ## What is synced
 
@@ -191,17 +190,17 @@ The public page tells other sites nothing about where a visitor came from, is no
 - PostgreSQL holds everything, sealed parts included. A heavy user makes tens of megabytes a year, so object storage is not needed.
 - The built WebAssembly module is committed, and CI fails if it is out of date, the same way the changelog page is checked. The host then needs no Rust toolchain.
 
-## Later phase: AI apps over MCP
+## AI apps over MCP
 
-Sift already has a local MCP server on the Mac, and that stays the private way to use notes with Claude or ChatGPT. A remote MCP server for their web and mobile apps has to hand over readable notes, which the design above makes impossible on purpose. It is therefore a separate, off-by-default grant:
+Sift already has a local MCP server on the Mac, and that stays the private way to use notes with Claude or ChatGPT. The web app also has a remote MCP server at `/mcp` for their web and mobile apps. It has to hand over readable notes, which everything above makes impossible on purpose, so it is a separate grant that is off until you make it:
 
-- Each AI app is approved on its own consent page, and approving asks for the passphrase. The browser opens the master key and seals a copy to the server's public key. That copy is stored on that one app's grant.
-- The server's private key is kept outside the database. A database leak alone still exposes nothing.
-- Revoking an app deletes its copy of the key. Because that cannot prove the server forgot it, replacing the master key is the complete revoke.
-- Tool arguments and results are kept out of logs and error reports.
-- The web and the Mac both show that AI access is on, which apps have it, and when each last used it.
+- A server offers it only when whoever runs it has set a secret key for the purpose. That key lives in the server's environment, never the database, so a copy of the database alone still opens nothing.
+- Each AI app is approved on its own consent page, and approving asks for the passphrase. The browser opens the master key and seals a copy to the server's public key. That copy is stored for that one app and that one account.
+- The app then signs in with OAuth and can search meetings and read notes and transcripts. It cannot change anything. The server opens only what a request asks for and stores none of it.
+- Disconnecting an app deletes its copy of the key and its tokens. Because that cannot prove the server forgot the key, replacing the master key is the complete revoke.
+- The web settings and the Mac's Sync settings both show which apps are connected and when each last read your notes.
 
-The copy must say it plainly: while an AI app is connected, Sift's server can read your notes in order to pass them on.
+The consent page says it plainly: while an AI app is connected, Sift's server can read your notes in order to pass them on.
 
 ## Hosting and operations
 
@@ -243,4 +242,5 @@ Each step is a small pull request that can be reviewed on its own.
 13. An end-to-end test: the core syncs to a running web app, and the browser's code opens what arrived.
 14. The public copy, shipped in the release that turns sync on.
 15. Passkey sign-in.
-16. Later: the remote MCP server.
+16. The remote MCP server for AI apps.
+17. Settings laid out as sections, on the Mac and on the web.

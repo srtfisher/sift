@@ -376,3 +376,46 @@ dialog .modal { max-height:92dvh; overflow:auto }
 .strength[data-level="3"] .bars i:nth-child(-n+3) { background:#d6a91f }
 .strength[data-level="4"] .bars i { background:#2f8f6b }
 .strength small { margin-top:6px }
+
+.caution { display:flex; gap:10px; align-items:flex-start; background:#fff4d6; border-radius:14px; padding:13px 14px; color:var(--navy) !important; font-size:14.5px !important }
+.caution svg { margin-top:2px; color:#b7791f }
+.auth .paper form.center { margin-top:16px }
+
+dialog.roomy { width:820px }
+dialog.roomy .modal { padding:0 }
+.settings { display:grid; grid-template-columns:200px 1fr; min-height:520px; max-height:86dvh }
+.settings nav { display:flex; flex-direction:column; gap:2px; margin:0; padding:26px 12px; border:0; border-right:1px solid var(--line); background:#f5f8fa; border-radius:26px 0 0 26px }
+.settings nav h2 { font-size:19px; margin:0 10px 14px }
+.settings nav button { justify-content:flex-start; gap:10px; padding:9px 10px; border-radius:10px; border:0; margin:0; font-size:15px; font-weight:560; color:var(--navy) }
+.settings nav button:hover { background:#14213a0a }
+.settings nav button[aria-current=page] { background:#14213a12; font-weight:700 }
+.settings nav svg { width:18px; height:18px }
+.settings section { padding:30px 34px 34px; overflow:auto; min-width:0 }
+.settings h3 { border:0; margin:0 0 6px; padding:0; font-size:20px; font-weight:740; letter-spacing:-.02em }
+.settings h4 { margin:30px 0 4px; font-size:16px; font-weight:720 }
+.settings section > p { font-size:14.5px; margin-bottom:4px }
+.setting { display:flex; align-items:center; gap:18px; padding:14px 0; border-bottom:1px solid var(--line); font-size:15.5px; font-weight:560 }
+.setting > span:first-child { flex:1; min-width:0 }
+.setting small { margin-top:3px; font-size:13.5px; font-weight:450 }
+.setting code { font:13px ui-monospace, Menlo, monospace; background:#f0f3f6; padding:5px 9px; border-radius:8px; user-select:all }
+.setting .good { display:inline-flex; align-items:center; gap:6px; color:#1f6f5c; font-weight:650 }
+.setting .good svg { width:17px; height:17px }
+.quiet { gap:7px; padding:7px 13px; border-radius:10px; background:#14213a0f; font-size:14px; font-weight:620; white-space:nowrap }
+.quiet:hover { background:#14213a1c }
+.quiet svg { width:16px; height:16px }
+.quiet.danger:hover { text-decoration:none; background:#c9332118 }
+.settings section > .quiet { margin-top:14px }
+.settings form { max-width:420px }
+.settings form .primary { margin-top:18px }
+.settings label input, .modal label input:not([type=checkbox],[type=radio]) { display:block; width:100%; margin-top:6px; padding:11px 14px; font-size:16px; font-weight:430; border-radius:12px; background:#f7f9fa; border:1px solid #14213a26 }
+.settings .danger-button { margin-top:18px; padding:11px 22px }
+.settings section > label { max-width:420px }
+@media(max-width:700px) {
+  .settings { grid-template-columns:1fr; grid-template-rows:auto 1fr; min-height:0 }
+  .settings nav { flex-direction:row; overflow-x:auto; padding:14px 46px 10px 12px; border-right:0; border-bottom:1px solid var(--line); border-radius:26px 26px 0 0 }
+  .settings nav h2 { display:none }
+  .settings nav button { white-space:nowrap; padding:8px 11px }
+  .settings section { padding:22px 20px 26px }
+  .setting { flex-wrap:wrap; gap:10px }
+}
+@media(max-width:700px) { dialog.roomy .close { background:#f5f8fa; box-shadow:-10px 0 10px #f5f8fa } }

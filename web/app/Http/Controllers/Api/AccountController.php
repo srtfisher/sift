@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Actions\DeleteAccount;
 use App\Http\Controllers\Controller;
+use App\Models\AiGrant;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ class AccountController extends Controller
             'generation' => $wrap?->generation,
             'bytes_used' => $user->bytesUsed(),
             'bytes_limit' => (int) config('sift.account_bytes'),
+            'ai_apps' => AiGrant::where('user_id', $user->id)->orderBy('id')->pluck('client_name')->all(),
         ]);
     }
 
