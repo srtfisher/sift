@@ -4,6 +4,7 @@ use crate::error::{Result, SiftError};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::time::Duration;
+use ureq::tls::{RootCerts, TlsConfig};
 
 pub struct Client {
     agent: ureq::Agent,
@@ -38,7 +39,10 @@ pub struct Account {
 
 impl Client {
     pub fn new(server: &str, token: &str) -> Self {
+        // The Mac's own list of trusted certificates, so a server with a private one works too.
+        let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build();
         let config = ureq::Agent::config_builder()
+            .tls_config(tls)
             .http_status_as_error(false)
             .timeout_global(Some(Duration::from_secs(60)))
             .build();
