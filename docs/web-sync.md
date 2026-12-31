@@ -98,7 +98,7 @@ Two small changes to the files on disk:
 
 ### State on the Mac
 
-`sync.json` in Sift's Application Support folder records the server address, the account email, whether sync is on, and for each synced meeting: its `sync_id`, a SHA-256 of each part as last pushed, and the server's version of each part. It is a separate file because `config.toml` rejects unknown keys, and an older Sift or `sift-mcp` reading a new key would fail.
+`sync.json` in Sift's Application Support folder records the server address (Sift's own unless changed), the account email, whether sync is on, and for each synced meeting: its `sync_id`, a SHA-256 of each part as last pushed, and the server's version of each part. It is a separate file because `config.toml` rejects unknown keys, and an older Sift or `sift-mcp` reading a new key would fail.
 
 The access token and the master key are in the Keychain. Swift reads them and passes them to the core for each sync.
 
@@ -157,10 +157,16 @@ Devices are listed on the web and in Settings, and each can be signed out on its
 
 ## Accounts
 
-- Sign-in is by a one-time email link that expires after 15 minutes. There is no account password, so the passphrase is the only secret to remember and the two cannot be confused.
-- Asking for a link with a new address creates the account when the link is used. Sign-up can be closed with a setting, which limits links to existing accounts and an allowlist; that is how the service runs before launch. Requests for links are rate limited by address and by network.
+- Sign-in is by a one-time email link that expires after 15 minutes, or by a passkey added in settings. There is no account password, so the passphrase is the only secret to remember and the two cannot be confused. Signing in, by either route, never unlocks the notes; that still takes the passphrase.
+- Asking for a link with a new address creates the account when the link is used. Who may do that is a setting: anyone, anyone who knows the server's access token, or nobody. Existing accounts and an allowlist can always sign in. Requests for links are rate limited by address and by network.
 - Sessions are cookie-based, same-site, secure and HTTP-only.
 - "Delete everything" removes the account, every sealed part, the key wrap, public links, device tokens and sessions at once. There is no grace period. Backups age out on the host's schedule, and hold only sealed data.
+
+## Hosting your own
+
+The web app is the same code whether Sift runs it or you do, and the Mac app can sync with either: the server address is a setting, chosen before signing in.
+
+A server is private unless told otherwise. By default it has no marketing pages (`/` goes to sign-in), is never indexed, and creates an account only for someone who gives the access token set by whoever runs it. Sift's own deployment turns the marketing pages on and opens sign-up. Because everything is sealed on the Mac, the person running a server cannot read the notes on it either.
 
 ## Public links
 
@@ -172,7 +178,7 @@ Devices are listed on the web and in Settings, and each can be signed out on its
 
 A shared copy is a snapshot. It does not change when the notes change; you can replace it from the share panel.
 
-The public page sends no referrer, is not indexed (nor is any page but the marketing ones), and loads no third-party resources. Without JavaScript it shows only "Shared Sift note", so link previews are generic.
+The public page tells other sites nothing about where a visitor came from, is not indexed (nor is any page but the marketing ones), and loads no third-party resources. Without JavaScript it shows only "Shared Sift note", so link previews are generic.
 
 ## Web app
 
@@ -227,11 +233,14 @@ Each step is a small pull request that can be reviewed on its own.
 3. The WebAssembly build of `seal` and its freshness check.
 4. The Laravel app skeleton in `web/` and its CI job.
 5. Email-link sign-in, sessions and "delete everything".
-6. The sync API: key wraps, sealed parts, tombstones, device tokens and the device approval flow.
-7. The web library: unlock, list, meeting, transcript, search and export.
-8. Public links.
-9. Onboarding and settings.
-10. Core: `sync_id`, `duration`, sync state, the API client and the push logic.
-11. Mac app: Keychain, sign-in, the Sync section in Settings, and the triggers.
-12. The public copy, shipped in the release that turns sync on.
-13. Later: the remote MCP server.
+6. The homepage served by the web app, and the private self-hosted mode.
+7. The sync API: key wraps, sealed parts, tombstones, device tokens and the device approval flow.
+8. The web library: unlock, list, meeting, transcript, search and export.
+9. Public links.
+10. Onboarding and settings.
+11. Core: `sync_id`, `duration`, sync state, the API client and the push logic.
+12. Mac app: Keychain, sign-in, the Sync section in Settings, and the triggers.
+13. An end-to-end test: the core syncs to a running web app, and the browser's code opens what arrived.
+14. The public copy, shipped in the release that turns sync on.
+15. Passkey sign-in.
+16. Later: the remote MCP server.
