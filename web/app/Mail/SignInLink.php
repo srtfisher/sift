@@ -19,7 +19,7 @@ class SignInLink extends Mailable
 
     public function content(): Content
     {
-        return new Content(text: 'mail.sign-in-link', with: [
+        return new Content(view: 'mail.sign-in-link', text: 'mail.sign-in-link-text', with: [
             'url' => route('login.confirm', ['token' => $this->token]),
             'minutes' => config('sift.login_link_minutes'),
         ]);
